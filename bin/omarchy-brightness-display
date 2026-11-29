@@ -85,11 +85,15 @@ if (( $# == 0 )); then
     omarchy-brightness-display-ddc "$monitor"
     exit
   elif ! use_backlight_display; then
+    echo "Brightness unavailable for display $monitor: no controllable brightness" >&2
     exit 1
   fi
 
   device="$(omarchy-hw-display)" || exit 1
-  backlight_brightness "$device"
+  backlight_brightness "$device" || {
+    echo "Brightness unavailable for backlight device $device" >&2
+    exit 1
+  }
   exit
 fi
 
@@ -122,13 +126,17 @@ elif use_ddc_display; then
   brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
   (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then
+  echo "Brightness unavailable for display $monitor: no controllable brightness" >&2
   exit 1
 else
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1
 
   # Current brightness percentage
-  current=$(backlight_brightness "$device") || exit 1
+  current=$(backlight_brightness "$device") || {
+    echo "Brightness unavailable for backlight device $device" >&2
+    exit 1
+  }
 
   # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
   # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.

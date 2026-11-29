@@ -55,5 +55,6 @@ done
 if [[ -n $device ]]; then
   printf '%s\n' "$device"
 else
+  echo "No backlight device found: brightness unavailable" >&2
   exit 1
 fi
