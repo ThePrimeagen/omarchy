@@ -398,7 +398,20 @@ QtObject {
         error = "widget entry must be an object"
         return
       }
-      entry[String(key)] = value
+      var settingKey = String(key)
+      if (settingKey.charAt(0) === "-" || settingKey.indexOf("--") !== -1 || settingKey.indexOf("=") !== -1) {
+        error = "invalid setting key " + settingKey
+        return
+      }
+      if (requested.unset) {
+        if (settingKey === "id") {
+          error = "cannot unset id"
+          return
+        }
+        delete entry[settingKey]
+      } else {
+        entry[settingKey] = value
+      }
     })
     if (error) return error
     registryRevision++
