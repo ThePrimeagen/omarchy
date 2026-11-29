@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Screenshot a shell plugin's bar widget and report its QML errors
-# omarchy:args=<plugin-dir> [--set property=value]... [--out file.png]
+# omarchy:args=<plugin-dir> [--set property=value]... [--out file.png|-o file.png]
 # omarchy:examples=omarchy agent look plugin ~/.config/omarchy/plugins/alice.counter | omarchy agent look plugin ~/.config/omarchy/plugins/alice.counter --set count=42
 
 # Renders the plugin's bar widget in a bar-sized window with the current theme
@@ -16,7 +16,7 @@
 
 set -uo pipefail
 
-usage="Usage: omarchy agent look plugin <plugin-dir> [--set property=value]... [--out file.png]"
+usage="Usage: omarchy agent look plugin <plugin-dir> [--set property=value]... [--out file.png|-o file.png]"
 if [[ -z ${1:-} || $1 == -* ]]; then
   echo "$usage" >&2
   exit 2
@@ -31,7 +31,7 @@ set_property() {
 }
 while (( $# )); do
   case $1 in
-    --out) out=${2:?--out needs a file}; shift 2 ;;
+    --out|-o) out=${2:?--out needs a file}; shift 2 ;;
     --set)
       if [[ ${2:-} != [A-Za-z_]*=* ]]; then
         echo "--set takes property=value, like --set count=42" >&2

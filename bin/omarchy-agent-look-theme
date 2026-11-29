@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 
 # omarchy:summary=Preview a theme an agent made as a desktop, without applying it
-# omarchy:args=<theme-dir> [--out file.png]
+# omarchy:args=<theme-dir> [--out file.png|-o file.png]
 # omarchy:examples=omarchy agent look theme ~/.config/omarchy/themes/tea-house
 
 # Draws the theme as it would look on screen: its first background with a
@@ -14,9 +14,12 @@ import os, re, subprocess, sys, tempfile
 
 args = sys.argv[1:]
 if not args or args[0].startswith("-"):
-    sys.exit("Usage: omarchy agent look theme <theme-dir> [--out file.png]")
+    sys.exit("Usage: omarchy agent look theme <theme-dir> [--out file.png|-o file.png]")
 theme = args[0]
-out = args[args.index("--out") + 1] if "--out" in args else tempfile.mkstemp(suffix=".png", prefix="look-")[1]
+out = tempfile.mkstemp(suffix=".png", prefix="look-")[1]
+for i, arg in enumerate(args):
+    if arg in ("--out", "-o"):
+        out = args[i + 1]
 REQUIRED = ["mode", "accent", "selection", "muted", "background", "dark_background", "darker_background",
             "lighter_background", "foreground", "dark_foreground", "light_foreground", "bright_foreground",
             "red", "yellow", "green", "cyan", "blue", "magenta", "bright_red", "bright_yellow", "bright_green",
