@@ -1,12 +1,22 @@
 #!/bin/bash
 
 # omarchy:summary=Install the OpenClaw agent platform and its Control UI web app
+# omarchy:args=[--check|--now]
 # omarchy:requires-sudo=true
 
 set -e
 
 # The same self-updating install the default agent gets.
-omarchy-install-openclaw-cli --now
+if (( $# == 0 )); then
+  omarchy-install-openclaw-cli --now
+else
+  omarchy-install-openclaw-cli "$@"
+fi
+
+# A check only asks whether OpenClaw is in place, so it stops here.
+if [[ ${1:-} == "--check" ]]; then
+  exit 0
+fi
 
 # The desktop app is OpenClaw's Control UI: a web app served by its own
 # gateway. The launcher entry goes through omarchy-launch-openclaw, which
