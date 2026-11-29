@@ -5,6 +5,42 @@
 
 set -euo pipefail
 
+usage() {
+  cat <<USAGE
+Usage: omarchy-camera-relay [--wait-ready]
+       omarchy camera relay [--wait-ready]
+
+Run the userland v4l2-relayd webcam relay with Omarchy camera tuning
+
+Options:
+  --wait-ready    Wait until the loopback node is in Video Capture mode
+  -h, --help      Show this help
+USAGE
+}
+
+for arg in "$@"; do
+  if [[ $arg == "-h" || $arg == "--help" ]]; then
+    usage
+    exit 0
+  fi
+done
+
+if (( $# > 1 )); then
+  echo "Unknown option: $2" >&2
+  usage >&2
+  exit 1
+fi
+
+case ${1:-} in
+  "" | --wait-ready)
+    ;;
+  *)
+    echo "Unknown option: $1" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
+
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 env_file="${OMARCHY_CAMERA_RELAY_ENV:-$config_home/omarchy/camera-relay.env}"
 user_ipa_dir="$config_home/omarchy/camera/ipa"
