@@ -309,13 +309,15 @@ omarchy_prompt_password() {
   while true; do
     password=$(gum input --placeholder "$(omarchy_form_text setupForm.passwordPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.passwordPrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
+    if [[ -z "$password" ]]; then
+      notice "$(omarchy_form_text setupForm.passwordBlank)" 1
+      continue
+    fi
     password_confirmation=$(gum input --placeholder "$(omarchy_form_text setupForm.confirmPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.confirmPrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
 
-    if [[ -n "$password" && "$password" == "$password_confirmation" ]]; then
+    if [[ "$password" == "$password_confirmation" ]]; then
       return 0
-    elif [[ -z "$password" ]]; then
-      notice "$(omarchy_form_text setupForm.passwordBlank)" 1
     else
       notice "$(omarchy_form_text setupForm.passwordMismatch)" 1
     fi
