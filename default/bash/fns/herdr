@@ -109,6 +109,7 @@ hdlm() {
 # Usage: hsl <pane_count> <command>
 hsl() {
   [[ ! $1 =~ ^[1-9][0-9]*$ || -z $2 ]] && { echo "Usage: hsl <pane_count> <command>"; return 1; }
+  (( $1 > 16 )) && { echo "Usage: hsl <pane_count> <command>"; return 1; }
   [[ -z $HERDR_PANE_ID ]] && { echo "You must start herdr to use hsl."; return 1; }
 
   local count="$1"

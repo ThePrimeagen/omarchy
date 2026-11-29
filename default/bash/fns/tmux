@@ -102,6 +102,7 @@ tdlm() {
 # Usage: tsl <pane_count> <command>
 tsl() {
   [[ ! $1 =~ ^[1-9][0-9]*$ || -z $2 ]] && { echo "Usage: tsl <pane_count> <command>"; return 1; }
+  (( $1 > 16 )) && { echo "Usage: tsl <pane_count> <command>"; return 1; }
   [[ -z $TMUX ]] && { echo "You must start tmux to use tsl."; return 1; }
 
   local count="$1"
