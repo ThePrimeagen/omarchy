@@ -361,6 +361,51 @@ QtObject {
     return lastEnableError || "unknown"
   }
 
+  // A setting a widget's manifest schema declares is only set with a value
+  // of that type, inside its declared bounds. Keys the schema does not
+  // declare stay free-form, as do nulls, which clear a setting.
+  function barWidgetSettingError(id, key, value) {
+    if (value === null || value === undefined) return ""
+    var manifest = installedPlugins[resolveEnabledId(id)] || installedPlugins[String(id)]
+    if (!manifest || !Util.isPlainObject(manifest.barWidget) || !Array.isArray(manifest.barWidget.schema)) return ""
+    var field = null
+    for (var i = 0; i < manifest.barWidget.schema.length; i++) {
+      var candidate = manifest.barWidget.schema[i]
+      if (Util.isPlainObject(candidate) && String(candidate.key) === String(key)) {
+        field = candidate
+        break
+      }
+    }
+    if (!field) return ""
+    var name = String(key)
+    var type = String(field.type || "")
+    if (type === "integer" || type === "number") {
+      if (typeof value !== "number" || !isFinite(value) || (type === "integer" && Math.floor(value) !== value))
+        return name + " must be a" + (type === "integer" ? "n integer" : " number")
+      if (typeof field.min === "number" && value < field.min) return name + " must be at least " + field.min
+      if (typeof field.max === "number" && value > field.max) return name + " must be at most " + field.max
+      return ""
+    }
+    if (type === "boolean") return typeof value === "boolean" ? "" : name + " must be a boolean"
+    if (type === "string" || type === "path") return typeof value === "string" ? "" : name + " must be a string"
+    if (type === "enum" || type === "multiselect") {
+      var options = Array.isArray(field.options) ? field.options : []
+      var allowed = function(option) { return Util.isPlainObject(option) ? option.value : option }
+      if (type === "enum") {
+        for (var e = 0; e < options.length; e++) if (value === allowed(options[e])) return ""
+        return options.length ? name + " must be one of " + options.map(allowed).join(", ") : ""
+      }
+      if (!Array.isArray(value)) return name + " must be an array"
+      for (var m = 0; m < value.length; m++) {
+        var found = !options.length
+        for (var o = 0; o < options.length; o++) if (value[m] === allowed(options[o])) { found = true; break }
+        if (!found) return name + " must be one of " + options.map(allowed).join(", ")
+      }
+      return ""
+    }
+    return ""
+  }
+
   function setBarWidget(id, key, value, selector) {
     var error = ""
     shellConfigMutator(function(config) {
@@ -398,6 +443,8 @@ QtObject {
         error = "widget entry must be an object"
         return
       }
+      error = barWidgetSettingError(id, key, value)
+      if (error) return
       entry[String(key)] = value
     })
     if (error) return error
