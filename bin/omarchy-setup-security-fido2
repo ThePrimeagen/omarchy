@@ -8,12 +8,17 @@ set -o pipefail
 
 
 check_fido2_hardware() {
-  tokens=$(fido2-token -L 2>/dev/null)
-  if [[ -z $tokens ]]; then
-    echo -e "\e[31m\nNo FIDO2 device detected. Please plug it in (you may need to unlock it as well).\e[0m"
-    return 1
+  # fido2-token comes from libfido2, which setup installs below, so it can
+  # only answer once that package is present. Before it is, ask sysfs
+  # directly (omarchy-hw-fido2) instead, so a missing key still bails here.
+  if command -v fido2-token >/dev/null 2>&1; then
+    tokens=$(fido2-token -L 2>/dev/null)
+    [[ -n $tokens ]] && return 0
+  elif omarchy-hw-fido2; then
+    return 0
   fi
-  return 0
+  echo -e "\e[31m\nNo FIDO2 device detected. Please plug it in (you may need to unlock it as well).\e[0m"
+  return 1
 }
 
 setup_pam_config() {
@@ -42,13 +47,14 @@ EOF
 
 echo -e "\e[32mSetting up FIDO2 device for authentication.\n\e[0m"
 
-# Install required packages
-echo "Installing required packages..."
-omarchy-pkg-add libfido2 pam-u2f
-
+# Bail before installing anything if there's no key to talk to.
 if ! check_fido2_hardware; then
   exit 1
 fi
+
+# Install required packages
+echo "Installing required packages..."
+omarchy-pkg-add libfido2 pam-u2f
 
 # Create the pamu2fcfg file
 authdir=/etc/fido2

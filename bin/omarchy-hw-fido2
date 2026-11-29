@@ -1,0 +1,54 @@
+#!/bin/bash
+
+# omarchy:summary=Returns true when a FIDO2 security key is present
+# omarchy:hidden=true
+
+# Detect straight from sysfs so this works before libfido2/pam-u2f are
+# installed (the FIDO2 setup pulls those in, and fido2-token comes from
+# libfido2). A CTAP device carries the FIDO usage page in its HID report
+# descriptor, and names itself in its USB product or HID name, so either one
+# answers it without the package.
+usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
+hid_devices_path="${OMARCHY_HID_DEVICES_PATH:-/sys/bus/hid/devices}"
+
+# The FIDO usage page (0xf1d0) declared for the CTAP usage (0x01).
+fido_usage=$'\x06\xd0\xf1\x09\x01'
+
+is_security_key_name() {
+  case "$1" in
+    *yubikey*|*fido*|*u2f*|*"security key"*|*solokey*|*nitrokey*|*token2*|*titan*|*epass*) return 0 ;;
+  esac
+  return 1
+}
+
+for dev in "$usb_devices_path"/*; do
+  if [[ -r $dev/product ]]; then
+    product=$(<"$dev/product")
+    product=${product,,}
+    is_security_key_name "$product" && exit 0
+  fi
+
+  # Yubico's vendor covers its security keys whatever the product string
+  # on the plugged-in model says.
+  if [[ -r $dev/idVendor && $(<"$dev/idVendor") == "1050" ]]; then
+    exit 0
+  fi
+done
+
+for dev in "$hid_devices_path"/*; do
+  if [[ -r $dev/uevent ]]; then
+    uevent=$(<"$dev/uevent")
+    uevent=${uevent,,}
+    is_security_key_name "$uevent" && exit 0
+    [[ $uevent == *"00001050:"* ]] && exit 0
+  fi
+
+  # The descriptor is root-only on some kernels, so an unreadable one is
+  # simply no answer here; the names above already covered that device.
+  if [[ -r $dev/report_descriptor ]] &&
+    grep -a -q -F -- "$fido_usage" "$dev/report_descriptor"; then
+    exit 0
+  fi
+done
+
+exit 1
