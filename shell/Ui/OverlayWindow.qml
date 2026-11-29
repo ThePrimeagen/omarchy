@@ -15,6 +15,10 @@ PanelWindow {
   property int shownLayer: WlrLayer.Overlay
   property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
 
+  readonly property bool exclusiveShown: shown && shownKeyboardFocus === WlrKeyboardFocus.Exclusive
+  onExclusiveShownChanged: Commons.OverlayState.noteExclusive(exclusiveShown)
+  Component.onDestruction: { if (exclusiveShown) Commons.OverlayState.noteExclusive(false) }
+
   property var targetScreen: null
   readonly property var targetMonitor: {
     var monitors = Hyprland.monitors.values

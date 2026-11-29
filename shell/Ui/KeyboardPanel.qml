@@ -89,6 +89,21 @@ PanelWindow {
     })
   }
 
+  // An exclusive overlay (the menu, the keybindings list, and their kin)
+  // owns the keyboard while it is shown. A panel opened over one steps
+  // aside the same way, so Escape reaches the overlay and closes it,
+  // leaving the panel up; the panel re-primes its focus when the overlay
+  // goes, through the handler below.
+  readonly property bool overlayYielding: Commons.OverlayState.exclusiveOpen
+  onOverlayYieldingChanged: {
+    if (overlayYielding || yielding || !open) return
+    focusPrimed = false
+    beginFocusPrime()
+    if (focusTarget) Qt.callLater(function() {
+      if (root.open && !root.yielding && !root.overlayYielding && root.focusTarget) root.focusTarget.forceActiveFocus()
+    })
+  }
+
   // Item that should take keyboard focus once the panel maps. Typically a
   // PanelKeyCatcher inside the panel content. Layer-shell grants focus to the
   // surface during the Exclusive prime, but Qt still needs an active-focus
@@ -154,7 +169,7 @@ PanelWindow {
   // focus when the previously focused application has constrained the pointer.
   // The brief prime covers both cases; OnDemand then releases compositor-wide
   // pointer hit-testing so clicks can reach the dismissal windows below.
-  WlrLayershell.keyboardFocus: open && !yielding
+  WlrLayershell.keyboardFocus: open && !yielding && !overlayYielding
     ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
     : WlrKeyboardFocus.None
 
@@ -178,7 +193,7 @@ PanelWindow {
   // Yielding, only the card is: the rest reaches the windows beneath.
   readonly property real _barStripSize: bar ? barThickness + gap : 0
   mask: Region {
-    item: root.yielding ? card : null
+    item: (root.yielding || root.overlayYielding) ? card : null
     width: root.screenW
     height: root.screenH
   }
@@ -484,7 +499,7 @@ PanelWindow {
   // Keyboard focus is None: these must catch the pointer without taking focus
   // from the panel when the cursor merely crosses onto their output.
   Variants {
-    model: root.open && !root.yielding ? Quickshell.screens : []
+    model: root.open && !root.yielding && !root.overlayYielding ? Quickshell.screens : []
 
     delegate: Component {
       PanelWindow {
