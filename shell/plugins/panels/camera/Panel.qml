@@ -197,15 +197,15 @@ BarWidget {
     if (data.values && !root.saving && !root.pendingSave && !root.anyDragging) {
       if (data.values.brightness !== undefined) {
         root.savedBrightness = Number(data.values.brightness)
-        root.brightnessValue = snapStep(root.savedBrightness, -0.50, 0.50, 0.05)
+        root.brightnessValue = snapStep(root.savedBrightness, -1.00, 1.00, 0.05)
       }
       if (data.values.gamma !== undefined) {
         root.savedGamma = Number(data.values.gamma)
-        root.gammaValue = snapStep(root.savedGamma, 1.00, 2.40, 0.05)
+        root.gammaValue = snapStep(root.savedGamma, 0.50, 3.00, 0.05)
       }
       if (data.values.contrast !== undefined) {
         root.savedContrast = Number(data.values.contrast)
-        root.contrastValue = snapStep(root.savedContrast, 0.50, 2.00, 0.05)
+        root.contrastValue = snapStep(root.savedContrast, 0.00, 2.00, 0.05)
       }
       if (data.values.saturation !== undefined) {
         root.savedSaturation = Number(data.values.saturation)
@@ -308,9 +308,9 @@ BarWidget {
     root.savedSaturation = root.defaultSaturation
     root.savedWarmth = root.defaultWarmth
     root.savedTint = root.defaultTint
-    root.brightnessValue = snapStep(root.defaultBrightness, -0.50, 0.50, 0.05)
-    root.gammaValue = snapStep(root.defaultGamma, 1.00, 2.40, 0.05)
-    root.contrastValue = snapStep(root.defaultContrast, 0.50, 2.00, 0.05)
+    root.brightnessValue = snapStep(root.defaultBrightness, -1.00, 1.00, 0.05)
+    root.gammaValue = snapStep(root.defaultGamma, 0.50, 3.00, 0.05)
+    root.contrastValue = snapStep(root.defaultContrast, 0.00, 2.00, 0.05)
     root.saturationValue = snapStep(root.defaultSaturation, 0.00, 2.00, 0.05)
     root.warmthValue = snapStep(root.defaultWarmth, -1.00, 1.00, 0.05)
     root.tintValue = snapStep(root.defaultTint, -1.00, 1.00, 0.05)
@@ -526,8 +526,8 @@ BarWidget {
           SliderRow {
             id: brightnessRow
             label: Commons.I18n.t("camera.brightness")
-            minimum: -0.50
-            maximum: 0.50
+            minimum: -1.00
+            maximum: 1.00
             step: 0.05
             value: root.brightnessValue
             signed: true
@@ -549,8 +549,8 @@ BarWidget {
           SliderRow {
             id: gammaRow
             label: Commons.I18n.t("camera.gamma")
-            minimum: 1.00
-            maximum: 2.40
+            minimum: 0.50
+            maximum: 3.00
             step: 0.05
             value: root.gammaValue
             onMoved: function(v) { root.sendLiveKey("gamma", v, false) }
@@ -571,7 +571,7 @@ BarWidget {
           SliderRow {
             id: contrastRow
             label: Commons.I18n.t("camera.contrast")
-            minimum: 0.50
+            minimum: 0.00
             maximum: 2.00
             step: 0.05
             value: root.contrastValue
