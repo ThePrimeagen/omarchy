@@ -3,6 +3,11 @@
 # omarchy:summary=Add the named packages to the system from the AUR if they're missing. Returns false if it couldn't be done.
 # omarchy:args=<packages...>
 
+if (( $# == 0 )); then
+  omarchy pkg aur add --help
+  exit 1
+fi
+
 if omarchy-pkg-missing "$@"; then
   yay -S --noconfirm --needed -- "$@" || exit 1
 
