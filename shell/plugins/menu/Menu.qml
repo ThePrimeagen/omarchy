@@ -1527,6 +1527,12 @@ Item {
         Keys.onPressed: function(event) {
           root.altHeld = event.key === Qt.Key_Alt || (event.modifiers & Qt.AltModifier) !== 0
 
+          if ((event.modifiers & Qt.MetaModifier) !== 0 && (event.key === Qt.Key_Q || event.key === Qt.Key_W)) {
+            root.cancel()
+            event.accepted = true
+            return
+          }
+
           if (root.deleteConfirmOpen) {
             // Swallow the rest too, or it would type into the search line behind the dialog.
             deleteConfirm.handleKey(event)

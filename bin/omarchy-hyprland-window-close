@@ -1,0 +1,27 @@
+#!/bin/bash
+
+# omarchy:summary=Close the active window, or the overlay over it
+
+namespaces=$(hyprctl layers -j 2>/dev/null | jq -r '.. | objects | .namespace? // empty')
+
+if grep -qx 'omarchy-menu' <<<"$namespaces"; then
+  omarchy-shell shell hide omarchy.menu
+  exit
+fi
+
+if grep -qx 'omarchy-clipboard' <<<"$namespaces"; then
+  omarchy-shell shell hide omarchy.clipboard
+  exit
+fi
+
+if grep -qx 'omarchy-emojis' <<<"$namespaces"; then
+  omarchy-shell shell hide omarchy.emojis
+  exit
+fi
+
+if grep -qx 'omarchy-dock-apps' <<<"$namespaces"; then
+  omarchy-shell omarchy.dock apps
+  exit
+fi
+
+hyprctl dispatch 'hl.dsp.window.close()'

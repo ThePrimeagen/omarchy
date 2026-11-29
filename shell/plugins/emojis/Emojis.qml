@@ -198,7 +198,10 @@ Item {
 
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
-          if (event.key === Qt.Key_Escape) {
+          if ((event.modifiers & Qt.MetaModifier) !== 0 && (event.key === Qt.Key_Q || event.key === Qt.Key_W)) {
+            root.dismiss()
+            event.accepted = true
+          } else if (event.key === Qt.Key_Escape) {
             if (root.filterText) root.setFilter("")
             else root.dismiss()
             event.accepted = true

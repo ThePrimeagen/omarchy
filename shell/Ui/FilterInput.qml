@@ -15,7 +15,8 @@ TextInput {
   Keys.forwardTo: keyHandler ? [keyHandler] : []
   // Alt and Super chords are shortcuts, never text.
   Keys.onPressed: function(event) {
-    if (event.modifiers & (Qt.AltModifier | Qt.MetaModifier)) event.accepted = true
+    if (event.modifiers & Qt.AltModifier) event.accepted = true
+    else if ((event.modifiers & Qt.MetaModifier) && event.key !== Qt.Key_Q && event.key !== Qt.Key_W) event.accepted = true
   }
 
   // Append-only: the panel owns Left and Right, so the caret stays hidden at

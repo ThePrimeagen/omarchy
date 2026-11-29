@@ -260,6 +260,12 @@ Item {
 
         Keys.priority: Keys.BeforeItem
         Keys.onPressed: function(event) {
+          if ((event.modifiers & Qt.MetaModifier) !== 0 && (event.key === Qt.Key_Q || event.key === Qt.Key_W)) {
+            root.close()
+            event.accepted = true
+            return
+          }
+
           if (root.uninstallEntry) {
             if (uninstallConfirm.handleKey(event)) event.accepted = true
             return
