@@ -82,10 +82,15 @@ if ping -c 1 8.8.8.8 >/dev/null 2>&1; then
   OPTIONS=("Upload log" "${OPTIONS[@]}")
 fi
 
+while read -rsn 1 -t 0.1 _ </dev/tty; do :; done
+
 ACTION=$(gum choose "${OPTIONS[@]}")
 
 case "$ACTION" in
   "Upload log")
+    if ! gum confirm --default=false "Upload debug log to logs.omarchy.org?"; then
+      exit 0
+    fi
     echo "Uploading debug log to logs.omarchy.org..."
     URL=$(curl -sf -F "file=@$LOG_FILE" -Fexpires=24 https://logs.omarchy.org/)
     if (( $? == 0 )) && [[ -n $URL ]]; then
