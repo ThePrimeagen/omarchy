@@ -164,6 +164,7 @@ Item {
   function confirmClearHistory() {
     var previous = root.history
     root.history = ClipboardHistory.clearHistory()
+    Quickshell.execDetached(["wl-copy", "--clear"])
     root.pruneRemovedImages(previous, root.history)
     root.saveHistory()
     root.selectedIndex = 0
