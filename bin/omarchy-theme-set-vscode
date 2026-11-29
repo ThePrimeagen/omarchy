@@ -149,8 +149,8 @@ set_theme() {
     # Theme specifies a preferred 3rd-party extension/theme pair. Both fields
     # come from the theme, so neither is trusted as a shell or sed argument.
     local extension
-    theme_name=$(jq -r '.name // empty' "$VS_CODE_THEME_DESCRIPTOR")
-    extension=$(jq -r '.extension // empty' "$VS_CODE_THEME_DESCRIPTOR")
+    theme_name=$(jq -r '.name // empty' "$VS_CODE_THEME_DESCRIPTOR" 2>/dev/null)
+    extension=$(jq -r '.extension // empty' "$VS_CODE_THEME_DESCRIPTOR" 2>/dev/null)
 
     # A label with quotes, backslashes, or control characters can't land in
     # settings.json as valid JSON, so drop it rather than write it out.
