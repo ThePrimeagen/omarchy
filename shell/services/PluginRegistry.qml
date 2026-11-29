@@ -362,6 +362,11 @@ QtObject {
   }
 
   function setBarWidget(id, key, value, selector) {
+    if (Util.canonicalWidgetId(String(id)) === "omarchy.spacer" && String(key) === "size") {
+      var size = (typeof value === "number" || typeof value === "string") ? Number(value) : NaN
+      if (!isFinite(size) || Math.floor(size) !== size || size < 1)
+        return "size must be a positive integer"
+    }
     var error = ""
     shellConfigMutator(function(config) {
       ensureConfigShape(config)

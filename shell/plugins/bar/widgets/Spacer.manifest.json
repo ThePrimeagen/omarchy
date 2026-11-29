@@ -16,6 +16,15 @@
     "description": "Configurable blank space",
     "category": "Layout",
     "allowMultiple": true,
+    "schema": [
+      {
+        "key": "size",
+        "type": "integer",
+        "label": "Size",
+        "min": 1,
+        "defaultValue": 12
+      }
+    ],
     "settingsForm": "spacerSettings"
   }
 }
