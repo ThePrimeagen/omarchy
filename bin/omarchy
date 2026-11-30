@@ -140,7 +140,7 @@ remaining_has_help_flag() {
 
   for token in "$@"; do
     [[ $token == "--" ]] && break
-    [[ $token == "--help" || $token == "-h" ]] && return 0
+    [[ $token == "--help" || $token == "-h" || $token == "?" ]] && return 0
   done
 
   return 1
@@ -1264,12 +1264,36 @@ resolve_route() {
 
 suggest_command() {
   local first="$1"
+  shift
   local candidate=""
+  local key=""
+  local args=""
+  local -a arg_tokens=()
+
+  # A word run as a group may be a subcommand under another group, with the
+  # words after it as that subcommand's arguments: `crash 999999 sleep SEGV`
+  # is `agent crash 999999 sleep SEGV`, not a command under `crash`.
+  if (( $# > 0 )); then
+    for candidate in "${!ROUTE_TO_KEY[@]}"; do
+      candidate="${candidate#omarchy }"
+      [[ ${candidate##* } == "$first" && $candidate != "$first" ]] || continue
+
+      key="${ROUTE_TO_KEY[omarchy $candidate]}"
+      args="${COMMAND_ARGS[$key]}"
+      [[ -n $args ]] || continue
+
+      read -ra arg_tokens <<<"$args"
+      (( $# <= ${#arg_tokens[@]} )) || continue
+
+      printf '%s %s' "$candidate" "$(join_words " " "$@")"
+      return 0
+    done
+  fi
 
   for candidate in "${!ROUTE_TO_KEY[@]}"; do
     candidate="${candidate#omarchy }"
     if [[ $candidate == "$first"* ]]; then
-      printf '%s' "${candidate%% *}"
+      printf '%s --help' "${candidate%% *}"
       return 0
     fi
   done
@@ -1342,7 +1366,7 @@ dispatch_fast_or_help() {
     return 0
   fi
 
-  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" ]] && group_has_binary_commands "$1"; then
+  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" || $2 == "?" ]] && group_has_binary_commands "$1"; then
     load_group_commands "$1"
     show_group_help "$1"
     return 0
@@ -1405,7 +1429,7 @@ dispatch_or_help() {
     return 0
   fi
 
-  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" ]] && group_exists "$1"; then
+  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" || $2 == "?" ]] && group_exists "$1"; then
     show_group_help "$1"
     return 0
   fi
@@ -1415,9 +1439,9 @@ dispatch_or_help() {
   fi
 
   echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
-  suggestion=$(suggest_command "${args[0]}")
+  suggestion=$(suggest_command "$@")
   if [[ -n $suggestion ]]; then
-    echo "Did you mean: omarchy $suggestion ?" >&2
+    echo "Did you mean: omarchy $suggestion" >&2
   fi
   echo "Run 'omarchy commands --all' to discover available commands." >&2
   return 127
@@ -1430,7 +1454,7 @@ main() {
   fi
 
   case "$1" in
-  --help | -h)
+  --help | -h | "?")
     show_main_help
     ;;
   logout | reboot | shutdown)
