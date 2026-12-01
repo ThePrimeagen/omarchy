@@ -288,25 +288,25 @@ try {
   fs.rmSync(pruneDir, { recursive: true, force: true })
 }
 
-// Clipboard persistence state machine: re-offers the live non-sensitive entry
-// once all running watchers observe an empty clipboard, without looping on its
-// own wl-copy echo or resurrecting entries after sensitive/clear/delete events.
+// Clipboard persistence state machine: an empty clipboard is left empty,
+// because a watcher going nil cannot tell an explicit clear from a closed
+// source app, so nothing is re-offered after sensitive/clear/delete events.
 savedWrites.length = 0
 removedCalls.length = 0
 persistRuns.length = 0
 ctx.history = []
 ctx.historyLimit = 10
 
-// 1. Copy text, close source app (image watcher sees empty before text watcher
-// finishes capturing): waits for both watchers, then restores the new text.
+// 1. Copy text, then both watchers report empty: the empty clipboard is
+// left empty, as an explicit clear and a closed source app look the same.
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'older' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assertEqual(persistRuns.length, 0, 'clipboard waits for all running watchers before persisting')
+assertEqual(persistRuns.length, 0, 'clipboard does not persist while text watcher still has not reported empty')
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
 assertEqual(persistRuns.length, 0, 'clipboard does not persist while text watcher still has not reported empty')
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
-assertEqual(persistRuns.length, 1, 'clipboard persists latest text once both watchers report empty')
-assertEqual(persistRuns[0].payload, JSON.stringify('closing\0app'), 'clipboard persists latest text including NUL bytes')
+assertEqual(persistRuns.length, 0, 'clipboard leaves the clipboard empty once both watchers report empty')
+assertEqual(ctx.persistableEntry, null, 'clipboard leaves nothing to restore once both watchers report empty')
 
 // 2. Echo from our own wl-copy clears expectingPersistedKey without re-arming,
 // so a subsequent nil event leaves the clipboard empty.
@@ -316,12 +316,13 @@ ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeEcho, 'clipboard does not re-persist after an already persisted selection is cleared')
 
-// 3. Re-copying the same text later in a new app re-arms persistence.
+// 3. Re-copying the same text later in a new app still leaves an empty
+// clipboard empty once both watchers report empty.
 const runsBeforeRecopy = persistRuns.length
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assertEqual(persistRuns.length, runsBeforeRecopy + 1, 'clipboard re-arms persistence when the same text is copied again later')
+assertEqual(persistRuns.length, runsBeforeRecopy, 'clipboard does not persist when the same text is copied again later')
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'closing\0app' }))
 
 // 4. Sensitive copy disarms persistence so closing the password manager never
@@ -352,19 +353,18 @@ ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeSensitive, 'clipboard does not restore previous entry after a whitespace-only copy')
 
-// 6. Image copy persists when owner closes, and its re-capture echo still
-// updates history with the refreshed on-disk inode and generation.
+// 6. An image copy is not re-offered when both watchers report empty, and
+// a re-capture still updates history with the refreshed on-disk inode.
 const runsBeforeImage = persistRuns.length
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${imageDir}/shot.png`, mime: 'image/png', inode: '10', gen: 1 }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard persists image once both watchers report empty')
-assertDeepEqual(persistRuns[persistRuns.length - 1].command, ['/omarchy/shell/plugins/clipboard/persist.sh', 'image', 'image/png', `${imageDir}/shot.png`], 'clipboard passes image mime and path to persist script')
+assertEqual(persistRuns.length, runsBeforeImage, 'clipboard does not persist image once both watchers report empty')
 ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${imageDir}/shot.png`, mime: 'image/png', inode: '11', gen: 2 }))
-assertEqual(ctx.history[0].inode, '11', 'clipboard updates image inode on its own persisted image echo')
+assertEqual(ctx.history[0].inode, '11', 'clipboard updates image inode on its re-capture')
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assertEqual(persistRuns.length, runsBeforeImage + 1, 'clipboard does not re-persist image after persisted echo clears')
+assertEqual(persistRuns.length, runsBeforeImage, 'clipboard does not re-persist image after it is empty')
 
 // 7. An entry deleted before its app closes is not restored, whatever else
 // history still holds.
@@ -376,35 +376,34 @@ ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
 assertEqual(persistRuns.length, runsBeforeDelete, 'clipboard does not restore an entry deleted from history')
 
-// 8. Clearing history while a restore is in flight cannot stop a wl-copy that
-// already started, so its echo is dropped instead: the entry stays out of
-// history, is not re-armed, and an image's re-captured file is pruned.
+// 8. Clearing history stays cleared when both watchers report empty.
 ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '20', gen: 3 }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assertEqual(persistRuns.length, runsBeforeDelete + 1, 'clipboard restores an image still in history')
+assertEqual(persistRuns.length, runsBeforeDelete, 'clipboard does not restore an image still in history when empty')
 ctx.confirmClearHistory()
-ctx.addClipboardJson(JSON.stringify({ type: 'image', path: `${ctx.imageDir}/cleared.png`, mime: 'image/png', inode: '21', gen: 4 }))
-assertEqual(ctx.history.length, 0, 'clipboard drops the echo of an image cleared during its restore')
-assertEqual(ctx.persistableEntry, null, 'clipboard does not re-arm an image cleared during its restore')
-assertDeepEqual(removedCalls[removedCalls.length - 1].slice(-2), [`${ctx.imageDir}/cleared.png`, '21'], 'clipboard prunes the re-captured file of an image cleared during its restore')
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
+ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
+assertEqual(ctx.history.length, 0, 'clipboard keeps cleared history empty')
+assertEqual(ctx.persistableEntry, null, 'clipboard does not re-arm an image cleared from history')
 
-// 9. A restore requested while the previous one is still running is not
-// started, and leaves no echo key behind for a wl-copy that never runs.
+// 9. No restore is requested while one is still running, and no echo key
+// is left behind for a wl-copy that never runs.
 const runsBeforeBusy = persistRuns.length
 ctx.persistProc.busy = true
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'copied-meanwhile' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'image' }))
-assert(persistRuns.length === runsBeforeBusy && ctx.expectingPersistedKey === '', 'clipboard starts no second restore while one is still running')
+assert(persistRuns.length === runsBeforeBusy && ctx.expectingPersistedKey === '', 'clipboard starts no restore while one is still running')
 ctx.persistProc.busy = false
 
-// 10. Single running watcher still persists when the other watcher is down.
+// 10. A single running watcher still leaves the clipboard empty when the
+// other watcher is down.
 const runsBeforeSolo = persistRuns.length
 ctx.imageWatchProc.running = false
 ctx.addClipboardJson(JSON.stringify({ type: 'text', text: 'solo-watcher' }))
 ctx.addClipboardJson(JSON.stringify({ type: 'empty', source: 'text' }))
-assertEqual(persistRuns.length, runsBeforeSolo + 1, 'clipboard persists when all currently running watchers report empty')
+assertEqual(persistRuns.length, runsBeforeSolo, 'clipboard leaves the clipboard empty when all running watchers report empty')
 ctx.imageWatchProc.running = true
 
 const utilQml = fs.readFileSync(path.join(root, 'shell/Commons/Util.qml'), 'utf8')
