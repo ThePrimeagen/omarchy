@@ -6,6 +6,8 @@
 
 set -o pipefail
 
+sleep 0.5
+
 clipboard_empty() {
   timeout 1s wl-paste --list-types >/dev/null 2>&1
   (( $? == 1 ))

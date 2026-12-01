@@ -13,9 +13,18 @@ image/*) source_kind="image" ;;
 *) source_kind="" ;;
 esac
 
+for arg in "$@"; do
+  [[ $arg == "clear" ]] && source_kind="clear"
+done
+
 case "${CLIPBOARD_STATE:-}" in
 nil)
-  [[ -n $source_kind ]] && printf '{"type":"empty","source":"%s"}\n' "$source_kind"
+  if [[ $source_kind == "clear" ]]; then
+    printf '{"type":"clear"}\n'
+  elif [[ -n $source_kind ]]; then
+    sleep 2
+    printf '{"type":"empty","source":"%s"}\n' "$source_kind"
+  fi
   exit 0
   ;;
 clear|sensitive)
@@ -23,6 +32,15 @@ clear|sensitive)
   exit 0
   ;;
 esac
+
+if [[ $source_kind == "clear" ]]; then
+  if timeout 1s wl-paste --list-types >/dev/null 2>&1; then
+    timeout 2s cat >/dev/null
+  else
+    printf '{"type":"clear"}\n'
+  fi
+  exit 0
+fi
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
 IMAGE_DIR="$STATE_DIR/clipboard-images"

@@ -201,6 +201,10 @@ Item {
     var normalized = ClipboardHistory.normalizeEntry(parsed)
     if (!normalized) {
       root.persistableEntry = null
+      root.expectingPersistedKey = ""
+      root.textWatcherEmpty = false
+      root.imageWatcherEmpty = false
+      if (persistProc.running) persistProc.running = false
       return
     }
 
@@ -436,6 +440,7 @@ Item {
       currentProc.running = true
       textWatchProc.running = true
       imageWatchProc.running = true
+      clearWatchProc.running = true
     }
   }
 
@@ -472,6 +477,15 @@ Item {
     }
   }
 
+  Process {
+    id: clearWatchProc
+    command: ["setpriv", "--pdeathsig", "TERM", "wl-paste", "--watch", root.captureScript, "clear"]
+    onExited: watchRestartTimer.restart()
+    stdout: SplitParser {
+      onRead: function(data) { root.addClipboardJson(data) }
+    }
+  }
+
   // Re-offers the dropped selection via persist.sh after the source app exits,
   // only when the live Wayland clipboard is still empty. A restore that was
   // skipped or failed has no echo to wait for.
@@ -498,6 +512,7 @@ Item {
     onTriggered: {
       if (!textWatchProc.running) textWatchProc.running = true
       if (!imageWatchProc.running) imageWatchProc.running = true
+      if (!clearWatchProc.running) clearWatchProc.running = true
     }
   }
 
