@@ -1626,17 +1626,23 @@ Item {
 
             // The cards cannot see hover under this region, so they are told.
             function hoverAt(x, y) {
-              service.hoverX = x
-              service.hoverY = y
+              var point = hoverArea.mapToItem(deck, x, y)
+              service.hoverX = point.x
+              service.hoverY = point.y
               var places = service.placements
               var found = ""
+              var foundZ = -1
               for (var key in places) {
                 var pl = places[key]
                 if (pl.hidden || pl.leaving) continue
                 var h = pl.height || Style.space(58)
                 var w = pl.width || service.notificationWidth
                 var left = deck.width - w
-                if (x >= left && x <= deck.width && y >= pl.y && y <= pl.y + h) { found = key; break }
+                var z = pl.z || 0
+                if (point.x >= left && point.x <= deck.width && point.y >= pl.y && point.y <= pl.y + h && z > foundZ) {
+                  found = key
+                  foundZ = z
+                }
               }
               service.hoverKey = found
             }
@@ -1675,7 +1681,7 @@ Item {
                 var top = place.y
                 var bottom = top + (service.heights[first.key] || Style.space(58))
                 var left = deck.width - (place.width || service.notificationWidth)
-                if (mouse.x >= left - Style.space(6) && mouse.y >= top - Style.space(6) && mouse.y <= bottom + Style.space(6)) {
+                if (service.hoverX >= left - Style.space(6) && service.hoverY >= top - Style.space(6) && service.hoverY <= bottom + Style.space(6)) {
                   // Opening another deck would hide the keyboard's card.
                   if (service.keyboardMode && decks[i].key !== service.openDeck) service.stopKeyboard()
                   service.pointerEntered(decks[i].key)
