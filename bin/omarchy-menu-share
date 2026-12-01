@@ -14,6 +14,11 @@ fi
 MODE="$1"
 shift
 
+if [[ $MODE != "clipboard" && $MODE != "file" && $MODE != "folder" ]]; then
+  echo "Usage: omarchy-menu-share [clipboard|file|folder]"
+  exit 1
+fi
+
 if [[ $MODE == "clipboard" ]]; then
   TEMP_FILE=$(mktemp --suffix=.txt)
   wl-paste >"$TEMP_FILE"
@@ -39,6 +44,22 @@ else
 
   [[ -n $picked ]] || exit 0
   readarray -t FILE_ARRAY <<<"$picked"
+fi
+
+if [[ $MODE == "file" ]]; then
+  for path in "${FILE_ARRAY[@]}"; do
+    if [[ ! -f $path ]]; then
+      echo "Error: file not found: $path" >&2
+      exit 1
+    fi
+  done
+elif [[ $MODE == "folder" ]]; then
+  for path in "${FILE_ARRAY[@]}"; do
+    if [[ ! -d $path ]]; then
+      echo "Error: folder not found: $path" >&2
+      exit 1
+    fi
+  done
 fi
 
 # Run LocalSend in its own systemd service (detached from terminal)
