@@ -1,0 +1,38 @@
+# Commands that prompt for a password on the tty turn echo off without telling
+# Fcitx the input is secure, so an active engine would compose the password
+# instead of passing it through. Return to direct input while such a command
+# runs, and restore the engine it had when the command exits.
+_omarchy_ime_state() {
+  timeout 0.3 fcitx5-remote 2>/dev/null || true
+}
+
+_omarchy_ime_restore() {
+  if [[ $1 == "2" ]]; then
+    timeout 0.3 fcitx5-remote --check -o
+  fi
+}
+
+_omarchy_password_input() {
+  local state rc command_name=$1
+  shift
+  state=$(_omarchy_ime_state)
+  if [[ $state == "2" ]]; then
+    timeout 0.3 fcitx5-remote --check -c
+  fi
+  command "$command_name" "$@"
+  rc=$?
+  _omarchy_ime_restore "$state"
+  return $rc
+}
+
+sudo() {
+  _omarchy_password_input sudo "$@"
+}
+
+su() {
+  _omarchy_password_input su "$@"
+}
+
+gpg() {
+  _omarchy_password_input gpg "$@"
+}

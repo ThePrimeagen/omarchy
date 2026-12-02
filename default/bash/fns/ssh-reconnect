@@ -5,13 +5,17 @@
 # the connection dies instead of exiting cleanly, those modes stay armed on the
 # local terminal, and every mouse move floods the prompt with escape junk.
 ssh() {
-  local rc started
+  local rc started state
 
   started=$SECONDS
+  state=$(timeout 0.3 fcitx5-remote 2>/dev/null || true)
+  if [[ $state == "2" ]]; then
+    timeout 0.3 fcitx5-remote --check -c
+  fi
   command ssh "$@"
   rc=$?
 
-  [[ -t 1 ]] || return $rc
+  [[ -t 1 ]] || { _ssh_ime_restore "$state"; return $rc; }
   _ssh_disarm
 
   # Reconnect only when an interactive session drops: ssh exits 255 for
@@ -21,6 +25,7 @@ ssh() {
   # stdin would feed the remaining piped input to a fresh remote shell.
   if (( rc != 255 )) || [[ ! -t 0 ]] || ! _ssh_interactive "$@" ||
     (( SECONDS - started < 30 )); then
+    _ssh_ime_restore "$state"
     return $rc
   fi
 
@@ -37,6 +42,17 @@ ssh() {
       (( rc != 255 )) && exit $rc
     done
   )
+  rc=$?
+  _ssh_ime_restore "$state"
+  return $rc
+}
+
+# Undo the direct-input return above once ssh exits, restoring the engine it
+# had before the password prompt.
+_ssh_ime_restore() {
+  if [[ $1 == "2" ]]; then
+    timeout 0.3 fcitx5-remote --check -o
+  fi
 }
 
 # Disarm mouse tracking (1000/1002/1003, 1006 encoding), focus reporting
