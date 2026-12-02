@@ -93,6 +93,13 @@ fi
 "$OMARCHY_PATH/bin/omarchy-agent-instructions" >/dev/null || true
 
 mkdir -p ~/Downloads ~/Pictures ~/Videos ~/.config/gtk-3.0
+
+# The aborted install screen prints its retry as ./automated_script.sh from
+# the home prompt, so the home it is run from has to hold that script.
+if [[ -r $OMARCHY_PATH/install/provisioning/automated_script.sh ]]; then
+  install -m 755 "$OMARCHY_PATH/install/provisioning/automated_script.sh" ~/automated_script.sh
+fi
+
 xdg-user-dirs-update --set TEMPLATES "$HOME"
 xdg-user-dirs-update --set PUBLICSHARE "$HOME"
 xdg-user-dirs-update --set DESKTOP "$HOME"
