@@ -197,7 +197,13 @@ Item {
       return
     }
 
-    // A sensitive, blank or failed copy is not an entry, and leaves nothing to restore.
+    if (parsed.type === "sensitive") {
+      root.textWatcherEmpty = false
+      root.imageWatcherEmpty = false
+      return
+    }
+
+    // A blank or failed copy is not an entry, and leaves nothing to restore.
     var normalized = ClipboardHistory.normalizeEntry(parsed)
     if (!normalized) {
       root.persistableEntry = null
