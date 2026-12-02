@@ -92,6 +92,10 @@ fi
 # into each harness that reads its own global instructions file.
 "$OMARCHY_PATH/bin/omarchy-agent-instructions" >/dev/null || true
 
+if [[ -r $OMARCHY_PATH/install/provisioning/automated_script.sh ]]; then
+  install -m755 "$OMARCHY_PATH/install/provisioning/automated_script.sh" "$HOME/automated_script.sh"
+fi
+
 mkdir -p ~/Downloads ~/Pictures ~/Videos ~/.config/gtk-3.0
 xdg-user-dirs-update --set TEMPLATES "$HOME"
 xdg-user-dirs-update --set PUBLICSHARE "$HOME"
