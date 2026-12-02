@@ -228,11 +228,20 @@ printf '<%s>\n' "$@" >>"$OMARCHY_TEST_EDITOR_CALLS"
 STUB
 chmod +x "$mock_bin/plain"
 
-HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_EDITOR_CALLS="$editor_calls" \
+uwsm_calls="$test_tmp/uwsm-calls"
+cat >"$mock_bin/uwsm-app" <<'STUB'
+#!/bin/bash
+
+: "${OMARCHY_TEST_UWSM_CALLS:?}"
+printf '<%s>\n' "$@" >"$OMARCHY_TEST_UWSM_CALLS"
+STUB
+chmod +x "$mock_bin/uwsm-app"
+
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_UWSM_CALLS="$uwsm_calls" \
   "$ROOT/bin/omarchy-launch-editor" --inline -cquit
-editor_argv=$(<"$editor_calls")
-[[ $editor_argv == $'<plain>\n<-->\n<-cquit>' ]] ||
-  fail "launch-editor runs Plain inline as the default editor" "$editor_argv"
+uwsm_argv=$(<"$uwsm_calls")
+[[ $uwsm_argv == $'<-->\n<plain>\n<-->\n<-cquit>' ]] ||
+  fail "launch-editor runs Plain inline through uwsm-app as the default editor" "$uwsm_argv"
 
 HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
   "$ROOT/bin/omarchy-launch-editor" -cquit

@@ -3,6 +3,29 @@
 # omarchy:summary=Launch the default editor selected via Omarchy defaults.
 # omarchy:args=[--inline|--terminal] <path>
 
+# sudoedit runs $SUDO_EDITOR with sudo's stripped environment, without the
+# graphical session's Wayland display or session bus, so a window editor
+# launched from it cannot reach the session. Recover them from the invoking
+# user's runtime dir, as omarchy-shell does for its display.
+if [[ -n ${SUDO_UID:-} ]]; then
+  runtime_dir="/run/user/$SUDO_UID"
+  if [[ -d $runtime_dir ]]; then
+    export XDG_RUNTIME_DIR="$runtime_dir"
+    if [[ -z ${WAYLAND_DISPLAY:-} ]]; then
+      wayland_socket=$(ls -t "$runtime_dir"/wayland-[0-9]* 2>/dev/null | grep -v '\.lock$' | head -n1)
+      [[ -n $wayland_socket ]] && export WAYLAND_DISPLAY=${wayland_socket##*/}
+    fi
+    if [[ -S $runtime_dir/bus && ( -z ${DBUS_SESSION_BUS_ADDRESS:-} || $DBUS_SESSION_BUS_ADDRESS != *"$runtime_dir"* ) ]]; then
+      export DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime_dir/bus"
+    fi
+    if [[ $HOME == "/root" ]]; then
+      session_home=$(getent passwd "$SUDO_UID" | cut -d: -f6)
+      [[ -n $session_home ]] && export HOME="$session_home"
+    fi
+  fi
+  unset runtime_dir wayland_socket session_home
+fi
+
 default_editor="$HOME/.local/state/omarchy/defaults/editor"
 
 # --inline waits for the editor; --terminal also keeps it in the calling
@@ -34,15 +57,6 @@ if [[ $terminal == "true" || -z ${WAYLAND_DISPLAY:-} ]] && [[ " $terminal_editor
 fi
 
 case "${editor##*/}" in
-plain)
-  # Plain runs until its window closes, so $EDITOR (git commit, sudoedit)
-  # waits for it inline.
-  if [[ $inline == "true" ]]; then
-    exec "$editor" -- "$@"
-  else
-    exec setsid uwsm-app -- "$editor" -- "$@"
-  fi
-  ;;
 nvim | vim | vi | nano | micro | hx | helix | fresh)
   if [[ $inline == "true" ]]; then
     exec "$editor" -- "$@"
@@ -51,6 +65,15 @@ nvim | vim | vi | nano | micro | hx | helix | fresh)
   fi
   ;;
 *)
-  exec setsid uwsm-app -- "$editor" -- "$@"
+  # A window editor launched bare in the terminal fails its portal app-ID
+  # registration, so it goes through uwsm-app like every other app launch.
+  # Inline keeps that launch in the foreground: without setsid there is no
+  # fork to detach it, so uwsm-app waits for the window to close and the
+  # caller ($EDITOR for git commit, sudoedit, lazygit) waits with it.
+  if [[ $inline == "true" ]]; then
+    exec uwsm-app -- "$editor" -- "$@"
+  else
+    exec setsid uwsm-app -- "$editor" -- "$@"
+  fi
   ;;
 esac
