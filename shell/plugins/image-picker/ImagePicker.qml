@@ -44,6 +44,11 @@ Item {
   property string backgroundRows: ""
   property bool backgroundMode: false
   property bool backgroundOpenPending: false
+  // A cold open maps the surface before its rows arrive, so it must not
+  // take keyboard focus on its own when they do: the user may already be
+  // typing into the window behind it. It stays on None until the user
+  // points at the picker, which clears this and takes focus.
+  property bool coldOpen: false
   property int backgroundRowsGeneration: 0
   property string currentBackgroundPath: ""
   property string initialBackgroundSelection: ""
@@ -77,7 +82,7 @@ Item {
 
   onOpenedChanged: {
     disarmPointer()
-    if (!opened) { layoutSettled = false; renderedFrames = 0; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
+    if (!opened) { layoutSettled = false; renderedFrames = 0; coldOpen = false; deleteConfirmOpen = false; pendingDeleteTheme = ""; deleteSelectionPath = ""; awaitingDeleteRefresh = false }
   }
   onDeleteConfirmOpenChanged: disarmPointer()
 
@@ -101,7 +106,7 @@ Item {
   }
 
   function focusPicker() {
-    if (root.opened && root.imagesLoaded && root.layoutSettled)
+    if (!root.coldOpen && root.opened && root.imagesLoaded && root.layoutSettled)
       carousel.forceActiveFocus()
   }
 
@@ -433,11 +438,15 @@ Item {
 
   function openThemes() {
     if (themeRows) {
+      coldOpen = false
       openThemeRows()
     } else {
       // First open before theme rows have been loaded.
       closeSelector("")
       themeOpenPending = true
+      imagesLoaded = false
+      coldOpen = true
+      opened = true
     }
     refreshThemeRows()
     refreshExtraThemes()
@@ -451,10 +460,14 @@ Item {
 
   function openBackgrounds() {
     if (backgroundRows) {
+      coldOpen = false
       openBackgroundRows()
     } else {
       closeSelector("")
       backgroundOpenPending = true
+      imagesLoaded = false
+      coldOpen = true
+      opened = true
     }
     refreshCurrentBackground()
     refreshBackgroundRows()
@@ -487,6 +500,7 @@ Item {
       if (rows) {
         openBackgroundRows()
       } else {
+        opened = false
         Util.execDetached("omarchy-notification-send \"$(omarchy-i18n theme.noBackground)\" -t 2000")
       }
     } else if (changed && backgroundMode && opened) {
@@ -558,6 +572,7 @@ Item {
     if (themeOpenPending) {
       themeOpenPending = false
       if (rows) openThemeRows()
+      else opened = false
     } else if (changed && rows && themeMode && opened) {
       // A theme was added or removed since the rows were last read. Keep the
       // user's place in the carousel rather than jumping back to the current;
@@ -809,7 +824,7 @@ Item {
   OverlayWindow {
     id: panel
     shown: root.opened
-    shownKeyboardFocus: root.imagesLoaded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    shownKeyboardFocus: (root.coldOpen || !root.layoutSettled) ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
     WlrLayershell.namespace: "omarchy-image-selector"
 
     MouseArea {
@@ -844,7 +859,7 @@ Item {
       height: root.expandedHeight + Style.space(30) + root.bottomChromeHeight
       anchors.centerIn: parent
 
-        MouseArea { anchors.fill: parent; enabled: root.layoutSettled; onClicked: {} }
+        MouseArea { anchors.fill: parent; enabled: root.layoutSettled; onClicked: { root.coldOpen = false; root.focusPicker() } }
 
         Item {
           id: carousel
@@ -1023,7 +1038,7 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: { root.coldOpen = false; item.selected ? root.applySelected() : root.select(item.imageIndex) }
               }
             }
           }
@@ -1076,7 +1091,7 @@ Item {
         anchors.fill: parent
         enabled: root.scrubAnchor !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
+        onClicked: { root.coldOpen = false; root.applySelected() }
       }
 
       HoverHandler {
