@@ -90,7 +90,7 @@ done
 if [[ -z $url ]]; then
   interactive ||
     fail "a git URL is required (e.g. omarchy plugin add https://github.com/acme/omarchy-weather.git)"
-  url=$(gum input --prompt "$(omarchy-i18n plugin.gitUrlPrompt)") || fail "cancelled"
+  url=$(gum input --prompt "$(omarchy-i18n plugin.gitUrlPrompt)") || exit 130
   [[ -n $url ]] || fail "a git URL is required"
 fi
 
@@ -111,7 +111,7 @@ if (( ! ASSUME_YES )); then
       URL: $url
 
 WARN
-  confirm "$(omarchy-i18n plugin.confirmAdd)" || fail "aborted"
+  confirm "$(omarchy-i18n plugin.confirmAdd)" || exit 130
 fi
 
 mkdir -p "$PLUGINS_DIR"
