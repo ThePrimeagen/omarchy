@@ -791,6 +791,10 @@ Panel {
     var lines = String(raw || "").trim().split("\n")
     dnsProvider = lines[0].trim() || "DHCP"
     region = (lines[1] || "").trim() || "global"
+    if (!cursorActive) {
+      var idx = dnsProviders.indexOf(dnsProvider)
+      dnsIndex = idx >= 0 ? idx : 0
+    }
   }
 
   function updateBand(raw) {
@@ -1334,7 +1338,7 @@ Panel {
       onMoveRequested: function(dx, dy) {
         if (!root.cursorActive) {
           root.cursorActive = true
-          if (dy >= 0) return
+          if (dx === 0 && dy >= 0) return
         }
         if (dy !== 0) {
           // Hidden sections drop out of the keyboard chain entirely.
@@ -1804,14 +1808,22 @@ Panel {
           Repeater {
             model: root.dnsProviders
 
-            DnsProviderPill {
+            delegate: Item {
               required property string modelData
-              provider: modelData
-              tooltipText: modelData === "DHCP" ? Commons.I18n.t("network.dnsFromDhcp")
-                : modelData === "Custom" ? Commons.I18n.t("network.setCustomDns")
-                : Commons.I18n.t("network.setDnsTo").arg(modelData)
+              required property int index
               width: dnsRow.cellWidth
-              onClicked: root.setDns(provider)
+              height: dnsPill.implicitHeight
+
+              DnsProviderPill {
+                id: dnsPill
+                provider: modelData
+                slot: index
+                tooltipText: modelData === "DHCP" ? Commons.I18n.t("network.dnsFromDhcp")
+                  : modelData === "Custom" ? Commons.I18n.t("network.setCustomDns")
+                  : Commons.I18n.t("network.setDnsTo").arg(modelData)
+                width: parent.width
+                onClicked: root.setDns(provider)
+              }
             }
           }
         }
@@ -1938,7 +1950,7 @@ Panel {
   component DnsProviderPill: Button {
     id: pill
     required property string provider
-    required property int index
+    required property int slot
 
     text: provider === "Custom" ? Commons.I18n.t("network.dnsCustom") : provider
     fontSize: Style.font.bodySmall
@@ -1952,13 +1964,13 @@ Panel {
     // `current DNS` is the pill's `active` fill; the keyboard cursor lights
     // up `hasCursor`.
     active: root.dnsEffective === provider
-    hasCursor: root.cursorActive && root.focusSection === "dns" && root.dnsIndex === index
+    hasCursor: root.cursorActive && root.focusSection === "dns" && root.dnsIndex === slot
 
     onHovered: function(isHovered) {
       if (!isHovered) return
       root.cursorActive = true
       root.focusSection = "dns"
-      root.dnsIndex = pill.index
+      root.dnsIndex = pill.slot
     }
   }
 
