@@ -1,0 +1,6 @@
+#!/bin/bash
+
+# omarchy:summary=Show the recent notification history on screen
+# omarchy:examples=omarchy notification history
+
+omarchy-shell -q notifications showHistory
