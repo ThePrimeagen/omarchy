@@ -6,9 +6,22 @@ o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-clos
 
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))
 o.bind("SUPER + T", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
-o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+
+local function toggle_fullscreen(mode)
+  return function()
+    local window = hl.get_active_window()
+    if window and (window.fullscreen or 0) ~= 0 then
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = "maximized", action = "unset" }))
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen", action = "unset" }))
+    else
+      hl.dispatch(hl.dsp.window.fullscreen({ mode = mode, action = "set" }))
+    end
+  end
+end
+
+o.bind("SUPER + F", "Full screen", toggle_fullscreen("fullscreen"))
 o.bind("SUPER + CTRL + F", "Tiled full screen", "omarchy-hyprland-window-tiled-fullscreen-toggle")
-o.bind("SUPER + ALT + F", "Full width", hl.dsp.window.fullscreen({ mode = "maximized" }))
+o.bind("SUPER + ALT + F", "Full width", toggle_fullscreen("maximized"))
 o.bind("SUPER + O", "Pop window out (float & pin)", "omarchy-hyprland-window-pop")
 o.bind("SUPER + ALT + Home", "Save window width", "omarchy-hyprland-window-width save")
 o.bind("SUPER + Home", "Restore window width", "omarchy-hyprland-window-width restore")
