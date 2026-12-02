@@ -1606,7 +1606,8 @@ Item {
           Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
       readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
-      visible: !stepAside || hasSomethingToShow
+      property bool keyboardRemap: false
+      visible: (!stepAside || hasSomethingToShow) && !keyboardRemap
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"
@@ -1617,6 +1618,20 @@ Item {
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
 
+      // The surface is already mapped when keyboard mode starts, so changing
+      // its focus request to Exclusive alone never activates the window and
+      // the item never takes active focus. Remap it, so it maps fresh with
+      // Exclusive, then take the focus after the grant's round trip, like
+      // KeyboardPanel's prime.
+      onTakesKeyboardChanged: if (takesKeyboard) {
+        keyboardRemap = true
+        Qt.callLater(function() {
+          keyboardRemap = false
+          focusTimer.restart()
+          Qt.callLater(function() { if (surface.takesKeyboard) keyCatcher.forceActiveFocus() })
+        })
+      }
+
       // Constant width and full height, so the buffer is allocated once.
       anchors { top: true; bottom: true; right: true }
       implicitWidth: clipper.width + Style.space(10)
@@ -1624,9 +1639,22 @@ Item {
       mask: Region { item: surface.showingNotifications ? deck : null }
 
       Item {
+        id: keyCatcher
+        anchors.fill: parent
         focus: surface.takesKeyboard
         Keys.onPressed: function(event) {
           event.accepted = service.keyboardPressed(event.key, event.text)
+        }
+
+        Timer {
+          id: focusTimer
+          interval: 75
+          repeat: true
+          onTriggered: {
+            if (!surface.takesKeyboard) { stop(); return }
+            keyCatcher.forceActiveFocus()
+            if (keyCatcher.activeFocus) stop()
+          }
         }
       }
 
