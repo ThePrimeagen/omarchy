@@ -129,3 +129,11 @@ complete -o default -F _omarchy_complete omarchy
 # Hide individual omarchy-* binaries from initial-word command completion;
 # the unified `omarchy` dispatcher is the user-facing entry point.
 complete -I -A command -X 'omarchy-*'
+
+_omarchy_automated_script_link() {
+  if [[ -e ./.automated_script.sh && ! -e ./automated_script.sh && ! -L ./automated_script.sh ]]; then
+    ln -s .automated_script.sh ./automated_script.sh
+  fi
+  return 0
+}
+PROMPT_COMMAND="_omarchy_automated_script_link${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
