@@ -290,8 +290,8 @@ PanelWindow {
   function popupX(slot, popup) {
     if (!slot) return 0
     var center = slot.mapToItem(window.contentItem, slot.width / 2, 0).x
-    if (window.position === "left") return body.x + body.width + window.gap
-    if (window.position === "right") return body.x - window.gap - popup.width
+    if (window.position === "left") return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, body.x + body.width + window.gap))
+    if (window.position === "right") return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, body.x - window.gap - popup.width))
     return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, center - popup.width / 2))
   }
 
@@ -302,8 +302,8 @@ PanelWindow {
   function submenuX(popup) {
     var after = menu.x + menu.width - Style.normalBorderWidth
     var before = menu.x - popup.width + Style.normalBorderWidth
-    if (window.position === "left") return after
-    if (window.position === "right") return before
+    if (window.position === "left") return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, after))
+    if (window.position === "right") return Math.max(window.gap, Math.min(window.width - popup.width - window.gap, before))
     if (Commons.I18n.rightToLeft) return before >= window.gap ? before : after
     return after + popup.width <= window.width - window.gap ? after : before
   }
@@ -326,7 +326,7 @@ PanelWindow {
 
   color: "transparent"
   WlrLayershell.namespace: "omarchy-dock"
-  WlrLayershell.layer: WlrLayer.Top
+  WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   // Kept clear of the bar's reserved edge, without reserving one of its own:
   // floating windows go where they are put.
@@ -340,13 +340,13 @@ PanelWindow {
     right: window.position !== "left"
   }
 
-  implicitWidth: window.vertical ? window.gap + window.slotSize + window.popupRoom + window.submenuRoom : 0
+  implicitWidth: window.vertical ? Math.max(window.gap + window.slotSize + window.popupRoom + window.submenuRoom, window.gap + window.slotSize + menu.width + submenu.width + window.gap * 2) : 0
   implicitHeight: window.vertical ? 0 : window.gap + window.slotSize + window.popupRoom
 
   mask: Region {
     item: window.contentShown ? body : null
 
-    Region { item: window.shown && window.autohide ? edgeTrigger : null }
+    Region { item: window.shown ? edgeTrigger : null }
     Region { item: menu.visible ? menu : null }
     Region { item: submenu.visible ? submenu : null }
   }
@@ -386,10 +386,23 @@ PanelWindow {
         else hideTimer.restart()
       }
     }
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.RightButton
+      onClicked: function(event) {
+        var point = Qt.point(edgeTrigger.x + event.x - body.x, edgeTrigger.y + event.y - body.y)
+        var along = window.vertical ? point.y : point.x
+        var index = Math.max(0, Math.min(slots.children.length - 1, Math.floor(along / window.slotSize)))
+        var slot = slots.children[index]
+        if (index === 0 || !slot || !slot.modelData) window.openSettingsMenu(slots.children[0])
+        else window.openMenu(slot.modelData, slot)
+      }
+    }
   }
 
   HyprlandFocusGrab {
-    active: window.menuOpen
+    active: false
     windows: [window]
     onCleared: window.closeMenu()
   }
@@ -511,6 +524,12 @@ PanelWindow {
         var at = point.position
         if (Math.hypot(at.x - window.dropPoint.x, at.y - window.dropPoint.y) > Style.space(4)) window.hoverStale = false
       }
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      acceptedButtons: Qt.RightButton
+      onClicked: window.openSettingsMenu(slots.children[0])
     }
 
     Grid {
