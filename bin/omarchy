@@ -691,6 +691,58 @@ command_takes_only_flags() {
   done
 }
 
+# Words at the head of the leftovers name a subcommand, not an argument, when
+# the resolved command takes only flags (`agent crash-diagnose --help` names
+# no such subcommand). If they extend the route to no known command and no
+# known prefix, --help belongs to an unknown command, not to the parent.
+# They are collected up to the first flag, whose value may be a bare word.
+unknown_help_extension() {
+  local resolved_route="$1"
+  local resolved_binary="$2"
+  local key="$3"
+  shift 3
+  local token=""
+  local extension=()
+  local attempted=""
+  local canonical=""
+  local candidate=""
+  local attempted_binary=""
+  local file=""
+  local check_key=""
+
+  for token in "$@"; do
+    [[ $token == -* ]] && break
+    extension+=("$token")
+  done
+  (( ${#extension[@]} > 0 )) || return 1
+  command_takes_only_flags "$key" || return 1
+
+  attempted="$resolved_route $(join_words " " "${extension[@]}")"
+  canonical="${COMMAND_ROUTE[$key]}"
+  if [[ -n $canonical && $canonical != "$resolved_route" ]]; then
+    canonical="$canonical $(join_words " " "${extension[@]}")"
+  else
+    canonical=""
+  fi
+
+  for candidate in "$attempted" "$canonical"; do
+    [[ -n $candidate ]] || continue
+    [[ -n ${ROUTE_TO_KEY[$candidate]:-} ]] && return 1
+    for check_key in "${COMMAND_KEYS[@]}"; do
+      [[ ${COMMAND_USAGE[$check_key]} == "$candidate "* || ${COMMAND_USAGE[$check_key]} == "$candidate" ]] && return 1
+    done
+  done
+
+  attempted_binary="$resolved_binary-$(join_words "-" "${extension[@]}")"
+  [[ -x $OMARCHY_BIN_DIR/$attempted_binary ]] && return 1
+  for file in "$OMARCHY_BIN_DIR/$attempted_binary"-*; do
+    [[ -f $file && -x $file ]] && return 1
+  done
+
+  UNKNOWN_HELP_ROUTE="$attempted"
+  return 0
+}
+
 load_group_commands() {
   local group="$1"
   local file=""
@@ -1309,6 +1361,12 @@ dispatch_fast_or_help() {
       fi
 
       key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
+      if unknown_help_extension "$DIRECT_RESOLVED_ROUTE" "$DIRECT_RESOLVED_BINARY" "$key" "${remaining[@]}"; then
+        echo "Unknown Omarchy command: $UNKNOWN_HELP_ROUTE" >&2
+        echo "Run 'omarchy commands --all' to discover available commands." >&2
+        return 127
+      fi
+
       if remaining_has_json_flag "${remaining[@]}"; then
         show_command_json "$key"
       else
@@ -1373,6 +1431,12 @@ dispatch_or_help() {
     remaining=("${args[@]:RESOLVED_COUNT}")
 
     if remaining_has_help_flag "${remaining[@]}"; then
+      if unknown_help_extension "$RESOLVED_ROUTE" "${COMMAND_BINARY[$key]}" "$key" "${remaining[@]}"; then
+        echo "Unknown Omarchy command: $UNKNOWN_HELP_ROUTE" >&2
+        echo "Run 'omarchy commands --all' to discover available commands." >&2
+        return 127
+      fi
+
       if remaining_has_json_flag "${remaining[@]}"; then
         show_command_json "$key"
       else
