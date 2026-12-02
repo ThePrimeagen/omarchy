@@ -1277,6 +1277,30 @@ suggest_command() {
   return 1
 }
 
+# A command whose arguments are all flags cannot take a bare word, so a
+# word after it in a --help remainder names a subcommand, not an argument.
+# Show help for a known prefix of that word, or report it as unknown,
+# rather than showing the flags-only command's own help.
+flags_only_unknown_help() {
+  local key="$1"
+  local route="$2"
+  local unknown_command="$3"
+  shift 3
+  local remaining=("$@")
+  local prefix=""
+  local i=0
+
+  for (( i = ${#remaining[@]}; i >= 1; i-- )); do
+    prefix="$route $(join_words " " "${remaining[@]:0:i}")"
+    if show_prefix_help "$prefix"; then
+      return 0
+    fi
+  done
+
+  echo "Unknown Omarchy command: $unknown_command" >&2
+  return 127
+}
+
 dispatch_fast_or_help() {
   local args=("$@")
   local remaining=()
@@ -1309,6 +1333,11 @@ dispatch_fast_or_help() {
       fi
 
       key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
+      if (( ${#remaining[@]} > 0 )) && [[ ${remaining[0]} != -* ]] && command_takes_only_flags "$key"; then
+        flags_only_unknown_help "$key" "$DIRECT_RESOLVED_ROUTE" "omarchy ${args[*]}" "${remaining[@]}"
+        return $?
+      fi
+
       if remaining_has_json_flag "${remaining[@]}"; then
         show_command_json "$key"
       else
@@ -1373,6 +1402,11 @@ dispatch_or_help() {
     remaining=("${args[@]:RESOLVED_COUNT}")
 
     if remaining_has_help_flag "${remaining[@]}"; then
+      if (( ${#remaining[@]} > 0 )) && [[ ${remaining[0]} != -* ]] && command_takes_only_flags "$key"; then
+        flags_only_unknown_help "$key" "$RESOLVED_ROUTE" "omarchy ${args[*]}" "${remaining[@]}"
+        return $?
+      fi
+
       if remaining_has_json_flag "${remaining[@]}"; then
         show_command_json "$key"
       else
