@@ -1139,6 +1139,13 @@ show_group_help() {
     append_command_rows rows "$key" "$(command_route_for_group "$key" "$group")"
   done < <(sorted_group_keys "$group" "$include_all")
 
+  if [[ -z $rows && $include_all != "true" && -n $title ]]; then
+    while IFS= read -r key; do
+      [[ -n $key ]] || continue
+      append_command_rows rows "$key" "$(command_route_for_group "$key" "$group")"
+    done < <(sorted_group_keys "$group" true)
+  fi
+
   if [[ -n $rows ]]; then
     print_command_table "$rows"
   else
