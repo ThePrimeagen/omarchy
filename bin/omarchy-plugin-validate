@@ -41,16 +41,17 @@ jq -e . "$MANIFEST" >/dev/null 2>&1 || fail "manifest.json is not valid JSON: $M
 jq -e '.schemaVersion == 1' "$MANIFEST" >/dev/null 2>&1 \
   || fail "unsupported or missing schemaVersion (expected 1) in $MANIFEST"
 
+ID=$(jq -r '.id // ""' "$MANIFEST")
+[[ $ID != omarchy.* ]] || fail "plugin id '$ID' uses the reserved omarchy.* namespace"
+
 for field in id name version kinds entryPoints; do
   jq -e --arg f "$field" 'has($f)' "$MANIFEST" >/dev/null 2>&1 \
     || fail "manifest missing required field '$field'"
 done
 
-ID=$(jq -r '.id // ""' "$MANIFEST")
 [[ -n $ID ]] || fail "manifest 'id' is empty"
 [[ $ID =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "invalid plugin id '$ID'"
 [[ $ID != *".."* ]] || fail "invalid plugin id '$ID'"
-[[ $ID != omarchy.* ]] || fail "plugin id '$ID' uses the reserved omarchy.* namespace"
 
 # kinds must be a non-empty array.
 jq -e '(.kinds | type) == "array" and (.kinds | length) > 0' "$MANIFEST" >/dev/null 2>&1 \

@@ -506,7 +506,7 @@ QtObject {
       return false
     }
     var manifest = installedPlugins[key]
-    if (value && !manifest) {
+    if (!manifest) {
       console.warn("PluginRegistry.setEnabled: unknown plugin " + key)
       return false
     }
