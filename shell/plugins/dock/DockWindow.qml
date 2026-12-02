@@ -908,7 +908,7 @@ PanelWindow {
       }
 
       PopupMenuRow {
-        visible: menu.hasEntry && menu.running
+        visible: menu.hasEntry
         text: Commons.I18n.t("dock.newWindow")
         onTriggered: {
           window.dock.launch(menu.item)
