@@ -1653,7 +1653,6 @@ Item {
           // not flicker it shut. It accepts no buttons; clicks reach the cards.
           MouseArea {
             id: hoverArea
-            z: 5000
             anchors.fill: parent
             anchors.margins: -Style.space(4)
             hoverEnabled: true
