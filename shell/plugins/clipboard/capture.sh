@@ -29,13 +29,6 @@ IMAGE_DIR="$STATE_DIR/clipboard-images"
 mkdir -p "$IMAGE_DIR"
 chmod 700 "$IMAGE_DIR"
 
-types=$(timeout 2s wl-paste --list-types 2>/dev/null || true)
-
-if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
-  [[ -n $source_kind ]] && printf '{"type":"sensitive"}\n'
-  exit 0
-fi
-
 tmp=
 trap 'rm -f -- "$tmp"' EXIT
 
@@ -48,14 +41,10 @@ read_copy() {
 emit_image() {
   local mime="$1"
   local ext hash file meta inode gen
-  shift
 
   ext=${mime#image/}
   [[ $ext == "jpeg" ]] && ext=jpg
   [[ $ext =~ ^[A-Za-z0-9]+$ ]] || return 0
-
-  tmp=$(mktemp --tmpdir="$IMAGE_DIR" clipboard.XXXXXX) || return 0
-  read_copy "$@" || return
 
   hash=$(sha256sum "$tmp" | awk '{print $1}')
   file="$IMAGE_DIR/$hash.$ext"
@@ -78,9 +67,6 @@ emit_image() {
 }
 
 emit_text() {
-  tmp=$(mktemp --tmpdir="$STATE_DIR" clipboard.XXXXXX) || return 0
-  read_copy "$@" || return
-
   perl -MEncode=decode,FB_CROAK,LEAVE_SRC -MJSON::PP=encode_json -0777 -e '
     my $raw = <STDIN>;
     exit unless length $raw;
@@ -127,18 +113,52 @@ emit_text() {
   ' <"$tmp"
 }
 
+# In watch mode, snapshot the payload from stdin before anything slow, then
+# hand the snapshot to a background worker so wl-paste is free to report the
+# next change right away. The lock keeps those workers emitting in order.
 case "${1:-}" in
-text) emit_text cat || printf '{"type":"disarm"}\n'; exit 0 ;;
-image/*) emit_image "$1" cat || printf '{"type":"disarm"}\n'; exit 0 ;;
+text|image/*)
+  tmp=$(mktemp --tmpdir="$STATE_DIR" clipboard.XXXXXX) || exit 0
+  if ! timeout 2s cat >"$tmp" 2>/dev/null || [[ ! -s $tmp ]]; then
+    printf '{"type":"disarm"}\n'
+    exit 0
+  fi
+
+  (
+    trap 'rm -f -- "$tmp"' EXIT
+    exec 8>"$STATE_DIR/.capture-lock"
+    flock 8 || exit 0
+    types=$(timeout 2s wl-paste --list-types 2>/dev/null || true)
+    if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
+      printf '{"type":"sensitive"}\n'
+      exit 0
+    fi
+    case "${1:-}" in
+    text) emit_text || printf '{"type":"disarm"}\n' ;;
+    image/*) emit_image "$1" || printf '{"type":"disarm"}\n' ;;
+    esac
+  ) </dev/null &
+  trap - EXIT
+  exit 0
+  ;;
 esac
+
+types=$(timeout 2s wl-paste --list-types 2>/dev/null || true)
+
+if grep -qx 'x-kde-passwordManagerHint' <<<"$types"; then
+  [[ -n $source_kind ]] && printf '{"type":"sensitive"}\n'
+  exit 0
+fi
+
+tmp=$(mktemp --tmpdir="$STATE_DIR" clipboard.XXXXXX) || exit 0
 
 for mime in image/png image/jpeg image/webp image/gif image/bmp image/tiff; do
   if grep -qx "$mime" <<<"$types"; then
-    emit_image "$mime" wl-paste --type "$mime"
-    exit 0
+    read_copy wl-paste --type "$mime" && emit_image "$mime"
+    exit $?
   fi
 done
 
 if grep -q '^text/' <<<"$types" || grep -qx 'UTF8_STRING' <<<"$types" || grep -qx 'STRING' <<<"$types"; then
-  emit_text wl-paste --type text --no-newline
+  read_copy wl-paste --type text --no-newline && emit_text
 fi
