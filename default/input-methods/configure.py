@@ -185,6 +185,40 @@ def selection():
   return method, group_layout
 
 
+def status_selection():
+  # Status reports the live Fcitx group, which the pickers, setup input
+  # and language seeding all save, rather than the installer selection.
+  try:
+    _, layout, items = live_group()
+    if items and re.fullmatch(r"[A-Za-z0-9_-]+", layout or ""):
+      methods = []
+      for name, _item_layout in items:
+        if not name.startswith("keyboard-") and name not in methods:
+          methods.append(name)
+      return methods, layout
+  except Exception:
+    pass
+  config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
+  profile = config_home / "fcitx5/profile"
+  if not profile.exists():
+    method, layout = selection()
+    return ([method] if method != "none" else []), layout
+  groups = sections(read(profile))
+  if not groups:
+    method, layout = selection()
+    return ([method] if method != "none" else []), layout
+  items = sorted((key for key in groups if re.fullmatch(r"Groups/\d+/Items/\d+", key)), key=lambda key: [int(number) for number in re.findall(r"\d+", key)])
+  methods = []
+  for key in items:
+    name = groups[key].get("Name", "")
+    if name and not name.startswith("keyboard-") and name not in methods:
+      methods.append(name)
+  layout = groups.get("Groups/0", {}).get("Default Layout", "us") or "us"
+  if not re.fullmatch(r"[A-Za-z0-9_-]+", layout):
+    _, layout = selection()
+  return methods, layout
+
+
 def stock_profile(text):
   if not text.strip():
     return True
@@ -353,8 +387,8 @@ def main():
   args = parser.parse_args()
   config_home = Path(os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config"))
   if args.command == "status":
-    method, layout = selection()
-    print(json.dumps({"installed_method": method, "layout": layout}))
+    methods, layout = status_selection()
+    print(json.dumps({"installed_method": ",".join(methods) if methods else "none", "layout": layout}))
   elif args.command == "font" and args.variant == "default":
     font_set(config_home, None)
   elif args.command == "font" and args.seed:
