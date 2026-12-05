@@ -1085,10 +1085,6 @@ Panel {
         }
         function scrollToTop() { scrollTo(0) }
 
-        // Follows maxScroll: the results arrive over several frames after the
-        // search opens, so a one-shot scroll lands short.
-        onMaxScrollChanged: if (root.adding) scrollTo(maxScroll)
-
         // Not a Behavior: the wheel writes contentY too and must track directly.
         NumberAnimation {
           id: scrollAnim
