@@ -6,6 +6,21 @@
 set -e
 set -o pipefail
 
+while (( $# > 0 )); do
+  case "$1" in
+  -h | --help)
+    echo "Usage: omarchy-setup-security-fido2"
+    echo
+    echo "Set up FIDO2 authentication for sudo and polkit"
+    exit 0
+    ;;
+  *)
+    echo "omarchy-setup-security-fido2: unknown option '$1'. Try --help." >&2
+    exit 2
+    ;;
+  esac
+  shift
+done
 
 check_fido2_hardware() {
   tokens=$(fido2-token -L 2>/dev/null)
