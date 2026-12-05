@@ -1,0 +1,19 @@
+# Re-apply kernel.core_pattern after systemd-sysctl has run. systemd sets
+# core_pattern to |/bin/false when a crash in the early boot disables core
+# collection for the rest of the boot, and omarchy-crash-watch only follows
+# systemd-coredump's journal, so the handler has to be in place before the
+# graphical session starts. The value itself lives in
+# /etc/sysctl.d/99-omarchy-desktop.conf; this only re-runs that one key
+# through the full sysctl.d precedence chain, so administrator overrides
+# still win.
+[Unit]
+Description=Route core dumps to systemd-coredump
+After=systemd-sysctl.service graphical.target
+ConditionPathExists=/usr/lib/systemd/systemd-coredump
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/systemd/systemd-sysctl --prefix=kernel.core_pattern
+
+[Install]
+WantedBy=graphical.target
