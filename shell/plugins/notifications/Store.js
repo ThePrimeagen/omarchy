@@ -334,9 +334,9 @@ function sanitiseForPersistence(row) {
   // Strip literal markup before detection so long attributes cannot push a
   // code outside the keyword window in a legacy/raw-only entry. A row already
   // redacted stays exactly as it was written.
-  var secret = out.codes || out.code || redacted(out) || Detect.codes(
-      Markup.decodeEntities(out.summary + " " + out.rawBody + " " + out.body)
-        .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).length
+  var text = Markup.decodeEntities(out.summary + " " + out.rawBody + " " + out.body)
+    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
+  var secret = out.codes || out.code || redacted(out) || Detect.codes(text).length || Detect.bareCodes(text).length
   if (secret) {
     for (var k in SHAPE) if (typeof SHAPE[k] === "string" && k !== "key") out[k] = ""
     out.summary = REDACTED_SUMMARY

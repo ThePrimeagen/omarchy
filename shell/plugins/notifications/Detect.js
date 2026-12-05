@@ -5,7 +5,7 @@
 
 // A code is only a code if the sender says so: by shape alone it is also an
 // order number, a port, a build number or a year.
-var CODE_WORDS = /\b(code|otp|one[\s-]?time|verification|verify|passcode|pin|2fa|two[\s-]factor|security key|confirm(?:ation)?)\b/i
+var CODE_WORDS = /\b(codes?|otps?|one[\s-]?time|verifications?|verify|passcodes?|pins?|2fa|two[\s-]factor|security keys?|confirm(?:ation)?s?)\b/i
 
 // "482913", "482 913", "84 2139", "482-913", "G-482913".
 var CODE_SHAPE = /(?:^|[^\w-])((?:[A-Za-z]-)?\d{2,4}[\s-]\d{2,5}|(?:[A-Za-z]-)?\d{4,8})(?![\w-])/g
@@ -21,7 +21,8 @@ var NEAR_AFTER = 72
 // "Claude Code", "VS Code": a capitalised word before a capitalised "Code" is
 // a product name. "use code SAVE20" and "Your Verification Code" are not.
 function isProductName(t, at, word) {
-  if (String(word).toLowerCase() !== "code") return false
+  var lower = String(word).toLowerCase()
+  if (lower !== "code" && lower !== "codes") return false
   if (word[0] !== word[0].toUpperCase()) return false
   var before = t.slice(Math.max(0, at - 20), at).match(/([A-Za-z][\w.]*)\s+$/)
   if (!before || !/^([A-Z][a-z]+|[A-Z]{2,})$/.test(before[1])) return false
@@ -70,6 +71,26 @@ function codes(text) {
 
   harvest(t, spans, CODE_ALNUM, seen, out, function (raw) {
     // Needs both a digit and a letter, or it is a word in caps.
+    return (/\d/.test(raw) && /[A-Z]/.test(raw)) ? raw : ""
+  })
+  return out.slice(0, Security.MAX_CODES)
+}
+
+// A code-shaped secret with no keyword at all ("123456" alone) is not offered
+// on a card, where a build number would be a false positive, but it must not
+// persist either. Only the long shapes count here, so a 4-digit build number
+// or a year in an ordinary message still persists.
+function bareCodes(text) {
+  var t = Security.bounded(text, Security.MAX_BODY)
+  var spans = [[0, t.length]], out = [], seen = {}
+  harvest(t, spans, CODE_SHAPE, seen, out, function (raw) {
+    var value = raw.replace(/^[A-Za-z]-/, "").replace(/[\s-]/g, "")
+    if (value.length < 6 || value.length > 8) return ""
+    return value
+  })
+  if (out.length) return out.slice(0, Security.MAX_CODES)
+
+  harvest(t, spans, CODE_ALNUM, seen, out, function (raw) {
     return (/\d/.test(raw) && /[A-Z]/.test(raw)) ? raw : ""
   })
   return out.slice(0, Security.MAX_CODES)
