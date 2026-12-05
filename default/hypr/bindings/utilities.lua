@@ -43,8 +43,7 @@ o.bind("switch:on:cros_ec_buttons", nil, "omarchy-system-lid-close", { locked = 
 o.bind("switch:off:cros_ec_buttons", nil, "omarchy-system-lid-open", { locked = true })
 
 o.bind("PRINT", "Screenshot", "omarchy-capture-screenshot")
-o.bind("SUPER + CTRL + ALT + C", "Screenshot", "omarchy-capture-screenshot")
-o.bind("SUPER + SHIFT + CTRL + ALT + C", "Screenrecording with no audio", "omarchy-capture-screenrecording")
+o.bind("SUPER + SHIFT + CTRL + ALT + C", "Screenshot", "omarchy-capture-screenshot")
 o.bind("ALT + PRINT", "Screenrecording", "omarchy-capture-screenrecording --stop-recording || omarchy-menu toggle trigger.capture.screenrecord")
 o.bind("SUPER + ALT + code:34", "Make webcam overlay smaller", "omarchy-capture-webcam-resize smaller")
 o.bind("SUPER + ALT + code:35", "Make webcam overlay larger", "omarchy-capture-webcam-resize larger")
@@ -107,16 +106,14 @@ o.bind("SUPER + CTRL + S", "Share", { menu = "share" })
 
 o.bind("SUPER + CTRL + " .. keyboard.key("PERIOD"), "Transcode", "omarchy-transcode")
 
-o.bind("SUPER + CTRL + R", "Set reminder", { menu = "reminder-set" })
+o.bind("SUPER + SHIFT + CTRL + R", "Set reminder", { menu = "reminder-set" })
 o.bind("SUPER + CTRL + ALT + R", "Show reminders", "omarchy-reminder show")
-o.bind("SUPER + SHIFT + CTRL + R", "Clear reminders", "omarchy-reminder clear")
 
 o.bind("SUPER + CTRL + ALT + T", "Show time", "omarchy-notification-time")
 o.bind("SUPER + CTRL + ALT + B", "Show battery remaining", "omarchy-notification-battery")
 o.bind("SUPER + CTRL + ALT + W", "Toggle weather", "omarchy-notification-weather")
 
-o.bind("SUPER + SHIFT + CTRL + A", "Agent", "omarchy-agent --pick")
-o.bind("SUPER + CTRL + A", "Audio", { panel = "omarchy.audio" })
+o.bind("SUPER + SHIFT + CTRL + A", "Audio", { panel = "omarchy.audio" })
 o.bind("SUPER + CTRL + B", "Bluetooth", { panel = "omarchy.bluetooth" })
 o.bind("SUPER + CTRL + D", "Display", { panel = "omarchy.monitor" })
 o.bind("SUPER + CTRL + ALT + D", "Calendar", { panel = "omarchy.clock" })
