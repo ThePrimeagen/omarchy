@@ -11,10 +11,9 @@ cleanup_freeze() {
 }
 trap cleanup_freeze EXIT
 
-hyprpicker -r -z >/dev/null 2>&1 &
-PID=$!
-sleep .1
-SELECTION=$(slurp 2>/dev/null)
+mapfile -t picked_lines < <(omarchy-capture-region region --keep-freeze)
+PID=${picked_lines[0]:-}
+SELECTION=${picked_lines[1]:-}
 
 [[ -z $SELECTION ]] && exit 0
 

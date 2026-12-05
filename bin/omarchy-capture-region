@@ -322,8 +322,9 @@ trap cleanup_freeze EXIT
 
 case "$MODE" in
 region)
-  freeze_screen
-  SELECTION=$(pick)
+  RECTS=$(get_rectangles)
+  SELECTION=$(echo "$RECTS" | pick)
+  [[ -n $SELECTION ]] && freeze_screen
   ;;
 windows)
   freeze_screen
