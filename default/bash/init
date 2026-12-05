@@ -203,4 +203,32 @@ if [[ $- == *i* && ${TERM:-} != "dumb" && ${TERM:-} != "linux" && ${PS0-} != *"_
   PS0+='${| _omarchy_set_title; }'
 fi
 
+# The live ISO ships the installer as the hidden ~/.automated_script.sh, but
+# its aborted-installation screen tells the user to retry with
+# ./automated_script.sh, which fails with "No such file or directory" because
+# that name does not exist. Where a directory holds the hidden script but
+# not the printed name, provide the printed name: rerun the hidden installer
+# where the ISO left it, and otherwise start the setup form it opens on at
+# Language, so the printed command restarts setup instead of erroring.
+_omarchy_automated_script_link() {
+  local rc=$?
+  if [[ -e .automated_script.sh && ! -e automated_script.sh && ! -L automated_script.sh ]]; then
+    printf '%s\n' \
+      '#!/bin/bash' \
+      'if [[ -e "$HOME/.automated_script.sh" ]]; then exec "$HOME/.automated_script.sh" "$@"; fi' \
+      'export OMARCHY_PATH="${OMARCHY_PATH:-/usr/share/omarchy}"' \
+      'source "$OMARCHY_PATH/install/provisioning/setup-form.sh"' \
+      'echo' \
+      'echo "$(omarchy_form_text setupForm.machineIntro)"' \
+      'echo' \
+      'omarchy_prompt_language' >automated_script.sh 2>/dev/null &&
+      chmod +x automated_script.sh 2>/dev/null || true
+  fi
+  return "$rc"
+}
+
+if [[ $- == *i* && ${PROMPT_COMMAND-} != *"_omarchy_automated_script_link"* ]]; then
+  PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND;}_omarchy_automated_script_link"
+fi
+
 source "$OMARCHY_PATH/default/bash/completions"

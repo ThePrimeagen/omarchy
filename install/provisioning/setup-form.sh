@@ -41,6 +41,15 @@ OMARCHY_FORM_CONSOLE_LANGUAGES='bg ca cs da de el en es-MX et fi fil fr ga hr hu
 OMARCHY_FORM_BACK=1
 OMARCHY_FORM_SIGNAL=130
 
+# The ISO ships the installer as the hidden ~/.automated_script.sh, but its
+# aborted-installation screen tells the user to retry with
+# ./automated_script.sh, which fails with "No such file or directory" because
+# that name does not exist. Link the hidden script to the printed name, so
+# the printed command runs the installer.
+if [[ -e .automated_script.sh && ! -e automated_script.sh && ! -L automated_script.sh ]]; then
+  ln -s .automated_script.sh automated_script.sh 2>/dev/null || true
+fi
+
 # How every screen of the form looks. gum's key hints ("enter submit") are
 # hardcoded English and add nothing to prompts that already say what to do.
 export GUM_CHOOSE_SHOW_HELP=false GUM_CONFIRM_SHOW_HELP=false GUM_FILTER_SHOW_HELP=false GUM_INPUT_SHOW_HELP=false
