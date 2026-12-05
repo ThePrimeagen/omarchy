@@ -81,8 +81,16 @@ def main() -> int:
     )
     return 1
 
-  with open(output_path, "wb") as fh:
-    fh.write(render_png(accent_hex))
+  png = render_png(accent_hex)
+  try:
+    with open(output_path, "wb") as fh:
+      fh.write(png)
+  except OSError as error:
+    print(
+        f"omarchy-theme-set-splash-icon: cannot write '{output_path}': {error.strerror or error}",
+        file=sys.stderr,
+    )
+    return 1
   return 0
 
 
