@@ -14,11 +14,28 @@ fi
 MODE="$1"
 shift
 
+if [[ $MODE != "clipboard" && $MODE != "file" && $MODE != "folder" ]]; then
+  echo "Unknown mode: $MODE" >&2
+  echo "Usage: omarchy-menu-share [clipboard|file|folder] [path...]" >&2
+  exit 1
+fi
+
 if [[ $MODE == "clipboard" ]]; then
   TEMP_FILE=$(mktemp --suffix=.txt)
   wl-paste >"$TEMP_FILE"
   FILE_ARRAY=("$TEMP_FILE")
 elif (($# > 0)); then
+  for path in "$@"; do
+    if [[ $MODE == "folder" ]]; then
+      if [[ ! -d $path ]]; then
+        echo "Folder not found: $path" >&2
+        exit 1
+      fi
+    elif [[ ! -f $path ]]; then
+      echo "File not found: $path" >&2
+      exit 1
+    fi
+  done
   FILE_ARRAY=("$@")
 else
   if [[ $MODE == "folder" ]]; then
