@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
@@ -96,6 +97,23 @@ PanelWindow {
   // the focus through Qt.callLater so it runs after the surface is fully
   // mapped and child items have completed layout.
   property Item focusTarget: null
+
+  // A window opened (Super+Return's terminal, say) while the panel is up
+  // has taken over from it: close, so its keyboard focus below reaches that
+  // window instead of this panel. A yielding panel stays, as above.
+  // Hyprland's own events see the new window even while this surface still
+  // holds the keyboard, which Wayland activation does not. Only a window
+  // opening counts: focus changes of its own (the panel taking the
+  // keyboard, an empty activewindowv2) must not close the panel the moment
+  // a bar icon opens it, or such a panel could never be opened by click.
+  Connections {
+    target: Hyprland
+    function onRawEvent(event) {
+      if (!root.open || root.yielding) return
+      var name = event ? String(event.name) : ""
+      if (name === "openwindow") root.close()
+    }
+  }
 
   default property alias contentItem: contentHolder.children
 
