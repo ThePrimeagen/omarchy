@@ -1326,15 +1326,20 @@ resolve_route() {
 }
 
 suggest_command() {
-  local first="$1"
   local candidate=""
+  local prefix=""
+  local prefix_count=0
+  local args=("$@")
 
-  for candidate in "${!ROUTE_TO_KEY[@]}"; do
-    candidate="${candidate#omarchy }"
-    if [[ $candidate == "$first"* ]]; then
-      printf '%s' "${candidate%% *}"
-      return 0
-    fi
+  for (( prefix_count = ${#args[@]}; prefix_count >= 1; prefix_count-- )); do
+    prefix="$(join_words " " "${args[@]:0:prefix_count}")"
+    for candidate in "${!ROUTE_TO_KEY[@]}"; do
+      candidate="${candidate#omarchy }"
+      if [[ $candidate == "$prefix" || $candidate == "$prefix "* ]]; then
+        printf '%s' "$prefix"
+        return 0
+      fi
+    done
   done
 
   return 1
@@ -1473,14 +1478,23 @@ dispatch_or_help() {
     return 0
   fi
 
-  if show_prefix_help "omarchy ${args[*]}"; then
+  local prefix_args=("${args[@]}")
+  if (( ${#prefix_args[@]} > 1 )); then
+    case "${prefix_args[$(( ${#prefix_args[@]} - 1 ))]}" in
+    --help | -h | "?")
+      prefix_args=("${prefix_args[@]:0:$(( ${#prefix_args[@]} - 1 ))}")
+      ;;
+    esac
+  fi
+
+  if show_prefix_help "omarchy ${prefix_args[*]}"; then
     return 0
   fi
 
   echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
-  suggestion=$(suggest_command "${args[0]}")
+  suggestion=$(suggest_command "${args[@]}")
   if [[ -n $suggestion ]]; then
-    echo "Did you mean: omarchy $suggestion ?" >&2
+    echo "Did you mean: omarchy $suggestion" >&2
   fi
   echo "Run 'omarchy commands --all' to discover available commands." >&2
   return 127
