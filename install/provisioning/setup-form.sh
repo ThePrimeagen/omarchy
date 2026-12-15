@@ -403,11 +403,153 @@ omarchy_generate_hostname() {
 # A fresh machine often hasn't joined a network yet, so the geo guess fails
 # often; guard it or a `set -e` caller dies before the picker opens.
 #
-# The picker is always gum filter, so a city can be typed. The guess leads the
+# The picker is gum filter, so a city can be typed. The guess leads the
 # list with the search left empty: Enter takes it, and the first key typed
 # searches every zone. Neither --value nor --selected does this. --value puts
 # the guess in the search, so typing "london" searches "Europe/Amsterdamlondon".
 # At limit 1, --selected prints that entry even after another one was picked.
+#
+# gum filter's Esc only cancels the filtering and leaves the picker open, so
+# the form never saw the Esc and never unwound to the keyboard step. A second
+# Esc does exit, with status 1, but the form a terminal sends Esc in need not
+# be the form the filter in its pty parses -- a lone byte is held as the start
+# of a sequence by a filter bubbletea has put in kitty keyboard mode, and a
+# CSI 27;1u is not parsed by one that is not. omarchy_form_filter therefore
+# runs the filter in a pty and watches the press itself: it forwards the
+# Esc -- the lone byte, or the CSI 27;1u a terminal in kitty keyboard mode
+# sends -- and if the filter is still open shortly after, it ends the filter
+# and reports status 1. Other escape sequences (arrow keys, terminal
+# replies) pass through untouched. Without a terminal to relay, or python3
+# to relay it, the filter runs as before.
+omarchy_form_filter() {
+  local header=$1 placeholder=$2
+  if [[ -t 2 ]] && command -v python3 >/dev/null 2>&1 && [[ -r /dev/tty && -w /dev/tty ]]; then
+    python3 - "$header" "$placeholder" 3<&0 <<'PY'
+import fcntl
+import os
+import pty
+import re
+import select
+import signal
+import subprocess
+import sys
+import termios
+import time
+import tty as tty_module
+
+zones = b""
+while True:
+  chunk = os.read(3, 65536)
+  if not chunk:
+    break
+  zones += chunk
+
+terminal = os.open("/dev/tty", os.O_RDWR)
+master, slave = pty.openpty()
+winsize = fcntl.ioctl(terminal, termios.TIOCGWINSZ, bytes(8))
+fcntl.ioctl(slave, termios.TIOCSWINSZ, winsize)
+
+
+def become_controlling():
+  fcntl.ioctl(2, termios.TIOCSCTTY, 0)
+
+
+def copy_winsize(signum, frame):
+  size = fcntl.ioctl(terminal, termios.TIOCGWINSZ, bytes(8))
+  fcntl.ioctl(master, termios.TIOCSWINSZ, size)
+
+
+signal.signal(signal.SIGWINCH, copy_winsize)
+child = subprocess.Popen(
+  ["gum", "filter", "--height", "10", "--header", sys.argv[1],
+   "--placeholder", sys.argv[2]],
+  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=slave,
+  preexec_fn=become_controlling, start_new_session=True)
+os.close(slave)
+try:
+  child.stdin.write(zones)
+  child.stdin.close()
+except BrokenPipeError:
+  pass
+
+previous = termios.tcgetattr(terminal)
+esc_deadline = None
+esc_abort = False
+kill_deadline = None
+
+
+def send(data):
+  global esc_deadline
+  is_esc = re.search(rb"\x1b\[27(?:;[\d:;]*)?u", data) is not None
+  if not is_esc and data.endswith(b"\x1b"):
+    ready, _, _ = select.select([terminal], [], [], 0.05)
+    is_esc = not ready
+  try:
+    os.write(master, data)
+  except OSError:
+    pass
+  if is_esc and esc_deadline is None and not esc_abort:
+    esc_deadline = time.monotonic() + 0.3
+
+
+tty_module.setraw(terminal)
+try:
+  while True:
+    if esc_deadline is not None and time.monotonic() >= esc_deadline:
+      esc_deadline = None
+      if child.poll() is None:
+        esc_abort = True
+        try:
+          os.killpg(child.pid, signal.SIGTERM)
+        except OSError:
+          pass
+        kill_deadline = time.monotonic() + 0.5
+    if kill_deadline is not None and time.monotonic() >= kill_deadline and child.poll() is None:
+      kill_deadline = None
+      try:
+        os.killpg(child.pid, signal.SIGKILL)
+      except OSError:
+        pass
+    if child.poll() is not None:
+      while True:
+        ready, _, _ = select.select([master], [], [], 0.05)
+        if not ready:
+          break
+        try:
+          data = os.read(master, 65536)
+        except OSError:
+          data = b""
+        if not data:
+          break
+        os.write(terminal, data)
+      break
+    ready, _, _ = select.select([terminal, master], [], [], 0.05)
+    if master in ready:
+      try:
+        data = os.read(master, 65536)
+      except OSError:
+        data = b""
+      if data:
+        os.write(terminal, data)
+    if terminal in ready and child.poll() is None:
+      data = os.read(terminal, 65536)
+      if data:
+        send(data)
+finally:
+  termios.tcsetattr(terminal, termios.TCSANOW, previous)
+
+result = child.stdout.read()
+sys.stdout.buffer.write(result)
+status = child.wait()
+if esc_abort:
+  sys.exit(1)
+sys.exit(status if status >= 0 else 128 - status)
+PY
+  else
+    gum filter --height 10 --header "$header" --placeholder "$placeholder"
+  fi
+}
+
 omarchy_prompt_timezone() {
   local guess status zones
   # A preset install media names its timezone; otherwise ask geo.omarchy.org,
@@ -422,8 +564,8 @@ omarchy_prompt_timezone() {
     zones=$(printf '%s\n' "$guess"; grep -vxF -- "$guess" <<<"$zones")
   fi
 
-  timezone=$(gum filter --height 10 --header "$(omarchy_form_text setupForm.timezoneHeader)" \
-    --placeholder "$(omarchy_form_text setupForm.timezonePlaceholder)" <<<"$zones") && status=0 || status=$?
+  timezone=$(omarchy_form_filter "$(omarchy_form_text setupForm.timezoneHeader)" \
+    "$(omarchy_form_text setupForm.timezonePlaceholder)" <<<"$zones") && status=0 || status=$?
   ((status == 0)) || return $status
 
   [[ -n $timezone ]] || timezone="UTC"
