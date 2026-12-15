@@ -403,11 +403,8 @@ omarchy_generate_hostname() {
 # A fresh machine often hasn't joined a network yet, so the geo guess fails
 # often; guard it or a `set -e` caller dies before the picker opens.
 #
-# The picker is always gum filter, so a city can be typed. The guess leads the
-# list with the search left empty: Enter takes it, and the first key typed
-# searches every zone. Neither --value nor --selected does this. --value puts
-# the guess in the search, so typing "london" searches "Europe/Amsterdamlondon".
-# At limit 1, --selected prints that entry even after another one was picked.
+# The picker is gum choose, like the language and keyboard prompts, so Esc
+# unwinds the form. The guess leads the list: Enter takes it.
 omarchy_prompt_timezone() {
   local guess status zones
   # A preset install media names its timezone; otherwise ask geo.omarchy.org,
@@ -422,8 +419,8 @@ omarchy_prompt_timezone() {
     zones=$(printf '%s\n' "$guess"; grep -vxF -- "$guess" <<<"$zones")
   fi
 
-  timezone=$(gum filter --height 10 --header "$(omarchy_form_text setupForm.timezoneHeader)" \
-    --placeholder "$(omarchy_form_text setupForm.timezonePlaceholder)" <<<"$zones") && status=0 || status=$?
+  timezone=$(gum choose --height 10 --header "$(omarchy_form_text setupForm.timezoneHeader)" \
+    <<<"$zones") && status=0 || status=$?
   ((status == 0)) || return $status
 
   [[ -n $timezone ]] || timezone="UTC"
