@@ -152,9 +152,12 @@ while (($# > 0)); do
     # captured, so an untrusted headline that is literally "--exec" is taken as
     # text and can't be mistaken for the delimiter. --exec therefore comes last.
     shift
-    exec_args=("$@")
+    exec_args=()
+    while (($# > 0)) && [[ $1 != "--action" && $1 != "--with" ]]; do
+      exec_args+=("$1")
+      shift
+    done
     exec_present=1
-    break
   elif [[ $1 == "--action" ]]; then
     # --action <label> <program> [words...] is a button. Its words are the
     # caller's own literals and end at the next --action, --with or --exec, so they
