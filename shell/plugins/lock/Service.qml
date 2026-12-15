@@ -46,6 +46,16 @@ Item {
   property int fingerprintRetryBackoffMs: 0
   // Outputs the lock last saw, so only a display arriving counts as a wake.
   property int knownScreenCount: 0
+  // The VT this session's compositor runs on, and whether the console has
+  // since switched away from it. A VT switch is the kernel's, so no key or
+  // mouse reaches the lock to wake a blanked panel; the poll below lights
+  // it again when the session's VT comes back. logind also freezes this
+  // session's processes while another VT is in use, so the poll may never
+  // see the away state; the wall-clock gap since the previous poll, which
+  // the freeze leaves behind, counts as one too.
+  property string sessionVt: ""
+  property bool vtAway: false
+  property double foregroundVtLastMs: 0
   property bool previewVisible: false
   property string enteredPassword: ""
   property string pendingPassword: ""
@@ -373,6 +383,65 @@ Item {
   function runBlank() {
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
+  }
+
+  function refreshSessionVt() {
+    // The session's own VT is in its environment; ask logind only if the
+    // shell was started without it.
+    var vtNr = String(Quickshell.env("XDG_VTNR") || "").trim()
+    if (/^\d+$/.test(vtNr) && vtNr !== "0") {
+      sessionVt = "tty" + vtNr
+      return
+    }
+    if (!sessionVtProc.running) sessionVtProc.running = true
+  }
+
+  function refreshForegroundVt() {
+    if (!foregroundVtProc.running) foregroundVtProc.running = true
+  }
+
+  function applySessionVt(text) {
+    var number = String(text || "").trim()
+    if (number && number !== "0" && /^\d+$/.test(number)) sessionVt = "tty" + number
+  }
+
+  function applyForegroundVt(text) {
+    var foreground = String(text || "").trim()
+    if (!foreground) return
+    var now = Date.now()
+    // The previous poll is seconds behind only if this session was frozen
+    // while away from it, which the away poll below then never saw.
+    var wasFrozen = foregroundVtLastMs > 0 && now - foregroundVtLastMs > 2000
+    foregroundVtLastMs = now
+    // Without a session VT from logind, the foreground VT at the first
+    // poll is the one the lock was taken on.
+    if (!sessionVt) {
+      sessionVt = foreground
+      return
+    }
+    if (foreground !== sessionVt) {
+      vtAway = true
+      return
+    }
+    if (!vtAway && !wasFrozen) return
+    vtAway = false
+    // Returning to this VT brings no input that would light the panel.
+    wakeForReturn()
+  }
+
+  // A return to the session (from a console VT, a suspend, or the outputs
+  // coming back) brings no input that would light a blanked panel. Like a
+  // resume, the wake gets the resume run-up, so the panel does not blank
+  // again a few seconds later under the returning user. The first wake
+  // fires while the compositor is still resuming the output and restoring
+  // the blanked state it had, so it can be lost or undone; the retry timer
+  // issues it again, without letting a still-running wake process hold
+  // the retries up, once that resume has had time to settle.
+  function wakeForReturn() {
+    if (!sessionLocked) return
+    runWake(idleBlankTimer.resumeMs)
+    vtReturnRetryTimer.retriesLeft = 8
+    vtReturnRetryTimer.restart()
   }
 
   function submitPassword(value) {
@@ -739,6 +808,48 @@ Item {
     }
   }
 
+  Process {
+    id: sessionVtProc
+    command: ["bash", "-c", "loginctl show-session \"${XDG_SESSION_ID:-}\" -p VTNr 2>/dev/null | sed -n 's/^VTNr=//p'"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applySessionVt(text)
+    }
+  }
+
+  Process {
+    id: foregroundVtProc
+    command: ["bash", "-c", "cat /sys/dev/tty0/active 2>/dev/null"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.applyForegroundVt(text)
+    }
+  }
+
+  // Polls the foreground VT only while locked, so returning from a console
+  // VT wakes a blanked panel without waking it while the console is in use.
+  Timer {
+    id: foregroundVtTimer
+    interval: 500
+    repeat: true
+    running: root.lockRequested
+    onTriggered: root.refreshForegroundVt()
+  }
+
+  Timer {
+    id: vtReturnRetryTimer
+    interval: 2000
+    repeat: true
+    property int retriesLeft: 0
+    onTriggered: {
+      if (root.sessionLocked) {
+        Quickshell.execDetached(["bash", "-c", "omarchy-system-wake"])
+        root.armBlankTimer(idleBlankTimer.resumeMs)
+      }
+      if (--retriesLeft <= 0) stop()
+    }
+  }
+
   // Timers stand still through a suspend, so the first tick after a resume
   // sees the wall clock jump. Runs only for the seconds after a lock request
   // that a suspend can take to begin.
@@ -929,7 +1040,9 @@ Item {
       var screens = root.realScreenCount()
       if (screens > root.knownScreenCount) {
         root.resumeFingerprint()
-        if (root.lockRequested) root.armBlankTimer()
+        // Outputs coming back bring no input that would light a blanked
+        // panel, as on a return from a console VT.
+        if (root.lockRequested) root.wakeForReturn()
       }
       root.knownScreenCount = screens
       root.requestSessionLock()
@@ -970,6 +1083,7 @@ Item {
     knownScreenCount = realScreenCount()
     refreshBackground()
     refreshFingerprintStatus()
+    refreshSessionVt()
     checkStrandedLock()
   }
 
