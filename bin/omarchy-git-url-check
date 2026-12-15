@@ -33,7 +33,7 @@ if [[ -z $url ]]; then
   fail "a git URL is required"
 fi
 
-if [[ $url == -* || $url =~ ^[A-Za-z0-9][A-Za-z0-9+.-]*:: ]]; then
+if [[ $url == -* || $url =~ ^[^:]*:: ]]; then
   fail "'$url' names a git option or transport helper, not a repository."
 fi
 
