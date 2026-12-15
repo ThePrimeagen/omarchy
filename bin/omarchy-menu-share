@@ -14,11 +14,26 @@ fi
 MODE="$1"
 shift
 
+case $MODE in
+  clipboard | file | folder) ;;
+  *)
+    echo "Invalid mode: $MODE" >&2
+    echo "Usage: omarchy-menu-share [clipboard|file|folder] [path...]" >&2
+    exit 1
+    ;;
+esac
+
 if [[ $MODE == "clipboard" ]]; then
   TEMP_FILE=$(mktemp --suffix=.txt)
   wl-paste >"$TEMP_FILE"
   FILE_ARRAY=("$TEMP_FILE")
 elif (($# > 0)); then
+  for path in "$@"; do
+    if [[ ! -e $path ]]; then
+      echo "Error: $MODE path does not exist: $path" >&2
+      exit 1
+    fi
+  done
   FILE_ARRAY=("$@")
 else
   if [[ $MODE == "folder" ]]; then
@@ -42,7 +57,7 @@ else
 fi
 
 # Run LocalSend in its own systemd service (detached from terminal)
-systemd-run --user --quiet --collect localsend --headless send "${FILE_ARRAY[@]}"
+systemd-run --user --quiet --collect localsend --headless send "${FILE_ARRAY[@]}" || exit 1
 
 # Note: Temporary file will remain until system cleanup for clipboard mode
 # This ensures the file content is available for the LocalSend GUI
