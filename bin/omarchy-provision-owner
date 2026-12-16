@@ -1399,8 +1399,13 @@ run_setup() {
       continue
     fi
 
-    # "No, change it" starts over from the language, as in the installer.
-    if ! confirm_form; then
+    confirm_form && status=0 || status=$?
+    if ((status == OMARCHY_FORM_SIGNAL)); then
+      # Ctrl+C offers the reboot; declined, the account step starts over.
+      confirm_reboot && exec systemctl reboot
+      continue
+    elif ((status != 0)); then
+      # "No, change it" starts over from the language, as in the installer.
       language_form
       keyboard_form || return 1
       continue
