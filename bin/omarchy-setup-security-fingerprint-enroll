@@ -85,6 +85,19 @@ retry_reason() {
   esac
 }
 
+# A detected reader fprintd can't see is most likely one libfprint has no
+# driver for; a vendor TOD stack supplies its own drivers instead.
+fail_if_unsupported() {
+  [[ -z $2 || $2 == "libfprint" || $2 == "libfprint-git" ]] || return 0
+  local listed
+  listed=$(LC_ALL=C fprintd-list "$1" 2>&1 || true)
+  [[ $listed == *"No devices available"* ]] || return 0
+  echo "The fingerprint reader was detected, but fprintd has no usable device." >&2
+  echo "libfprint most likely has no driver for this exact sensor." >&2
+  echo "Look up the reader's USB ID in libfprint's supported devices: https://fprint.freedesktop.org/supported-devices.html" >&2
+  fail unsupported
+}
+
 # fprintd-enroll's results as events. With a duplicate check the first stage is
 # fprintd looking for the finger among those enrolled, not a step of this one.
 enroll_events() {
@@ -218,8 +231,11 @@ enroll() {
     # A reader its platform keeps off until the owner agrees (Touch ID) is
     # turned on by the terminal setup, which explains and asks first; the
     # panel hands over to it.
-    hook=$(omarchy-lifecycle-dispatch --resolve enable-fingerprint 2>/dev/null || true)
+    if ! hook=$(omarchy-lifecycle-dispatch --resolve enable-fingerprint 2>/dev/null); then
+      fail no-reader
+    fi
     [[ -n $hook ]] && fail platform
+    fail_if_unsupported "$user" "$libfprint_owner"
     fail no-reader
   fi
   emit "scan $(device_string "$device" scan-type)"
@@ -255,7 +271,10 @@ enroll() {
     sleep 1
   done
   stop_stages_watcher
-  (( status == 0 )) || fail enroll
+  if (( status != 0 )); then
+    fail_if_unsupported "$user" "$libfprint_owner"
+    fail enroll
+  fi
 
   # Only a touch that didn't match is worth another try; a reader that went
   # away, or any other error, ends it there.

@@ -122,10 +122,12 @@ setup_fingerprint() {
   # — a libfprint fork plus a vendor blob — and that fork provides libfprint too,
   # so this would remove the only driver they have without asking. Check who owns
   # the library: the TOD packages are named differently per vendor.
+  diagnose_driver=1
   libfprint_owner=$(pacman -Qqo /usr/lib/libfprint-2.so.2 2>/dev/null || true)
   if [[ -n $libfprint_owner && $libfprint_owner != "libfprint" && $libfprint_owner != "libfprint-git" ]]; then
     echo -e "\e[33mlibfprint is provided by $libfprint_owner; keeping it and skipping libfprint-git.\e[0m"
     packages=(fprintd usbutils)
+    diagnose_driver=0
   fi
 
   if omarchy-pkg-missing "${packages[@]}"; then
@@ -157,6 +159,7 @@ setup_fingerprint() {
   if ! enable_hook=$(omarchy-lifecycle-dispatch --resolve enable-fingerprint); then
     echo -e "\e[33mThe fingerprint sensor's platform support couldn't be checked, so a reader the platform keeps off stays off.\e[0m"
     enable_hook=
+    diagnose_driver=0
   fi
   if [[ -n $enable_hook ]]; then
     if ! sudo omarchy-lifecycle-dispatch enable-fingerprint; then
@@ -225,7 +228,14 @@ setup_fingerprint() {
       exit 1
     fi
   else
-    echo -e "\e[31m\nEnrollment failed. Please try again.\e[0m"
+    listed=$(LC_ALL=C fprintd-list "$USER" 2>&1 || true)
+    if [[ $diagnose_driver == 1 && $listed == *"No devices available"* ]]; then
+      echo -e "\e[31m\nEnrollment failed. The fingerprint reader was detected, but fprintd has no usable device.\e[0m"
+      echo "libfprint most likely has no driver for this exact sensor."
+      echo "Look up the reader's USB ID in libfprint's supported devices: https://fprint.freedesktop.org/supported-devices.html"
+    else
+      echo -e "\e[31m\nEnrollment failed. Please try again.\e[0m"
+    fi
     exit 1
   fi
 }

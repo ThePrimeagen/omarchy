@@ -71,6 +71,15 @@ cat > "$scratch/bin/fprintd-verify" <<'STUB'
 echo verify >> "$CALL_LOG"
 exit "${VERIFY_STATUS:-1}"
 STUB
+# fprintd-list answers with its enrolled-finger listing or, when fprintd has
+# no usable device, "No devices available".
+cat > "$scratch/bin/fprintd-list" <<'STUB'
+#!/bin/bash
+echo "list ${LC_ALL:-unset}" >> "$CALL_LOG"
+printf '%s\n' "${LIST_OUTPUT:-No devices available}"
+[[ ${LIST_OUTPUT:-No devices available} == "No devices available" ]] && exit 1
+exit 0
+STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
 # its name; with SCAN_TYPE unset, fprintd doesn't answer. Never the host's own fprintd.
 cat > "$scratch/bin/busctl" <<'STUB'
@@ -284,6 +293,22 @@ expected=$'  ✓ Step 1 done. Keep lifting your finger and touching the sensor.
 grep -q 'Enrollment failed' "$scratch/output" || fail "a failed enrollment still fails setup" "$(cat "$scratch/output")"
 pass "enrollment results read as instructions, and a failed enrollment still fails setup"
 
+# A reader fprintd can't see has no usable device, so setup explains that
+# libfprint most likely lacks a driver instead of telling the owner to retry;
+# any other enrollment failure keeps the retry message.
+INSTALLED=$'libfprint-git\nfprintd\nusbutils' LIST_OUTPUT="No devices available" run_setup
+grep -q 'no usable device' "$scratch/output" && grep -q 'most likely has no driver' "$scratch/output" &&
+  grep -q 'USB ID' "$scratch/output" && ! grep -q 'Please try again' "$scratch/output" &&
+  grep -qx 'list C' "$CALL_LOG" ||
+  fail "a reader with no usable fprintd device is diagnosed instead of retried, with C-locale output" "$(cat "$scratch/output")"
+INSTALLED=$'libfprint-git\nfprintd\nusbutils' LIST_OUTPUT='No fingers enrolled' run_setup
+grep -q 'Please try again' "$scratch/output" && ! grep -q 'no usable device' "$scratch/output" ||
+  fail "another enrollment failure still says to try again" "$(cat "$scratch/output")"
+INSTALLED=$'libfprint-git\nfprintd\nusbutils' RESOLVE_STATUS=2 run_setup
+grep -q 'Please try again' "$scratch/output" && ! grep -q 'no usable device' "$scratch/output" ||
+  fail "a reader left off after its platform check failed isn't blamed on a missing driver" "$(cat "$scratch/output")"
+pass "a missing fprintd device is explained, and other enrollment failures still say to try again"
+
 # A failed verify fails setup and leaves PAM and the lock screen alone; the
 # success path's order is checked above.
 : > "$CALL_LOG"
@@ -366,6 +391,8 @@ pass "every retry keeps the step going, and only a finished failure says it stop
 # owner of the library decides whether libfprint-git may replace it.
 LIBFPRINT_OWNER=libfprint-tod INSTALLED=$'libfprint-tod' run_setup
 assert_keeps_driver "a TOD-provided libfprint is kept instead of being replaced"
+grep -q 'Please try again' "$scratch/output" && ! grep -q 'no usable device' "$scratch/output" ||
+  fail "a TOD stack failure isn't blamed on a missing libfprint driver" "$(cat "$scratch/output")"
 pass "a TOD-provided libfprint is kept and libfprint-git is skipped"
 
 # The TOD packages are named differently per vendor, so the check has to follow

@@ -33,6 +33,7 @@ Item {
   readonly property string failureText: {
     switch (ctl.failure) {
     case "no-reader": return Commons.I18n.t("fingerprint.failNoReader")
+    case "unsupported": return Commons.I18n.t("fingerprint.failUnsupported")
     case "duplicate": return Commons.I18n.t("fingerprint.failDuplicate")
     case "full": return Commons.I18n.t("fingerprint.failFull")
     case "disconnected": return Commons.I18n.t("fingerprint.failDisconnected")

@@ -148,6 +148,7 @@
   "fingerprint.failNoMatch": "The new fingerprint didn't verify, so nothing else was changed",
   "fingerprint.failNoReader": "No fingerprint reader found",
   "fingerprint.failStopped": "Fingerprint setup stopped unexpectedly",
+  "fingerprint.failUnsupported": "Reader detected, but libfprint has no driver for this sensor",
   "fingerprint.preparing": "Getting the reader ready",
   "fingerprint.retryAgain": "That one didn't read, try again",
   "fingerprint.retryCenter": "Not centered: use the middle of the sensor",
