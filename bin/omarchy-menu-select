@@ -139,9 +139,14 @@ payload=$(
     ' --args -- "${options[@]}"
 )
 
+shell_pid=$(omarchy-shell shell processId 2>/dev/null || true)
+
 omarchy-shell shell summon omarchy.menu "$payload" >/dev/null || exit 2
 
 while [[ ! -e $done_file ]]; do
+  if [[ $shell_pid =~ ^[0-9]+$ ]] && ! kill -0 "$shell_pid" 2>/dev/null; then
+    exit 1
+  fi
   sleep 0.05
 done
 

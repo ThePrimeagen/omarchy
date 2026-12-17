@@ -96,6 +96,7 @@ Item {
   property int dmenuWidth: 300
   property int dmenuMaxHeight: 0
   property bool requestActive: false
+  property var resultQueue: []
   property bool rowsLoaded: false
   property string activeMenu: "root"
   property string filterText: ""
@@ -170,10 +171,16 @@ Item {
     root.doneFile = ""
 
     if (selection === null || selection === undefined) {
-      resultProc.command = ["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)]
+      resultQueue.push(["bash", "-c", ": > " + Util.shellQuote(activeDoneFile)])
     } else {
-      resultProc.command = ["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)]
+      resultQueue.push(["bash", "-c", "printf '%s\\n' " + Util.shellQuote(selection) + " > " + Util.shellQuote(activeSelectionFile) + "; : > " + Util.shellQuote(activeDoneFile)])
     }
+    root.startNextResult()
+  }
+
+  function startNextResult() {
+    if (resultProc.running || resultQueue.length === 0) return
+    resultProc.command = resultQueue.shift()
     resultProc.running = true
   }
 
@@ -1037,6 +1044,7 @@ Item {
 
   function openExistingMenu(initialMenu) {
     requestSerial += 1
+    if (root.requestActive) root.finishRequest(null)
     mode = "menu"
     requestActive = false
     selectionFile = ""
@@ -1061,6 +1069,7 @@ Item {
 
   function openDmenu(payload) {
     requestSerial += 1
+    if (root.requestActive) root.finishRequest(null)
     mode = payload.mode === "input" ? "input" : "select"
     dmenuPrompt = String(payload.prompt || (mode === "input" ? Commons.I18n.t("menu.inputPrompt") : Commons.I18n.t("menu.selectPrompt")))
     dmenuOptions = Array.isArray(payload.options) ? payload.options : []
@@ -1107,6 +1116,7 @@ Item {
 
   function openKeybindings() {
     requestSerial += 1
+    if (root.requestActive) root.finishRequest(null)
     mode = "keybindings"
     dmenuPrompt = root.keybindingsTitle()
     dmenuOptions = root.keybindingsOptions
@@ -1268,6 +1278,7 @@ Item {
     onExited: {
       if (root.applySerial === root.requestSerial)
         root.opened = false
+      root.startNextResult()
     }
   }
 

@@ -2064,6 +2064,8 @@ ShellRoot {
       shell.shutdownCover.hide()
     }
 
+    function processId(): string { return String(Quickshell.processId) }
+
     function ping(): string {
       return "ok"
     }

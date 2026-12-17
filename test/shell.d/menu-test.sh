@@ -481,6 +481,48 @@ import json, runpy, sys
 print(json.dumps(runpy.run_path(sys.argv[1])['tokenize']('a4.262 4.262 0 00.02.433 1 1 0 11.5.5')))
 `, path.join(root, 'bin/omarchy-dev-font')], { encoding: 'utf8' }))
 assertDeepEqual(arcTokens, ['a', 4.262, 4.262, 0, 0, 0, 0.02, 0.433, 1, 1, 0, 1, 1, 0.5, 0.5], 'omarchy dev font reads compact arc flags, including in a repeated arc')
+
+// Superseding a pending request must write its done file before the new mode drops it.
+const menuQml = fs.readFileSync(path.join(root, 'shell/plugins/menu/Menu.qml'), 'utf8')
+const menuFns = [
+  /function finishRequest\(selection\) \{[\s\S]*?\n  \}/,
+  /function startNextResult\(\) \{[\s\S]*?\n  \}/,
+  /function openExistingMenu\(initialMenu\) \{[\s\S]*?\n  \}/,
+  /function openDmenu\(payload\) \{[\s\S]*?\n  \}/,
+  /function openKeybindings\(\) \{[\s\S]*?\n  \}/
+].map(pattern => (menuQml.match(pattern) || assert(false, `menu defines ${pattern.source}`))[0]).join('\n')
+const menuContext = () => {
+  const ctx = {
+    requestSerial: 0, applySerial: 0, requestActive: true, selectionFile: '/tmp/old-selection', doneFile: '/tmp/old-done',
+    resultQueue: [], resultProc: { running: false, command: [] }, panel: {},
+    Qt: { callLater() {} }, keybindingsPreloadTimer: { stop() {} },
+    disarmPointer() {}, evaluateGuards() {}, rebuildDisplay() {}, invalidateVolatileProvider() {},
+    loadProviderForMenu() {}, refreshKeybindings() {}, item() { return null }, keybindingsTitle() { return 'Keybindings' },
+    MenuModel: { dmenuSelections(options, selected) { return selected } },
+    Commons: { I18n: { t(text) { return text } } },
+    Util: { shellQuote(value) { return "'" + value + "'" } }
+  }
+  ctx.root = ctx
+  require('vm').runInNewContext(menuFns, ctx)
+  return ctx
+}
+for (const [name, run] of [
+  ['openExistingMenu', ctx => ctx.openExistingMenu('root')],
+  ['openDmenu', ctx => ctx.openDmenu({ mode: 'select', options: [], selectionFile: '/tmp/new-selection', doneFile: '/tmp/new-done' })],
+  ['openKeybindings', ctx => ctx.openKeybindings()]
+]) {
+  const ctx = menuContext()
+  run(ctx)
+  assert(ctx.resultProc.command.join(' ').includes('/tmp/old-done'), `menu ${name} writes the superseded request's done file`)
+}
+const rapid = menuContext()
+rapid.openDmenu({ mode: 'select', options: [], selectionFile: '/tmp/b-selection', doneFile: '/tmp/b-done' })
+rapid.openDmenu({ mode: 'select', options: [], selectionFile: '/tmp/c-selection', doneFile: '/tmp/c-done' })
+assert(rapid.resultProc.command.join(' ').includes('/tmp/old-done'), 'menu keeps writing the first superseded done file while one write runs')
+rapid.resultProc.running = false
+rapid.startNextResult()
+assert(rapid.resultProc.command.join(' ').includes('/tmp/b-done'), 'menu queues the next superseded done file instead of dropping it')
+assert(/id: resultProc[\s\S]*?root\.startNextResult\(\)/.test(menuQml), 'menu drains queued done file writes when one exits')
 JS
 
 # Verify omarchy-menu-select and omarchy-menu-input serialize payloads faithfully
@@ -491,8 +533,13 @@ mkdir -p "$select_tmp/bin"
 
 cat >"$select_tmp/bin/omarchy-shell" <<'SH'
 #!/bin/bash
+if [[ ${2:-} == "processId" ]]; then
+  printf '%s\n' "${FAKE_SHELL_PID:-$PPID}"
+  exit 0
+fi
 payload="$4"
 printf '%s\n' "$payload" >"$PAYLOAD_OUT"
+[[ ${FAKE_NO_ANSWER:-0} == 1 ]] && exit 0
 sel_file=$(jq -r '.selectionFile' <<<"$payload")
 done_file=$(jq -r '.doneFile' <<<"$payload")
 printf '%s\n' "$FAKE_ANSWER" >"$sel_file"
@@ -529,6 +576,16 @@ jq -e '
   and (has("maxHeight") | not)
 ' "$select_tmp/select-min.json" >/dev/null || fail "omarchy-menu-select omits unset dimensions and keeps selected empty" "$(cat "$select_tmp/select-min.json")"
 pass "omarchy-menu-select omits unset dimensions and keeps selected empty"
+
+# A shell restart or exit drops the pending request, so its waiter must exit.
+sleep 0.4 &
+shell_pid=$!
+status=0
+FAKE_NO_ANSWER=1 FAKE_SHELL_PID="$shell_pid" PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/gone.json" \
+  timeout --foreground 5 "$ROOT/bin/omarchy-menu-select" "Gone" "One" >/dev/null 2>&1 || status=$?
+wait "$shell_pid" 2>/dev/null || true
+(( status == 1 )) || fail "omarchy-menu-select exits when its shell disappears" "status $status"
+pass "omarchy-menu-select exits when its shell disappears"
 
 input_answer=$(PATH="$select_tmp/bin:$PATH" PAYLOAD_OUT="$select_tmp/input.json" FAKE_ANSWER="15" \
   "$ROOT/bin/omarchy-menu-input" "Reminder (æøå)" --width 400)

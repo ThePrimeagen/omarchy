@@ -419,6 +419,8 @@ elif [[ -z $rows ]]; then
   exit 3
 fi
 
+shell_pid=$(omarchy-shell shell processId 2>/dev/null || true)
+
 if ! open_result=$(omarchy-shell image-selector open \
      "" \
      "$rows_b64" \
@@ -437,6 +439,9 @@ if [[ $open_result != "ok" ]]; then
 fi
 
 while [[ ! -e $done_file ]]; do
+  if [[ $shell_pid =~ ^[0-9]+$ ]] && ! kill -0 "$shell_pid" 2>/dev/null; then
+    exit 1
+  fi
   sleep 0.01
 done
 
