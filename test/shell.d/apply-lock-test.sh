@@ -75,7 +75,7 @@ mkdir -p "$poison_bin" "$trusted_root_bin"
 
 # The runtime copy pins to this isolated root path. It contains every bare
 # command the exercised helper needs, but deliberately no fprintd-list.
-for helper in grep rm tee install rmdir dirname; do
+for helper in grep rm tee install rmdir dirname mktemp cp; do
   ln -s "/usr/bin/$helper" "$trusted_root_bin/$helper"
 done
 
@@ -274,6 +274,34 @@ for source in "$hook_source" "$timeout_source"; do
   mv "$source.saved" "$source"
 done
 pass "failed recovery installation cannot create fingerprint PAM"
+
+# A failed PAM write rolls back fresh files and preserves pre-existing ones.
+reset_runtime_files
+rm -rf "$test_tmp/system-sleep" "$test_tmp/fprintd.service.d"
+mv "$trusted_root_bin/tee" "$trusted_root_bin/tee.real"
+printf '#!/bin/bash\n[[ $* == *omarchy-lock-fingerprint* ]] && exit 1\nexec /usr/bin/tee "$@"\n' >"$trusted_root_bin/tee"
+chmod +x "$trusted_root_bin/tee"
+if PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
+  "${root_runner[@]}" /bin/bash "$patched_helper" >"$test_tmp/failed-pam" 2>&1; then
+  fail "a failed fingerprint PAM write must fail installation"
+fi
+grep -Fq 'Could not configure fingerprint lock screen authentication.' "$test_tmp/failed-pam" ||
+  fail "a failed fingerprint PAM write reports the rollback"
+[[ ! -e $fingerprint_pam && ! -e $test_tmp/system-sleep/fprintd-resume && ! -e $test_tmp/fprintd.service.d/10-stop-timeout.conf ]] ||
+  fail "a failed fingerprint PAM write removes new recovery files"
+mkdir -p "$test_tmp/system-sleep" "$test_tmp/fprintd.service.d"
+printf 'old-hook\n' >"$test_tmp/system-sleep/fprintd-resume"
+printf 'old-timeout\n' >"$test_tmp/fprintd.service.d/10-stop-timeout.conf"
+printf 'old-pam\n' >"$fingerprint_pam"
+if PATH="$poison_bin:/usr/bin:/bin" OMARCHY_INSTALL_USER="$target_user" \
+  "${root_runner[@]}" /bin/bash "$patched_helper" >"$test_tmp/failed-pam-rerun" 2>&1; then
+  fail "a failed fingerprint PAM write must fail a rerun"
+fi
+[[ $(<"$test_tmp/system-sleep/fprintd-resume") == "old-hook" && $(<"$test_tmp/fprintd.service.d/10-stop-timeout.conf") == "old-timeout" && $(<"$fingerprint_pam") == "old-pam" ]] ||
+  fail "a failed fingerprint PAM write restores pre-existing files"
+rm -f "$trusted_root_bin/tee"
+mv "$trusted_root_bin/tee.real" "$trusted_root_bin/tee"
+pass "failed fingerprint PAM writes roll back fresh and pre-existing files"
 
 run_as_root "$patched_helper" "restore enrollment before removing fprintd-list"
 rm -f "$trusted_fprintd"

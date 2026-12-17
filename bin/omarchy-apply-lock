@@ -56,14 +56,74 @@ fi
 
 if grep -qE '^[[:space:]]*-[[:space:]]*#[0-9]+:' <<< "$fingerprint_status"; then
   echo "Configuring lock screen fingerprint authentication..."
-  as_root install -Dm755 -o root -g root "$resume_hook_src" "$resume_hook_dst"
-  as_root install -Dm644 -o root -g root "$stop_timeout_src" "$stop_timeout_dst"
-  as_root systemctl daemon-reload
-  as_root tee /etc/pam.d/omarchy-lock-fingerprint >/dev/null <<'EOF'
+  pam_dst=/etc/pam.d/omarchy-lock-fingerprint
+  stop_timeout_dir=$(dirname "$stop_timeout_dst")
+  had_resume_hook=false
+  [[ -e $resume_hook_dst ]] && had_resume_hook=true
+  had_stop_timeout=false
+  [[ -e $stop_timeout_dst ]] && had_stop_timeout=true
+  had_stop_timeout_dir=false
+  [[ -d $stop_timeout_dir ]] && had_stop_timeout_dir=true
+  had_pam=false
+  [[ -e $pam_dst ]] && had_pam=true
+
+  backup_dir=$(mktemp -d)
+  if [[ $had_resume_hook == "true" ]]; then
+    as_root cp -a "$resume_hook_dst" "$backup_dir/resume_hook"
+  fi
+  if [[ $had_stop_timeout == "true" ]]; then
+    as_root cp -a "$stop_timeout_dst" "$backup_dir/stop_timeout"
+  fi
+  if [[ $had_pam == "true" ]]; then
+    as_root cp -a "$pam_dst" "$backup_dir/pam"
+  fi
+
+  install_fingerprint_pam() {
+    as_root tee "$pam_dst" >/dev/null <<'EOF' || return 1
 #%PAM-1.0
 auth       required                    pam_fprintd.so
 account    include                     system-local-login
 EOF
+  }
+
+  reload_systemd() {
+    as_root systemctl daemon-reload
+  }
+
+  rollback_fingerprint_setup() {
+    set +e
+    if [[ $had_pam == "true" ]]; then
+      as_root cp -a "$backup_dir/pam" "$pam_dst"
+    else
+      as_root rm -f "$pam_dst"
+    fi
+    if [[ $had_stop_timeout == "true" ]]; then
+      as_root cp -a "$backup_dir/stop_timeout" "$stop_timeout_dst"
+    else
+      as_root rm -f "$stop_timeout_dst"
+      if [[ $had_stop_timeout_dir == "false" && -d $stop_timeout_dir ]]; then
+        as_root rmdir --ignore-fail-on-non-empty "$stop_timeout_dir"
+      fi
+    fi
+    if [[ $had_resume_hook == "true" ]]; then
+      as_root cp -a "$backup_dir/resume_hook" "$resume_hook_dst"
+    else
+      as_root rm -f "$resume_hook_dst"
+    fi
+    reload_systemd
+    as_root rm -rf "$backup_dir"
+  }
+
+  if as_root install -Dm755 -o root -g root "$resume_hook_src" "$resume_hook_dst" &&
+    as_root install -Dm644 -o root -g root "$stop_timeout_src" "$stop_timeout_dst" &&
+    install_fingerprint_pam &&
+    reload_systemd; then
+    as_root rm -rf "$backup_dir"
+  else
+    rollback_fingerprint_setup
+    echo "Could not configure fingerprint lock screen authentication." >&2
+    exit 1
+  fi
 elif [[ $fingerprint_status == "no" ]] || grep -qi 'has no fingers enrolled' <<< "$fingerprint_status"; then
   as_root rm -f /etc/pam.d/omarchy-lock-fingerprint "$resume_hook_dst"
   # Only reload when something was there: this branch also runs in the
