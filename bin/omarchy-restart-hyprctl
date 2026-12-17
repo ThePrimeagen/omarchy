@@ -2,6 +2,12 @@
 
 # omarchy:summary=Reload the Hyprland configuration, from inside or outside the session.
 
+# A package transaction holds the reload guard while config files are replaced;
+# an explicit reload during it would fail and reset the pause it installed.
+if omarchy-hyprland-reload-guard paused; then
+  exit 0
+fi
+
 # Outside the session (ssh, a remotely started herdr) there is no instance
 # signature, so reach the running Hyprland directly.
 if [[ -n $HYPRLAND_INSTANCE_SIGNATURE ]]; then

@@ -20,6 +20,11 @@ echo ok
 exit "${HYPRCTL_EXIT:-0}"
 SH
 chmod +x "$test_tmp/bin/hyprctl"
+cat >"$test_tmp/bin/omarchy-hyprland-reload-guard" <<'SH'
+#!/bin/bash
+exit "${HYPRCTL_GUARD_PAUSED:-1}"
+SH
+chmod +x "$test_tmp/bin/omarchy-hyprland-reload-guard"
 
 reload() {
   : >"$log"
@@ -40,6 +45,11 @@ pass "reaches the running Hyprland outside the session"
 # Migrations save config from outside the session, sometimes with no Hyprland running.
 reload env -u HYPRLAND_INSTANCE_SIGNATURE HYPRCTL_EXIT=1 || fail "no running Hyprland does not fail the caller"
 pass "no running Hyprland does not fail the caller"
+
+# A package transaction holds the reload guard while config files are replaced.
+reload env HYPRCTL_GUARD_PAUSED=0 HYPRLAND_INSTANCE_SIGNATURE=abc_1_1
+[[ ! -s $log ]] || fail "skips reload while the reload guard is paused" "$(<"$log")"
+pass "skips reload while the reload guard is paused"
 
 # Set up replaced-binary and intact-binary fixtures.
 proc_root="$test_tmp/proc"
