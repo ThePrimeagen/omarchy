@@ -280,7 +280,9 @@ ShellRoot {
 
   function configureBar(target, manifest) {
     if (!target) return
-    if ("omarchyPath" in target) target.omarchyPath = shell.omarchyPath
+    if ("omarchyPath" in target) {
+      try { target.omarchyPath = shell.omarchyPath } catch (_e) {}
+    }
     if ("shell" in target) target.shell = shell.pluginShellFor(manifest)
     if ("manifest" in target) target.manifest = shell.publicPluginManifest(manifest)
     if ("barWidgetRegistry" in target) target.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(manifest)
@@ -416,6 +418,12 @@ ShellRoot {
       && manifest.kinds.indexOf(kind) !== -1
   }
 
+  function pluginHasAppLibrary(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    return shell.manifestHasKind(manifest, "menu")
+      || (!!metadata && String(metadata.clonedFrom || "") === "omarchy.dock")
+  }
+
   function pluginHasBarCapabilities(manifest) {
     return shell.manifestHasKind(manifest, "bar")
   }
@@ -488,6 +496,9 @@ ShellRoot {
       _sortedEntries: function(query) { return shell.appLibrary.sortedEntries(query) },
       _iconSource: function(icon) { return shell.appLibrary.iconSource(icon) },
       _refreshIcons: function() { shell.appLibrary.refreshIcons() },
+      _refreshVersions: function() { shell.appLibrary.refreshVersions() },
+      _version: function(entry) { return shell.appLibrary.version(entry) },
+      _dockClickMode: function(desktopId) { return shell.appLibrary.dockClickMode(desktopId) },
       _launch: function(desktopId, name) { shell.appLibrary.launch(desktopId, name) },
       _remove: function(desktopId, name) { shell.appLibrary.remove(desktopId, name) }
     })
@@ -614,7 +625,7 @@ ShellRoot {
     return [
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
-      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu"
+      shell.pluginHasAppLibrary(manifest) ? "app-library" : "no-app-library"
     ].join("|")
   }
 
@@ -687,7 +698,7 @@ ShellRoot {
 
     var api = pluginShellApiComponent.createObject(null, {
       pluginId: key,
-      appLibrary: shell.manifestHasKind(manifest, "menu")
+      appLibrary: shell.pluginHasAppLibrary(manifest)
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
@@ -1038,7 +1049,9 @@ ShellRoot {
         console.warn("service plugin createObject returned null for", key)
         return
       }
-      if ("omarchyPath" in inst) inst.omarchyPath = shell.omarchyPath
+      if ("omarchyPath" in inst) {
+        try { inst.omarchyPath = shell.omarchyPath } catch (_e) {}
+      }
       if ("shell" in inst) inst.shell = shell.pluginShellFor(manifest)
       if ("manifest" in inst) inst.manifest = shell.publicPluginManifest(manifest)
       if ("barWidgetRegistry" in inst) inst.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(manifest)
@@ -1552,7 +1565,9 @@ ShellRoot {
         asynchronous: true
         onLoaded: {
           if (!item) return
-          if ("omarchyPath" in item) item.omarchyPath = shell.omarchyPath
+          if ("omarchyPath" in item) {
+            try { item.omarchyPath = shell.omarchyPath } catch (_e) {}
+          }
           if ("shell" in item) item.shell = shell.pluginShellFor(panelEntry.manifest)
           if ("manifest" in item) item.manifest = shell.publicPluginManifest(panelEntry.manifest)
           if ("barWidgetRegistry" in item) item.barWidgetRegistry = shell.pluginBarWidgetRegistryFor(panelEntry.manifest)
