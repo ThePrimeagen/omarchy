@@ -46,6 +46,7 @@ monitor_contains() {
   if timeout 10 grim -o "$monitor" -s 2 "$snapshot" 2>/dev/null; then
     tesseract "$snapshot" stdout --psm 11 2>/dev/null | grep -Fi -- "$text" >/dev/null || status=$?
   else
+    echo "monitor_contains: grim failed to capture $monitor" >&2
     status=1
   fi
   rm -f "$snapshot"

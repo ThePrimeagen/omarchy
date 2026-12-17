@@ -29,7 +29,9 @@ fail() {
 }
 
 screenshot() {
-  timeout 10 grim "$ARTIFACTS/$1.png" 2>/dev/null || true
+  local path="$ARTIFACTS/$1.png"
+  timeout 10 grim "$path" 2>/dev/null ||
+    echo "screenshot failed: grim could not write $path" >&2
 }
 
 _screen_ocr_matches() {
@@ -47,6 +49,12 @@ _screen_ocr_matches() {
   timeout "$remaining" grim -s "$scale" - 2>/dev/null |
     timeout "$remaining" tesseract stdin stdout --psm 11 "$@" 2>/dev/null |
     grep -Fi -- "$text" >/dev/null
+  local -a statuses=("${PIPESTATUS[@]}")
+  if ((statuses[0] != 0)); then
+    echo "screen_contains: grim failed to capture the screen (exit ${statuses[0]})" >&2
+    return 2
+  fi
+  return "${statuses[2]}"
 }
 
 screen_contains() {
@@ -69,10 +77,14 @@ wait_until() {
 
   local deadline=$((SECONDS + timeout))
   local OMARCHY_ACCEPTANCE_WAIT_DEADLINE=$deadline
+  local output last_error=""
 
-  until "$@" >/dev/null 2>&1; do
+  until output=$("$@" 2>&1 >/dev/null); do
+    if [[ -n $output ]]; then
+      last_error=$output
+    fi
     if ((SECONDS >= deadline)); then
-      fail "$description" "timed out after ${timeout}s waiting for: $*"
+      fail "$description" "timed out after ${timeout}s waiting for: $*${last_error:+ (last error: $last_error)}"
     fi
     sleep 1
   done
