@@ -224,9 +224,11 @@ Everything goes through the same sender contract, so the pieces are small:
 
 Reminders ride on notifications rather than being their own daemon.
 `bin/omarchy-reminder <minutes> [message]` creates a transient systemd user
-timer via `systemd-run --user --collect --on-active=<minutes>m` under the
-unit name `omarchy-reminder-<minutes>m-<epoch>`; the timer's payload sends the
-reminder toast, deletes its message file, and refreshes the bar indicator.
+timer via `systemd-run --user --collect --on-calendar=<wall-clock deadline>`
+under the unit name `omarchy-reminder-<minutes>m-<epoch>`; the timer's payload
+sends the reminder toast, deletes its message file, and refreshes the bar
+indicator. A calendar timer counts suspend time and fires on resume if its
+deadline passed while the machine slept.
 Custom messages are stashed in `$XDG_RUNTIME_DIR/omarchy-reminders/<unit>.message`
 since a unit name cannot carry arbitrary text. `--collect` means fired timers
 leave nothing behind.
