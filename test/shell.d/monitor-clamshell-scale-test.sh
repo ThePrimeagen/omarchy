@@ -25,7 +25,7 @@ if [[ $1 == "monitors" && $2 == "all" && $3 == "-j" ]]; then
   if [[ ${OMARCHY_TEST_INTERNAL_DISABLED:-false} == "true" ]]; then
     printf '[{"name":"eDP-1","disabled":true,"scale":null}%s]' "$other"
   else
-    printf '[{"name":"eDP-1","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
+    printf '[{"name":"eDP-1","description":"%s","disabled":false,"scale":%s}%s]' "${OMARCHY_TEST_INTERNAL_DESCRIPTION:-}" "${OMARCHY_TEST_INTERNAL_SCALE:-2}" "$other"
   fi
 elif [[ $1 == "eval" ]]; then
   printf '%s\n' "$2" >>"$OMARCHY_TEST_HYPRCTL_EVAL_LOG"
@@ -80,6 +80,7 @@ run_clamshell() {
     PATH="$stub_bin:$ROOT/bin:$PATH" \
     OMARCHY_TEST_HYPRCTL_EVAL_LOG="$eval_log" \
     OMARCHY_TEST_INTERNAL_SCALE="${OMARCHY_TEST_INTERNAL_SCALE:-2}" \
+    OMARCHY_TEST_INTERNAL_DESCRIPTION="${OMARCHY_TEST_INTERNAL_DESCRIPTION:-}" \
     OMARCHY_TEST_INTERNAL_DISABLED="${OMARCHY_TEST_INTERNAL_DISABLED:-false}" \
     OMARCHY_TEST_EXTERNAL_ACTIVE="${OMARCHY_TEST_EXTERNAL_ACTIVE:-false}" \
     OMARCHY_TEST_CLAMSHELL="${OMARCHY_TEST_CLAMSHELL:-false}" \
@@ -177,6 +178,26 @@ pass "clamshell recovery uses remembered internal scale"
 expect_sync "clamshell recovery falls back to the default scale" off - 'scale = 2' <<<"$auto_config"
 
 expect_sync "clamshell recovery uses configured internal monitor rule" off - 'position = "0x0"' 'scale = 1.25' <<<"$internal_config"
+
+# A desc: rule matches the panel description as a prefix; the last matching
+# rule for a key wins, and a connector rule omitting scale defers to it.
+OMARCHY_TEST_INTERNAL_DESCRIPTION='Test Panel 0x1234' expect_sync "clamshell recovery resolves overlapping desc: rules last-match first" 3 - \
+  'position = "0x0"' 'scale = 2' '!scale = 1.5' <<< $'hl.monitor({ output = "eDP-1", position = "0x0" })\nhl.monitor({ output = "desc:Test", mode = "preferred", scale = 1 })\nhl.monitor({ output = "desc:Test Panel", mode = "preferred", scale = 2 })\nhl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.5 })'
+
+# Lua tables may be spread over lines, as stylua wraps long desc: rules.
+OMARCHY_TEST_INTERNAL_DESCRIPTION='Test Panel' expect_sync "clamshell recovery reads a multiline monitor rule" 3 - \
+  'scale = 2' '!scale = 1.5' <<< $'hl.monitor({\n  output = "desc:Test Panel",\n  mode = "preferred",\n  position = "auto",\n  scale = 2,\n})\nhl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.5 })'
+
+# Repeated catch-all rules resolve like Hyprland: the last one naming scale wins.
+expect_sync "clamshell recovery takes the last catch-all that sets scale" 3 - \
+  'scale = 1.5' '!scale = 2' <<< $'hl.monitor({ output = "", mode = "preferred", position = "auto" })\nhl.monitor({ output = "", mode = "preferred", position = "auto", scale = 2 })\nhl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.5 })'
+
+# Rules may live in a required file, and its number must beat monitors.lua's catch-all.
+printf 'require("hyprmon")\n' >"$home_dir/.config/hypr/hyprland.lua"
+printf '%s\n' 'hl.monitor({ output = "eDP-1", mode = "preferred", position = "0x0", scale = 2 })' >"$home_dir/.config/hypr/hyprmon.lua"
+expect_sync "clamshell recovery reads a rule from a required config file" 3 - \
+  'position = "0x0"' 'scale = 2' '!scale = 1.5' <<< $'local omarchy_monitor_scale = 1.5\nhl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy_monitor_scale })'
+rm -f "$home_dir/.config/hypr/hyprland.lua" "$home_dir/.config/hypr/hyprmon.lua"
 
 # A rule referencing a local resolves to the local's value, not the literal name.
 expect_sync "clamshell recovery resolves omarchy_monitor_scale variable reference" off - 'scale = 1.5' <<'LUA'

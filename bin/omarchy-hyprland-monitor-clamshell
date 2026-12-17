@@ -40,14 +40,33 @@ lua_identifier() {
   [[ $1 =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]
 }
 
+# Files whose monitor rules Hyprland loads: monitors.lua plus user modules
+# reached through literal require() calls from hyprland.lua.
+load_monitor_files() {
+  local file module candidate
+  local -A seen=()
+  local -a todo=("$HOME/.config/hypr/hyprland.lua" "$MONITOR_LUA")
+  while (( ${#todo[@]} )); do
+    file="${todo[0]}"; todo=("${todo[@]:1}")
+    [[ -f $file && -z ${seen[$file]:-} ]] || continue
+    seen[$file]=1; MONITOR_FILES+=("$file")
+    while IFS= read -r module; do
+      for candidate in "$HOME/.local/state/${module//./\/}.lua" "$HOME/.config/${module//./\/}.lua" "$HOME/.config/hypr/${module//./\/}.lua"; do
+        [[ -f $candidate ]] && { todo+=("$candidate"); break; }
+      done
+    done < <(sed -E 's/--.*//' "$file" | grep -oE "require[[:space:]]*\\(?[[:space:]]*[\"'][^\"']+" | sed -E "s/^.*[\"']//" || true)
+  done
+}
+load_monitor_files
+
 # Value assigned by `local <name> = ...`, without its quotes or trailing comment.
 # Only a lone scalar counts: an expression like `1080 / 720` must stay unresolved
 # so the caller falls back rather than applying the first half of the sum.
 lua_local_value() {
   local name="$1" value
-  lua_identifier "$name" && [[ -f $MONITOR_LUA ]] || return 0
+  lua_identifier "$name" && (( ${#MONITOR_FILES[@]} )) || return 0
 
-  value=$(sed -nE 's/^[[:space:]]*local[[:space:]]+'"$name"'[[:space:]]*=[[:space:]]*("[^"]*"|[^"[:space:]]+)[[:space:]]*(--.*)?$/\1/p' "$MONITOR_LUA" | head -1)
+  value=$(sed -nE 's/^[[:space:]]*local[[:space:]]+'"$name"'[[:space:]]*=[[:space:]]*("[^"]*"|[^"[:space:]]+)[[:space:]]*(--.*)?$/\1/p' "${MONITOR_FILES[@]}" | head -1)
   [[ $value == \"*\" ]] && value="${value:1:-1}"
   printf '%s\n' "$value"
 }
@@ -70,11 +89,12 @@ lua_scalar() {
 # The config with its comments cut away, so commented-out text can pose neither
 # as a rule nor as one of its keys.
 monitor_rules() {
-  [[ -f $MONITOR_LUA ]] || return 0
+  (( ${#MONITOR_FILES[@]} )) || return 0
 
   # A block comment can span lines, so what's inside one is dropped until its
   # closing ]] whichever line that's on.
   awk '{
+    if (FNR == 1) { if (pending != "") print pending; pending = ""; in_block = 0 }
     line = $0
     out = ""
     while (line != "") {
@@ -99,27 +119,49 @@ monitor_rules() {
         break
       }
     }
+    if (pending != "") {
+      pending = pending " " out
+      if (out ~ /}\)[;[:space:]]*$/ || out ~ /^[[:space:]]*\)[;[:space:]]*$/) { print pending; pending = "" }
+      next
+    }
+    if (out ~ /^[[:space:]]*hl\.monitor\(/ && out !~ /}\)[;[:space:]]*$/) { pending = out; next }
     print out
-  }' "$MONITOR_LUA"
+  } END { if (pending != "") print pending }' "${MONITOR_FILES[@]}"
 }
+mapfile -t MONITOR_RULES < <(monitor_rules)
 
 # monitors.lua can switch the panel's choices off, leaving itself in charge.
 panel_settings_off() {
-  monitor_rules | grep -Eq '^[[:space:]]*omarchy_monitor_panel_settings[[:space:]]*=[[:space:]]*false'
-}
-
-monitor_rule_regex() {
-  printf '^[[:space:]]*hl\\.monitor\\(\\{.*output[[:space:]]*=[[:space:]]*"%s"' "$1"
+  printf '%s\n' "${MONITOR_RULES[@]}" | grep -Eq '^[[:space:]]*omarchy_monitor_panel_settings[[:space:]]*=[[:space:]]*false'
 }
 
 # A key is preceded by a table separator, so a longer key cannot stand in for it,
 # and its value is the whole of what sits between the `=` and the next separator.
 # Anything else is an expression this cannot evaluate.
-configured_monitor_value() {
-  local output="$1" key="$2" value
+rule_value() {
+  local key="$1" value
 
-  value=$(monitor_rules | sed -nE '/'"$(monitor_rule_regex "$output")"'/s/.*[{,;[:space:]]'"$key"'[[:space:]]*=[[:space:]]*("[^"]*"|[^,;}[:space:]]+)[[:space:]]*([,;}].*)?$/\1/p' | head -1)
+  value=$(sed -nE 's/.*[{,;[:space:]]'"$key"'[[:space:]]*=[[:space:]]*("[^"]*"|[^,;}[:space:]]+)[[:space:]]*([,;}].*)?$/\1/p' | head -1)
   lua_scalar "$value"
+}
+
+# Hyprland takes the last matching rule, with desc: selectors matching a
+# description prefix, and a rule that omits the key deferring to earlier ones.
+configured_monitor_value() {
+  local output="$1" key="$2" description=""
+  [[ -n $INTERNAL && $output == "$INTERNAL" ]] && printf '%s\n' "${MONITOR_RULES[@]}" | grep -Eq 'output[[:space:]]*=[[:space:]]*"desc:' && description=$(hyprctl monitors all -j 2>/dev/null | jq -r --arg internal "$INTERNAL" '.[] | select(.name == $internal) | .description // empty' | head -1)
+  printf '%s\n' "${MONITOR_RULES[@]}" | OUTPUT="$output" DESCRIPTION="$description" awk '
+    BEGIN { output = ENVIRON["OUTPUT"]; desc = ENVIRON["DESCRIPTION"] }
+    match($0, /output[[:space:]]*=[[:space:]]*"[^"]*"/) {
+      selector = substr($0, RSTART, RLENGTH)
+      sub(/^output[[:space:]]*=[[:space:]]*"/, "", selector); sub(/"$/, "", selector)
+      if (output == "") { if (selector == "") print }
+      else if (selector == output) print
+      else if (selector ~ /^desc:/) {
+        prefix = selector; sub(/^desc:/, "", prefix); gsub(/^[[:space:]]+|[[:space:]]+$/, "", prefix)
+        if (prefix != "" && substr(desc, 1, length(prefix)) == prefix) print
+      }
+    }' | tac | rule_value "$key"
 }
 
 configured_internal_monitor_value() {
