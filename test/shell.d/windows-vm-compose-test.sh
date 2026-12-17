@@ -38,6 +38,68 @@ if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
   pass "Windows VM writes architecture-specific RTC arguments for native guests"
 fi
 
+# __priv_up_wait must wait for an RDP Connection Confirm, not just the boot log line.
+if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then
+  (
+    require_command python3
+    readiness_tmp=$(mktemp -d)
+    readiness_pid=
+    stop_rdp_server() {
+      [[ -n $readiness_pid ]] || return 0
+      kill "$readiness_pid" 2>/dev/null || true
+      wait "$readiness_pid" 2>/dev/null || true
+      readiness_pid=
+    }
+    trap 'stop_rdp_server; rm -rf "$readiness_tmp"' EXIT
+    start_rdp_server() {
+      local mode=$1 portfile="$readiness_tmp/port-$1" attempt
+      python3 - "$portfile" "$mode" <<'PY' &
+import socket, sys
+portfile, mode = sys.argv[1], sys.argv[2]
+server = socket.socket()
+server.bind(("127.0.0.1", 0))
+server.listen()
+open(portfile, "w").write(str(server.getsockname()[1]))
+while True:
+    conn, _ = server.accept()
+    conn.recv(4096)
+    replies = {
+        "confirm": "030000130ed000001234000200080002000000",
+        "failure": "030000130ed00000123400030008000500000000",
+    }
+    conn.sendall(bytes.fromhex(replies[mode]))
+    conn.close()
+PY
+      readiness_pid=$!
+      for attempt in {1..100}; do [[ -s $portfile ]] && break; command sleep 0.05; done
+      [[ -s $portfile ]] || fail "test RDP server did not start"
+      RDP_PROBE_PORT=$(cat "$portfile")
+    }
+
+    export OMARCHY_WINDOWS_DIR="$readiness_tmp/win"
+    PATH="$ROOT/bin:$PATH"
+    set -- help
+    source "$ROOT/bin/omarchy-windows-vm" >/dev/null 2>&1
+    assert_mounts_safe() { return 0; }
+    docker() {
+      if [[ $* == *Status* ]]; then printf 'running\n'
+      elif [[ $1 == inspect ]]; then printf '2026-12-16T00:00:00Z\n'
+      else printf 'Windows started successfully\n'; fi
+    }
+    sleep() { :; }
+
+    RDP_PROBE_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+    __priv_up_wait >/dev/null 2>&1 && fail "up_wait returned ready without an RDP listener"
+    start_rdp_server confirm
+    __priv_up_wait || fail "up_wait did not become ready after a valid Connection Confirm"
+    stop_rdp_server
+    start_rdp_server failure
+    __priv_rdp_ready && fail "RDP probe accepted a negotiation failure"
+    stop_rdp_server
+  )
+  pass "up_wait waits for a guest RDP Connection Confirm and rejects negotiation failure"
+fi
+
 # Bind mounts need CAP_SYS_ADMIN in a private mount namespace. Keep the
 # caller's uid so the non-root development path is exercised.
 if [[ ${OMARCHY_WINDOWS_TEST_NAMESPACE:-0} != 1 ]]; then

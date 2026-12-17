@@ -46,6 +46,11 @@ TREE_SCAN_TIMEOUT_SECONDS=5
 TREE_SCAN_KILL_AFTER_SECONDS=1
 TREE_SCAN_TIMEOUT=/usr/bin/timeout
 TREE_SCAN_FIND=/usr/bin/find
+# RDP readiness has its own bounded probe, separate from removal's scanner.
+RDP_PROBE_TIMEOUT_SECONDS=2
+RDP_PROBE_TIMEOUT=/usr/bin/timeout
+RDP_PROBE_HOST=127.0.0.1
+RDP_PROBE_PORT=3389
 
 # The privileged process must not resolve mount, stat, Docker, or any other
 # helper from a caller-controlled PATH, and validation must not change with an
@@ -914,6 +919,23 @@ __priv_up() { assert_mounts_safe && dc up -d; }
 
 __priv_down() { dc down; }
 
+# Send an X.224 Connection Request and require a Connection Confirm with an
+# RDP negotiation response, not a negotiation failure. A plain TCP connect is
+# not enough: docker-proxy accepts it even while the guest is still booting.
+__priv_rdp_ready() {
+  local reply
+  reply=$(
+    "$RDP_PROBE_TIMEOUT" "$RDP_PROBE_TIMEOUT_SECONDS" bash -c '
+      exec 3<>/dev/tcp/$1/$2 || exit 1
+      printf "\x03\x00\x00\x13\x0e\xe0\x00\x00\x00\x00\x00\x01\x00\x08\x00\x00\x00\x00\x00" >&3 || exit 1
+      od -An -tx1 -N12 <&3
+    ' _ "$RDP_PROBE_HOST" "$RDP_PROBE_PORT" 2>/dev/null
+  ) || return 1
+  local -a bytes
+  read -r -a bytes <<<"$reply"
+  [[ ${bytes[0]} == "03" && ${bytes[4]} == "0e" && ${bytes[5]} == "d0" && ${bytes[11]} == "02" ]]
+}
+
 # Bring the VM up and wait until the guest reports it is ready, all under a
 # single elevation so the readiness poll does not prompt on every iteration.
 __priv_up_wait() {
@@ -926,18 +948,17 @@ __priv_up_wait() {
 
   # docker logs persists across restarts, so anchor the scan to the current
   # start time; an empty --since would match a stale "started successfully".
-  local started_at count=0
-  while true; do
+  local started_at count=0 deadline=$((SECONDS + 120))
+  while ((SECONDS < deadline)); do
     started_at=$(docker inspect --format='{{.State.StartedAt}}' "$CONTAINER" 2>/dev/null)
-    if [[ -n $started_at ]] && docker logs --since "$started_at" "$CONTAINER" 2>&1 | grep -qi "windows started successfully"; then
+    if [[ -n $started_at ]] && docker logs --since "$started_at" "$CONTAINER" 2>&1 | grep -qi "windows started successfully" && __priv_rdp_ready; then
       return 0
     fi
     sleep 2
-    ((++count > 60)) && {
-      echo "Timeout: Windows VM did not report ready within 2 minutes" >&2
-      return 1
-    }
+    ((++count > 60)) && break
   done
+  echo "Timeout: Windows VM did not report ready within 2 minutes" >&2
+  return 1
 }
 
 # Print the status (empty if the container does not exist) and always succeed,
