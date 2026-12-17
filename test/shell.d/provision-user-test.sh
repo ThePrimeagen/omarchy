@@ -68,6 +68,15 @@ HOME="$test_tmp/relink" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "o
   fail "every skill in the checkout is linked, including ones the package lacks"
 pass "omarchy-agent-skills-link moves Omarchy's skill links to the tree in use and keeps the user's"
 
+# A harness skills directory that is itself a symlink to a directory is linked
+# through, not rejected as "Not a directory".
+mkdir -p "$test_tmp/linked-home/.claude" "$test_tmp/linked-home/real-skills"
+ln -s "$test_tmp/linked-home/real-skills" "$test_tmp/linked-home/.claude/skills"
+HOME="$test_tmp/linked-home" "$ROOT/bin/omarchy-agent-skills-link" "$ROOT" || fail "omarchy-agent-skills-link links through a symlinked skills directory"
+[[ $(readlink "$test_tmp/linked-home/real-skills/omarchy") == "$ROOT/default/agents/skills/omarchy" ]] ||
+  fail "omarchy-agent-skills-link links skills inside a symlinked skills directory"
+pass "omarchy-agent-skills-link follows a symlinked harness skills directory"
+
 # Pi's extension package follows the same rules as the skills.
 [[ $(readlink "$test_tmp/home/.pi/agent/extensions/omarchy") == "$ROOT/default/agents/pi" ]] ||
   fail "omarchy-provision-user links Omarchy's Pi package"
