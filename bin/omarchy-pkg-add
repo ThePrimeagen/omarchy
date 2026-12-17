@@ -68,9 +68,20 @@ else
   sudo pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
 fi
 
+package_installed() {
+  local pkg=$1 member members
+  pacman -Q -- "$pkg" &>/dev/null && return 0
+  members=$(pacman -Sgq -- "$pkg" 2>/dev/null) || return 1
+  [[ -n $members ]] || return 1
+  while IFS= read -r member; do
+    pacman -Q -- "$member" &>/dev/null || return 1
+  done <<<"$members"
+}
+
 for pkg in "${packages[@]}"; do
-  # Secondary check to handle states where pacman doesn't actually register an error
-  if ! pacman -Q -- "$pkg" &>/dev/null; then
+  # Secondary check to handle states where pacman doesn't actually register an error.
+  # A group name is only installed when all of its member packages are.
+  if ! package_installed "$pkg"; then
     echo -e "\033[31mError: Package '$pkg' did not install\033[0m" >&2
     exit 1
   fi

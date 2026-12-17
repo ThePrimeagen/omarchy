@@ -105,6 +105,46 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
 
+# A pacman group installs its member packages, not a package named after the group.
+group_bin="$test_tmp/pkg-group-bin"
+mkdir -p "$group_bin"
+cat >"$group_bin/pacman" <<'EOF'
+#!/bin/bash
+case $1 in
+-Q)
+  grep -qxF "${!#}" "$TEST_TMP/group-installed" 2>/dev/null
+  ;;
+-Sgq)
+  [[ ${!#} == "fakegrp" ]] && echo fakegrp-a
+  ;;
+-S)
+  printf '%s\n' "$*" >>"$TEST_TMP/group-calls"
+  [[ ${TEST_SKIP_GROUP_MEMBER:-0} == "1" ]] || echo fakegrp-a >>"$TEST_TMP/group-installed"
+  ;;
+*)
+  exit 1
+  ;;
+esac
+EOF
+cat >"$group_bin/sudo" <<'EOF'
+#!/bin/bash
+exec "$@"
+EOF
+chmod +x "$group_bin/pacman" "$group_bin/sudo"
+
+PATH="$group_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-add" fakegrp >"$test_tmp/group-output" 2>&1 ||
+  fail "a group whose members installed must verify" "$(<"$test_tmp/group-output")"
+pass "pkg-add verifies a group by its installed members"
+
+rm -f "$test_tmp/group-installed" "$test_tmp/group-calls"
+if PATH="$group_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_SKIP_GROUP_MEMBER=1 \
+  "$ROOT/bin/omarchy-pkg-add" fakegrp >"$test_tmp/group-output" 2>&1; then
+  fail "a group with an uninstalled member must fail verification"
+fi
+grep -q "Package 'fakegrp' did not install" "$test_tmp/group-output" ||
+  fail "an incomplete group reports the missing group" "$(<"$test_tmp/group-output")"
+
 policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
 # The command derives an action's id from the package it installs.
 while IFS=$'\t' read -r id package; do
