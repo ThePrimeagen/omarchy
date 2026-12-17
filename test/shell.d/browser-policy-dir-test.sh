@@ -396,3 +396,26 @@ OMARCHY_MEMINFO="$low_mem_info" browser_policy_install_defaults "$low_mem_dir"
 [[ ! -e $low_mem_dir/omarchy-low-memory.json ]] ||
   fail "unreadable MemTotal does not install the low-memory browser policy"
 pass "unreadable MemTotal skips the low-memory browser policy"
+
+installed=$test_tmp/installed-policy
+mkdir -p "$installed/managed" "$installed/recommended" "$test_tmp/empty-policy"
+chmod 755 "$installed/managed" "$installed/recommended" "$test_tmp/empty-policy"
+cp "$ROOT/default/chromium/policies/omarchy.json" "$installed/managed/omarchy.json"
+cp "$ROOT/default/chromium/policies/omarchy-recommended.json" "$installed/recommended/omarchy.json"
+chmod 644 "$installed/managed/omarchy.json" "$installed/recommended/omarchy.json"
+printf 'MemTotal:       12000000 kB\n' >"$low_mem_info"
+stat() { [[ $1 == "-c" && $2 == "%U" ]] && printf 'root\n' || command stat "$@"; }
+as_root() { fail "an already-installed policy must not invoke sudo"; }
+OMARCHY_MEMINFO="$low_mem_info" browser_policy_install_defaults "$installed/managed"
+browser_policy_setup_parent "$installed/recommended"
+browser_policy_purge_dir "$test_tmp/empty-policy"
+pass "already-installed policy directories and files need no elevation"
+
+printf 'changed\n' >"$installed/managed/omarchy.json"
+called=0
+as_root() { called=1; }
+browser_policy_install_defaults "$installed/managed"
+(( called )) || fail "a changed policy file is installed again"
+unset -f stat
+as_root() { unprivileged_as_root "$@"; }
+pass "a mismatched policy still requires the privileged install"
