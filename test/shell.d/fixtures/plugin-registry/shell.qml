@@ -465,6 +465,10 @@ ShellRoot {
     root.assertTrue(registry.isEnabled("third.widget"), "existing layout entries enable bar widgets")
     registry.setEnabled("third.widget", false)
     root.assertDeepEqual(root.config.bar.layout.center, [], "disabling existing bar widgets removes the original layout entry")
+    root.assertDeepEqual(root.config.bar.removed, { "third.widget": { id: "third.widget", size: 4 } }, "disabling a widget keeps its settings under bar.removed")
+    registry.setEnabled("third.widget", true)
+    root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.widget", size: 4 }], "re-enabling a widget restores the settings it was removed with")
+    root.assertTrue(root.config.bar.removed === undefined, "restoring the settings drops the removed record")
 
     root.config = { version: 1 }
     registry.setEnabled("third.panel", true)

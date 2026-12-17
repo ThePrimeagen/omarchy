@@ -523,10 +523,9 @@ function moveEntry(config, move, normalizeEntry) {
 }
 
 // Drops a widget dragged off the bar from a shell config. `from` is
-// { region, index, id }, as moveEntry's. Just the layout entry goes, the way
-// a move only moves it: a clone dragged off vanishes rather than bringing
-// back the widget it shadows, as disabling it in settings would. Returns
-// whether the layout changed.
+// { region, index, id }, as moveEntry's. Just the layout entry leaves the
+// bar; its settings stay under bar.removed so putting the widget back
+// restores them. Returns whether the layout changed.
 function removeEntry(config, from, normalizeEntry) {
   var normalize = entryNormalizer(normalizeEntry)
   if (!isPlainObject(config) || !from || sections.indexOf(from.region) === -1) return false
@@ -536,7 +535,16 @@ function removeEntry(config, from, normalizeEntry) {
 
   var index = rawEntryIndex(entries, Number(from.index), normalize)
   if (index < 0 || index >= entries.length || entryId(normalize(entries[index])) !== String(from.id)) return false
-  entries.splice(index, 1)
+  var entry = entries.splice(index, 1)[0]
+  if (isPlainObject(entry)) {
+    var id = entryId(entry)
+    var hasSettings = false
+    for (var key in entry) if (key !== "id") { hasSettings = true; break }
+    if (id && hasSettings) {
+      if (!isPlainObject(config.bar.removed)) config.bar.removed = {}
+      config.bar.removed[id] = entry
+    }
+  }
   return true
 }
 

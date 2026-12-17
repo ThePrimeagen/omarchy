@@ -439,6 +439,30 @@ QtObject {
     config.disabledPlugins.push(id)
   }
 
+  // A removed bar entry's settings are kept under bar.removed keyed by widget
+  // id, and put back into the layout the next time that widget is placed.
+  function rememberRemovedBarEntry(config, entry) {
+    if (!Util.isPlainObject(entry)) return
+    var key = barEntryId(entry)
+    var hasSettings = false
+    for (var name in entry) if (name !== "id") { hasSettings = true; break }
+    if (!key || !hasSettings) return
+    if (!Util.isPlainObject(config.bar.removed)) config.bar.removed = {}
+    config.bar.removed[key] = Util.cloneJson(entry)
+  }
+
+  function takeRemovedBarEntry(config, id) {
+    if (!Util.isPlainObject(config.bar) || !Util.isPlainObject(config.bar.removed)) return null
+    var key = Util.canonicalWidgetId(String(id))
+    var removed = config.bar.removed[key]
+    if (!Util.isPlainObject(removed)) return null
+    delete config.bar.removed[key]
+    if (Object.keys(config.bar.removed).length === 0) delete config.bar.removed
+    var entry = Util.cloneJson(removed)
+    entry.id = key
+    return entry
+  }
+
   function cloneShouldRestoreSource(config, id) {
     return Array.isArray(config.cloneSourceRestores) && config.cloneSourceRestores.indexOf(id) !== -1
   }
@@ -576,7 +600,8 @@ QtObject {
           } else {
             var section = defaultBarWidgetSection(manifest)
             var target = barTarget(config, placement || {}, section, key)
-            config.bar.layout[target.section].splice(target.index, 0, entry)
+            var restored = takeRemovedBarEntry(config, key)
+            config.bar.layout[target.section].splice(target.index, 0, restored || entry)
             insertedWithPlacement = true
           }
         } else if (!location.found && !isFirstParty) {
@@ -594,11 +619,14 @@ QtObject {
       }
 
       if (clonedFrom) restoreCloneSource(config, key, clonedFrom)
-      else if (location.kind === "bar") config.bar.layout[location.section].splice(location.index, 1)
-      else if (location.kind === "plugin") config.plugins.splice(location.index, 1)
+      else if (location.kind === "bar") {
+        rememberRemovedBarEntry(config, config.bar.layout[location.section][location.index])
+        config.bar.layout[location.section].splice(location.index, 1)
+      } else if (location.kind === "plugin") config.plugins.splice(location.index, 1)
 
-      // Dropping the layout entry is the whole story for a widget. Anything
-      // else built-in loads by default, so switching it off has to be stated.
+      // Dropping the layout entry takes a widget off the bar; its settings
+      // stay under bar.removed. Anything else built-in loads by default, so
+      // switching it off has to be stated.
       if (isFirstParty && !isBarWidget) addDisabled(config, key)
     })
     if (lastEnableError) return false

@@ -164,6 +164,9 @@ assertDeepEqual(moved(removeConfig), moved(moveLayout()), 'a removal that does n
 const strayRemoval = { bar: { layout: { left: [42, 'a', {}, 'b', 'c'] } } }
 assertEqual(bar.removeEntry(strayRemoval, { region: 'left', index: 1, id: 'b' }), true, 'a removal counts by the bar\'s indexes past entries it leaves out')
 assertDeepEqual(strayRemoval.bar.layout.left, [42, 'a', {}, 'c'], 'and leaves the entries it left out alone')
+const keptRemoval = { bar: { layout: { left: [{ id: 'b', pinned: ['one', 'two'] }] } } }
+assertEqual(bar.removeEntry(keptRemoval, { region: 'left', index: 0, id: 'b' }), true, 'a widget dragged off the bar leaves the layout')
+assertDeepEqual(keptRemoval.bar.removed, { b: { id: 'b', pinned: ['one', 'two'] } }, 'and keeps its settings under bar.removed for when it is put back')
 
 // Removal arms only once the drag is well clear of the bar strip.
 assertEqual(bar.dragDistanceOutside({ x: 400, y: 12 }, 1000, 26), 0, 'a drag along the bar is no distance off it')
