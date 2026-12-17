@@ -114,6 +114,7 @@ ShellRoot {
     localBar.omarchy = { clonedFrom: "omarchy.bar" }
     scan += block("thirdparty", "/third/local-bar", localBar)
     scan += block("thirdparty", "/third/bar", manifest("third.bar", ["bar"], { bar: "Bar.qml" }))
+    scan += block("thirdparty", "/third/dual", manifest("third.dual", ["bar", "bar-widget"], { bar: "Bar.qml", barWidget: "Widget.qml" }))
     var localFutureAuth = manifest("local.future-auth", ["service"], { service: "Service.qml" })
     localFutureAuth.omarchy = { clonedFrom: "omarchy.future-auth" }
     scan += block("thirdparty", "/third/local-future-auth", localFutureAuth)
@@ -156,6 +157,7 @@ ShellRoot {
       "third.bar",
       "third.begin-widget",
       "third.center-widget",
+      "third.dual",
       "third.hybrid-widget",
       "third.legacy-center",
       "third.panel",
@@ -602,6 +604,15 @@ ShellRoot {
     }
     registry.setEnabled("third.widget", true)
     root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.widget" }], "a widget named as bar.id and already on the bar is not placed twice")
+
+    root.config = {
+      version: 1,
+      bar: { id: "third.dual", layout: { left: [{ id: "third.dual" }], center: [], right: [] } },
+      plugins: []
+    }
+    root.assertEqual(registry.findEntryLocation(root.config, "third.dual").kind, "bar", "a selected bar on the layout is located as a bar widget")
+    root.config.bar.layout.left = []
+    root.assertEqual(registry.findEntryLocation(root.config, "third.dual").kind, "bar-option", "a selected bar off the layout is located as a bar option")
 
     root.assertTrue(changeCount > 0, "registry emits change notifications")
     writeResult()
