@@ -15,12 +15,14 @@ if omarchy-hw-surface && omarchy-hw-x86; then
 
   echo "Attempting to autodetect required pinctrl module"
   pinctrl_module=$(lsmod | grep pinctrl_ | cut -f 1 -d" " || true)
+  mkdir -p "$mkinitcpio_dir"
   if [[ -z $pinctrl_module ]]; then
-    echo "Failed to autodetect pinctrl module."
+    echo "No pinctrl module detected; using the AMD Surface module list."
+    echo "MODULES+=(surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd hid_multitouch 8250_dw)" > \
+      "$mkinitcpio_dir/surface_device_modules.conf"
   else
     echo "Detected pinctrl module: $pinctrl_module"
-    mkdir -p "$mkinitcpio_dir"
-    echo "MODULES=(${pinctrl_module} surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw)" > \
+    echo "MODULES+=(${pinctrl_module} surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw)" > \
       "$mkinitcpio_dir/surface_device_modules.conf"
   fi
 fi
