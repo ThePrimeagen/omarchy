@@ -389,7 +389,7 @@ ShellRoot {
   }
 
   function publicBarConfig() {
-    return JSON.parse(JSON.stringify(shell.barConfig || {}))
+    return JSON.parse(JSON.stringify(shell.effectiveBarConfig() || {}))
   }
 
   function barConfigFor(manifest) {
