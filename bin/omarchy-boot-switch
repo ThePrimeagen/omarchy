@@ -238,13 +238,48 @@ cmdline_values() {
   done <"$file"
 }
 
+# Parameters the packaged defaults (unless overridden) and /etc/cmdline.d
+# drop-ins supply to the assembled command line.
+cmdline_supplied() {
+  local file
+  if [[ ! -f /etc/cmdline.d/omarchy-defaults.conf && -f $BOOT_DEFAULTS/cmdline-defaults.conf ]]; then
+    grep -v '^[[:space:]]*#' "$BOOT_DEFAULTS/cmdline-defaults.conf" || true
+  fi
+  for file in /etc/cmdline.d/*.conf; do
+    if [[ -f $file ]]; then grep -v '^[[:space:]]*#' "$file" || true; fi
+  done
+}
+
+# A command line without parameters another source already supplies, keyed by
+# name so a stale value goes too. Quoted values stay whole and boot-critical
+# parameters, and init arguments after --, always stay in the kernel line.
+cmdline_without_words() {
+  python3 -I - "$1" "$2" <<'EOF'
+import re, sys
+words = lambda s: re.findall(r"""(?:[^\s'"]|\\.|'[^']*'?|"[^"]*"?)+""", s)
+key = lambda t: t.split("=", 1)[0]
+supplied = {key(t) for t in words(sys.argv[2])}
+kept, init = [], False
+for t in words(sys.argv[1]):
+    if init or t == "--":
+        init = True
+        kept.append(t)
+        continue
+    k = key(t)
+    if t in ("ro", "rw") or k == "cryptdevice" or k in ("root", "rootflags", "rootfstype", "rootwait") or k.startswith("rd.luks.") or k not in supplied:
+        kept.append(t)
+print(" ".join(kept))
+EOF
+}
+
 # Equal as a set of parameters, and every parameter given more than once in
 # the same relative order (the kernel and mkinitcpio take the last one;
 # ro/rw count as one parameter).
 cmdline_equivalent() {
   python3 -I - "$1" "$2" <<'EOF'
-import collections, sys
-a, b = sys.argv[1].split(), sys.argv[2].split()
+import collections, re, sys
+words = lambda s: re.findall(r"""(?:[^\s'"]|\\.|'[^']*'?|"[^"]*"?)+""", s)
+a, b = words(sys.argv[1]), words(sys.argv[2])
 if collections.Counter(a) != collections.Counter(b):
     sys.exit(1)
 key = lambda t: "ro/rw" if t in ("ro", "rw") else t.split("=", 1)[0]
@@ -458,9 +493,6 @@ convert_cmdline() {
     sync "$STORE/backup"
   fi
 
-  cmdline_values /etc/default/limine | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//' >/etc/kernel/cmdline.new
-  mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
-
   mkdir -p /etc/cmdline.d
   local created=()
   for file in /usr/share/limine-entry-tool.d/*.conf /etc/limine-entry-tool.conf /etc/limine-entry-tool.d/*.conf; do
@@ -476,12 +508,20 @@ convert_cmdline() {
   done
   state_set created_cmdline "${created[*]}"
 
-  local assembled effective
+  local kernel assembled effective
+  kernel=$(cmdline_values /etc/default/limine | paste -sd' ' - | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
+  printf '%s\n' "$kernel" >/etc/kernel/cmdline.new
+  mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
+
+  # Check the full duplicated line first, as Limine boots it, then leave
+  # parameters a drop-in or the defaults supply only where they are managed.
   assembled=$(omarchy-boot-sync cmdline)
   effective=$(limine-entry-tool --get-cmdline "$(preferred_limine_kernel)" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//')
   if ! cmdline_equivalent "$assembled" "$effective"; then
     die "The converted command line doesn't match Limine's:\n  Limine:    $effective\n  converted: $assembled\nNothing that boots has changed; run omarchy-boot-switch revert to clean up."
   fi
+  cmdline_without_words "$kernel" "$(cmdline_supplied)" >/etc/kernel/cmdline.new
+  mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
 }
 
 stage_package() {
@@ -831,7 +871,7 @@ adopt_cmdline() {
   [[ -s /etc/kernel/cmdline ]] || die "/etc/kernel/cmdline is missing: write the root's kernel command line there first."
 
   mkdir -p /etc/cmdline.d
-  for file in /etc/limine-entry-tool.d/*.conf; do
+  for file in /usr/share/limine-entry-tool.d/*.conf /etc/limine-entry-tool.conf /etc/limine-entry-tool.d/*.conf; do
     [[ -f $file ]] || continue
     stem=$(basename "$file" .conf)
     values=$(cmdline_values "$file" | paste -sd' ' - | tr -s ' ' | sed 's/^ //; s/ $//')
@@ -839,8 +879,11 @@ adopt_cmdline() {
     if [[ -n $values && $stem != "omarchy-defaults" && ! -f /etc/cmdline.d/$stem.conf ]]; then
       printf '%s\n' "$values" >"/etc/cmdline.d/$stem.conf"
     fi
-    rm -f "$file"
+    if [[ $file == /etc/limine-entry-tool.d/* ]]; then rm -f "$file"; fi
   done
+  values=$(cmdline_without_words "$(< /etc/kernel/cmdline)" "$(cmdline_supplied)")
+  printf '%s\n' "$values" >/etc/kernel/cmdline.new
+  mv -f /etc/kernel/cmdline.new /etc/kernel/cmdline
 }
 
 # --no-efi-register leaves NVRAM to the caller, --no-fallback leaves the

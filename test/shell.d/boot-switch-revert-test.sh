@@ -169,6 +169,18 @@ pass "the ESP space check counts the installed kernels"
 [[ -z $(run 'cmdline_values "$1/no-such-file"') ]] || fail "a missing Limine config has no command line"
 pass "a missing Limine config reads as no command line"
 
+# Deduplication is per parameter name, quote-aware, and keeps boot-critical
+# parameters and init arguments in /etc/kernel/cmdline.
+out=$(run "cmdline_without_words \"root=/dev/mapper/root rw cryptdevice=/dev/sda2:crypt rd.luks.name=abc quiet resume=/dev/nvme1n1p2 resume_offset=1 acpi_osi='Windows 2020' custom='a quiet b' -- init_arg\" \"quiet splash resume=/dev/mapper/root resume_offset=4242 root=/dev/other cryptdevice=/other rd.luks.name=abc init_arg\"")
+[[ $out == "root=/dev/mapper/root rw cryptdevice=/dev/sda2:crypt rd.luks.name=abc acpi_osi='Windows 2020' custom='a quiet b' -- init_arg" ]] ||
+  fail "supplied parameters are dropped by key while quoted and boot-critical ones stay" "$out"
+pass "supplied parameters are dropped by key while quoted and boot-critical ones stay"
+
+status=0
+run "cmdline_equivalent \"a='x y'\" \"a='x  y'\"" || status=$?
+((status != 0)) || fail "cmdline_equivalent compares quoted parameters whole"
+pass "cmdline_equivalent compares quoted parameters whole"
+
 # Preflight requires a GPT partition table on the ESP disk: MBR (dos), other
 # non-GPT schemes, and unreadable partition table types are refused before
 # staging writes to the boot store, ESP, or NVRAM.

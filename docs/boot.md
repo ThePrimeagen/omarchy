@@ -76,8 +76,8 @@ Setup > Security > Secure Boot (`omarchy-security-secure-boot`) starts it as its
 
 - **`staged`.**
   - The store is created.
-  - The command line moves out of Limine's config: `/etc/default/limine` becomes `/etc/kernel/cmdline`, and each drop-in becomes `/etc/cmdline.d/<same name>.conf`.
-  - The result is checked against `limine-entry-tool --get-cmdline`: the same parameters, with repeated ones in the same order.
+  - The command line moves out of Limine's config: `/etc/default/limine` becomes `/etc/kernel/cmdline`, without any parameters a converted drop-in or the defaults already supply, and each drop-in becomes `/etc/cmdline.d/<same name>.conf`. Quoted values stay whole; `root=`, `cryptdevice=`, `rd.luks.*`, `ro`/`rw` and anything after `--` stay in `/etc/kernel/cmdline`.
+  - Before those duplicates are dropped, the full line is checked against `limine-entry-tool --get-cmdline`: the same parameters, with repeated ones in the same order. A switch made before this cleanup can still have copies in `/etc/kernel/cmdline`; remove the ones you want gone there by hand, since `omarchy-boot-cmdline unset` only removes the drop-in.
   - systemd-boot is copied to `EFI/systemd/` next to Limine, and the images are built.
 - **`trial`.** An NVRAM entry, "Omarchy Boot", is created and set as `BootNext`. Limine stays first in `BootOrder`, so a trial that fails falls back to Limine. `95-omarchy-boot-trial.hook` keeps the systemd-boot images current next to Limine's own hook.
 - **`promoted`.** `omarchy-boot-confirm.service` saw systemd-boot start the live root, so the entry moves to the front of `BootOrder`.
