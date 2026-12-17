@@ -1,15 +1,25 @@
 #!/bin/bash
 
 # omarchy:summary=Launch an app or focus an existing window matching a pattern
-# omarchy:args=<window-pattern> [<launch-command>|-- <command> [args...]]
+# omarchy:args=[--class] <window-pattern> [<launch-command>|-- <command> [args...]]
+
+CLASS_ONLY=false
+if [[ ${1:-} == "--class" ]]; then
+  CLASS_ONLY=true
+  shift
+fi
 
 if (($# == 0)); then
-  echo "Usage: omarchy-launch-or-focus [window-pattern] [launch-command|-- command [args...]]"
+  echo "Usage: omarchy-launch-or-focus [--class] [window-pattern] [launch-command|-- command [args...]]"
   exit 1
 fi
 
 WINDOW_PATTERN="$1"
-WINDOW_ADDRESS=$(hyprctl clients -j | jq -r --arg p "$WINDOW_PATTERN" '.[]|select((.class|test("\\b" + $p + "\\b";"i")) or (.title|test("\\b" + $p + "\\b";"i")))|.address' | head -n1)
+if [[ $CLASS_ONLY == "true" ]]; then
+  WINDOW_ADDRESS=$(hyprctl clients -j | jq -r --arg p "$WINDOW_PATTERN" '.[]|select(.class|test($p;"i"))|.address' | head -n1)
+else
+  WINDOW_ADDRESS=$(hyprctl clients -j | jq -r --arg p "$WINDOW_PATTERN" '.[]|select((.class|test("\\b" + $p + "\\b";"i")) or (.title|test("\\b" + $p + "\\b";"i")))|.address' | head -n1)
+fi
 
 if [[ -n $WINDOW_ADDRESS ]]; then
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$WINDOW_ADDRESS\" })" >/dev/null 2>&1 || hyprctl dispatch focuswindow "address:$WINDOW_ADDRESS"

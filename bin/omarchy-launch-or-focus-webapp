@@ -8,7 +8,14 @@ if (($# == 0)); then
   exit 1
 fi
 
-WINDOW_PATTERN="$1"
 shift
 
-exec omarchy-launch-or-focus "$WINDOW_PATTERN" -- omarchy-launch-webapp "$@"
+# Chromium names an --app window after the URL it opens. Match that class, not
+# the binding description, which an ordinary browser tab's title can contain.
+WINDOW_CLASS=$(omarchy-webapp-window-class "${1:-}")
+HOST=${WINDOW_CLASS#chrome-}
+HOST=${HOST%%_*}
+HOST=${HOST//./\\.}
+WINDOW_PATTERN="^[a-z-]+-${HOST}_"
+
+exec omarchy-launch-or-focus --class "$WINDOW_PATTERN" -- omarchy-launch-webapp "$@"

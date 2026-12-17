@@ -95,6 +95,38 @@ mapfile -d '' -t webapp_args <"$test_tmp/webapp-argv"
   fail "launch-or-focus-webapp preserves URLs with & and \$()" "${webapp_args[*]}"
 pass "launch-or-focus-webapp preserves URL metacharacters without eval"
 
+# Web apps match Chromium's --app window class only, so an ordinary browser
+# tab whose title contains the app name does not steal the focus.
+webapp_bin="$test_tmp/webapp-bin"
+mkdir -p "$webapp_bin"
+cat >"$webapp_bin/hyprctl" <<'STUB'
+#!/bin/bash
+if [[ $1 == clients ]]; then
+  printf '%s\n' "$HYPRCTL_CLIENTS"
+else
+  printf '%s\n' "$*" >>"$HYPRCTL_DISPATCH"
+fi
+STUB
+chmod +x "$webapp_bin/hyprctl"
+
+run_webapp() {
+  rm -f "$test_tmp/webapp-argv" "$test_tmp/dispatch"
+  PATH="$webapp_bin:$test_tmp/bin:$ROOT/bin:$PATH" \
+    HYPRCTL_CLIENTS="$1" HYPRCTL_DISPATCH="$test_tmp/dispatch" \
+    "$ROOT/bin/omarchy-launch-or-focus-webapp" WhatsApp "https://web.whatsapp.com/"
+}
+
+run_webapp '[{"class":"google-chrome","title":"WhatsApp - Google Chrome","address":"0x111"}]'
+[[ -f $test_tmp/webapp-argv ]] || fail "a browser tab titled like a web app does not get focused instead of launching"
+mapfile -d '' -t webapp_args <"$test_tmp/webapp-argv"
+[[ ${#webapp_args[@]} == 1 && ${webapp_args[0]} == "https://web.whatsapp.com/" ]] ||
+  fail "a browser tab titled like a web app still launches the web app URL" "${webapp_args[*]}"
+
+run_webapp '[{"class":"brave-web.whatsapp.com__-Default","title":"WhatsApp","address":"0x222"}]'
+[[ ! -e $test_tmp/webapp-argv ]] || fail "an existing web app window is focused instead of launched again"
+grep -Fq 'address:0x222' "$test_tmp/dispatch" || fail "an existing web app window is focused by its class"
+pass "web app focus matches the Chromium window class, not a browser tab title"
+
 PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-launch-or-focus-tui" nvim "my file; touch $marker"
 [[ ! -e $marker ]] || fail "launch-or-focus-tui does not execute shell metacharacters in arguments"
