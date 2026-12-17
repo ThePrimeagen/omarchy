@@ -2,8 +2,7 @@
 
 # omarchy:summary=Install an icon set from a git repository
 # omarchy:args=[git-repo-url]
-# omarchy:examples=omarchy icons install https://github.com/example/omarchy-example-icons.git
-# omarchy:examples=omarchy icons install git@github.com:example/omarchy-example-icons.git
+# omarchy:examples=omarchy icons install https://github.com/example/omarchy-example-icons.git | omarchy icons install git@github.com:example/omarchy-example-icons.git
 
 if [[ -z $1 ]]; then
   REPO_URL=$(gum input --placeholder="$(omarchy-i18n icons.repoPlaceholder)" --header="")
