@@ -663,16 +663,19 @@ for layout in "var/lib/sbctl/keys" "usr/share/secureboot/keys"; do
 done
 pass "Already-enrolled CA and existing sbctl keys proceed directly to enable"
 
-# 8. Active status screen renders cleanly
+# 8. Active status screen renders cleanly and does not promise EAC/Fortnite readiness
 root="$test_dir/active/root"
-mkdir -p "$root/var/lib/omarchy/boot"
+mkdir -p "$root/var/lib/omarchy/boot" "$root/sys/class/dmi/id"
 echo "secure_boot=enabled" >"$root/var/lib/omarchy/boot/state"
+printf 'Micro-Star International Co., Ltd.\n' >"$root/sys/class/dmi/id/board_vendor"
 write_pk "$root"
 write_efivar "$root" SecureBoot 1
 write_efivar "$root" SetupMode 0
 out=$(run_case active FAKE_STATUS_MODE=pass FAKE_CHOOSE=Done)
 grep -q "Secure Boot is active" <<<"$out" || fail "active state shows active headline"
-grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "active state shows EAC subtitle"
+grep -q "Bootloader and kernel signatures are verified." <<<"$out" || fail "active state shows neutral subtitle"
+! grep -q "Ready for Easy Anti-Cheat and Fortnite." <<<"$out" || fail "active state must not claim EAC/Fortnite ready"
+grep -q "Maximum Security" <<<"$out" || fail "active MSI state points to Secure Boot Preset Maximum Security"
 pass "Active Secure Boot status renders cleanly"
 
 # 9. Configured but SecureBoot=0 requires CA + ESP loader + ESP kernel PASS before recommending UEFI toggle, and guards BitLocker
