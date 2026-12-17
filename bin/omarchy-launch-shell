@@ -31,6 +31,10 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+# Restore SIGCHLD to its default: if the compositor that started the launcher
+# has it ignored, Qt's forkfd gets ECHILD from waitid and Quickshell reports
+# every Process exit as exitCode 0 CrashExit, falsely lighting status indicators
+# and keeping every menu guard.
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
@@ -71,7 +75,7 @@ run_shell() {
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
+    systemd-cat -t omarchy-shell -- env --default-signal=CHLD quickshell -n -p "$OMARCHY_PATH/shell" &
   shell_pid=$!
 
   local status

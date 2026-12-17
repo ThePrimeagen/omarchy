@@ -53,6 +53,8 @@ printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
   "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
   "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
+sigign=$(awk '/^SigIgn:/ { print $2 }' "/proc/$$/status")
+printf '%d\n' "$(( (16#$sigign & 16#10000) != 0 ))" >>"${OMARCHY_TEST_QS_SIGCHLD_LOG:-/dev/null}"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -103,6 +105,7 @@ chmod +x "$fake_bin/quickshell" "$fake_bin/systemd-cat" "$fake_bin/hyprctl" "$fa
 
 qs_log="$test_tmp/quickshell.log"
 qs_env_log="$test_tmp/quickshell-env.log"
+qs_sigchld_log="$test_tmp/quickshell-sigchld.log"
 logger_log="$test_tmp/logger.log"
 qs_terminated="$test_tmp/quickshell-terminated"
 hyprctl_misses="$test_tmp/hyprctl-misses"
@@ -112,6 +115,7 @@ cover_env_log="$test_tmp/cover-env.log"
 launch_shell() {
   : >"$qs_log"
   : >"$qs_env_log"
+  : >"$qs_sigchld_log"
   : >"$logger_log"
   : >"$cover_log"
   : >"$cover_env_log"
@@ -125,6 +129,7 @@ launch_shell() {
   OMARCHY_TEST_COVER_ENV_LOG="$cover_env_log" \
   OMARCHY_TEST_QS_LOG="$qs_log" \
   OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+  OMARCHY_TEST_QS_SIGCHLD_LOG="$qs_sigchld_log" \
   OMARCHY_TEST_QS_STATUSES="$1" \
   OMARCHY_TEST_COMPOSITOR_GONE="${2:-0}" \
   OMARCHY_TEST_LOGGER_LOG="$logger_log" \
@@ -150,6 +155,26 @@ pass "a shell that exits cleanly is left alone"
 pass "the shell launches with Quickshell's config watcher, reload popup, crash handler, and portal stall off"
 [[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
+
+# A launcher started with SIGCHLD ignored (as it can be from a compositor
+# session) must restore its default before Quickshell starts, or every Process
+# exit is reported as a successful crash and the recording indicator lights up.
+: >"$qs_sigchld_log"
+PATH="$fake_bin:$PATH" \
+HOME="$launch_home" \
+XDG_RUNTIME_DIR="$launch_runtime" \
+OMARCHY_PATH="$shell_root" \
+OMARCHY_SESSION_ID=test-session \
+OMARCHY_TEST_QS_LOG="$qs_log" \
+OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+OMARCHY_TEST_QS_SIGCHLD_LOG="$qs_sigchld_log" \
+OMARCHY_TEST_QS_STATUSES='0' \
+OMARCHY_TEST_COMPOSITOR_GONE=0 \
+OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+  env --ignore-signal=CHLD timeout 30 "$launch_shell_bin" || fail "a launcher started with SIGCHLD ignored still launches a shell"
+[[ $(<"$qs_sigchld_log") == "0" ]] || fail "the launcher restores SIGCHLD to its default before starting Quickshell" "$(<"$qs_sigchld_log")"
+pass "the launcher restores an inherited ignored SIGCHLD before starting Quickshell"
 
 # The startup cover runs in-process inside omarchy-shell rather than spawning
 # a second Quickshell instance.
