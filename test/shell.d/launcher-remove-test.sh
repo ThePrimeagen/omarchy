@@ -48,6 +48,10 @@ fi
 SCRIPT
 chmod +x "$tmp_dir/bin/pacman"
 
+printf '#!/bin/bash\nexit 0\n' >"$tmp_dir/bin/sudo"
+printf '#!/bin/bash\nexit 0\n' >"$tmp_dir/bin/omarchy-pkg-drop"
+chmod +x "$tmp_dir/bin/sudo" "$tmp_dir/bin/omarchy-pkg-drop"
+
 cat >"$tmp_dir/data/applications/Basecamp.desktop" <<'DESKTOP'
 [Desktop Entry]
 Name=Basecamp
@@ -64,6 +68,12 @@ cat >"$tmp_dir/system/applications/native.desktop" <<'DESKTOP'
 [Desktop Entry]
 Name=Native
 Exec=native
+DESKTOP
+
+cat >"$tmp_dir/system/applications/1password.desktop" <<'DESKTOP'
+[Desktop Entry]
+Name=1Password
+Exec=/opt/1Password/1password %U
 DESKTOP
 
 cat >"$tmp_dir/data/applications/aliens.desktop" <<'DESKTOP'
@@ -111,6 +121,28 @@ pass "launcher remove deletes user-owned desktop files"
 
 (( ${#lines[@]} == 3 )) || fail "launcher remove does not notify for user-owned desktop files" "$(printf '%s\n' "${lines[@]}")"
 pass "launcher remove does not notify for user-owned desktop files"
+
+"$ROOT/bin/omarchy-remove-launcher-entry" 1password.desktop 1Password >/dev/null
+for _ in {1..50}; do
+  grep -q 'omarchy-remove-service-1password' "$TEST_LOG" && break
+  sleep 0.1
+done
+mapfile -t lines <"$TEST_LOG"
+[[ ${lines[3]} == "terminal::omarchy-remove-service-1password" ]] || fail "launcher remove routes 1Password through its dedicated remover" "${lines[3]}"
+pass "launcher remove routes 1Password through its dedicated remover"
+
+cleanup_home="$tmp_dir/cleanup-home"
+mkdir -p "$cleanup_home/.config/google-chrome/Default/NativeMessagingHosts" \
+  "$cleanup_home/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts" \
+  "$cleanup_home/.mozilla/native-messaging-hosts"
+echo '{}' >"$cleanup_home/.config/google-chrome/Default/NativeMessagingHosts/com.1password.1password.json"
+echo '{}' >"$cleanup_home/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.1password.1password.json"
+echo '{}' >"$cleanup_home/.mozilla/native-messaging-hosts/com.1password.1password.json"
+HOME="$cleanup_home" "$ROOT/bin/omarchy-remove-service-1password" >/dev/null
+[[ ! -e $cleanup_home/.config/google-chrome/Default/NativeMessagingHosts/com.1password.1password.json ]] || fail "1Password removal deletes Chrome native-messaging manifests"
+[[ ! -e $cleanup_home/.config/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.1password.1password.json ]] || fail "1Password removal deletes Brave native-messaging manifests"
+[[ ! -e $cleanup_home/.mozilla/native-messaging-hosts/com.1password.1password.json ]] || fail "1Password removal deletes Firefox native-messaging manifests"
+pass "1Password removal deletes browser native-messaging manifests"
 
 # Traversal or option-shaped desktop IDs must be rejected before resolving paths.
 cat >"$tmp_dir/data/escaped.desktop" <<'DESKTOP'
