@@ -133,4 +133,36 @@ function keyboard.altgr()
   return keymaps:find("key <RALT>%s*{[^}]*ISO_Level3_Shift") ~= nil
 end
 
+-- Whether input.lua gives Left Alt + Right Alt the layout switch, so Right Alt
+-- is half of a chord rather than a key held alone. Keep in sync with
+-- default/hypr/input.lua.
+function keyboard.alts_toggle()
+  local non_latin_layouts =
+    " af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua "
+  local selected = keyboard.selected()
+  local layouts, variants = {}, {}
+  for layout in ((selected.XKBLAYOUT or "us") .. ","):gmatch("([^,]*),") do
+    layouts[#layouts + 1] = layout
+  end
+  for variant in ((selected.XKBVARIANT or "") .. ","):gmatch("([^,]*),") do
+    variants[#variants + 1] = variant
+  end
+
+  local first, first_variant = layouts[1] or "us", variants[1] or ""
+  local serbian_latin = first == "rs" and first_variant:match("^latin") and not first_variant:match("^latinunicode")
+  if not serbian_latin and non_latin_layouts:find(" " .. first .. " ", 1, true) then
+    return true
+  end
+
+  if #layouts > 1 then
+    for _, layout in ipairs(layouts) do
+      if non_latin_layouts:find(" " .. layout .. " ", 1, true) then
+        return true
+      end
+    end
+  end
+
+  return false
+end
+
 return keyboard

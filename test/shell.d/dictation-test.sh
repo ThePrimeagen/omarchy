@@ -364,6 +364,8 @@ dofile(root .. "/default/hypr/bindings/dictation.lua")
 LUA
 }
 [[ $(push_to_talk us) == "ALT + Alt_R" ]] || fail "US keeps the instant Right Alt hold" "$(push_to_talk us)"
+[[ $(push_to_talk us,ru) == "ALT + Alt_R hold" ]] || fail "US/Russian layout toggle holds Right Alt alone to dictate" "$(push_to_talk us,ru)"
+[[ $(push_to_talk ru) == "ALT + Alt_R hold" ]] || fail "a leading non-Latin layout gains US and holds Right Alt alone" "$(push_to_talk ru)"
 [[ $(push_to_talk dk) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "a leading AltGr layout holds AltGr alone to dictate" "$(push_to_talk dk)"
 [[ $(push_to_talk us,se) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "AltGr behind US keeps typing @" "$(push_to_talk us,se)"
 [[ $(push_to_talk us intl) == $'ALT + Alt_R hold\nISO_Level3_Shift hold' ]] || fail "US International keeps AltGr for typing" "$(push_to_talk us intl)"
