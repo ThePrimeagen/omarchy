@@ -1,0 +1,22 @@
+#!/bin/bash
+
+# omarchy:summary=Sanitize the environment for AUR builds (source this, don't run it).
+# omarchy:hidden=true
+
+# AUR PKGBUILDs build against pacman's system toolchain. mise puts its own
+# interpreters first in PATH and exports search paths that steer builds into
+# its libraries, so a bare python, node, or go would resolve to the wrong one.
+unset PYTHONHOME PYTHONPATH VIRTUAL_ENV NODE_PATH NODE_OPTIONS NPM_CONFIG_PREFIX GOROOT GOBIN JAVA_HOME
+
+mise_data_dir=${MISE_DATA_DIR:-${XDG_DATA_HOME:-${HOME:-}/.local/share}/mise}
+mise_shims_dir=${MISE_SHIMS_DIR:-$mise_data_dir/shims}
+clean_path=""
+IFS=: read -ra path_entries <<<"${PATH:-}"
+for entry in "${path_entries[@]}"; do
+  case "$entry" in
+    ""|"$mise_shims_dir"|"$mise_shims_dir"/*|"$mise_data_dir"|"$mise_data_dir"/*|*/mise/*) continue ;;
+  esac
+  clean_path+="${clean_path:+:}$entry"
+done
+PATH=${clean_path:-/usr/local/bin:/usr/bin:/bin}
+unset clean_path path_entries entry mise_data_dir mise_shims_dir

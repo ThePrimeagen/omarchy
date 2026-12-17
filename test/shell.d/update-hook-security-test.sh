@@ -10,6 +10,7 @@ copy_boundary_file bin/omarchy-apply-pacman
 # Replace the step symlink, preserving the real fixture dispatcher.
 rm "$SUDO_TEST_ROOT/bin/omarchy-update-aur-pkgs"
 copy_boundary_file bin/omarchy-update-aur-pkgs
+copy_boundary_file bin/omarchy-aur-env
 # Model a locally built AUR package so the real omarchy-update-aur-pkgs reaches yay.
 rm "$SUDO_TEST_ROOT/bin/pacman"
 cat >"$SUDO_TEST_ROOT/bin/pacman" <<'STUB'
