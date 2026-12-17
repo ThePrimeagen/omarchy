@@ -11,9 +11,6 @@ if omarchy-hw-aarch64-qualcomm && omarchy-hw-match-device-tree samsung,galaxy-bo
   # resume, and an s2idle one ends in a PMIC power cycle once a full hour of
   # the AOP clock passes. linux-omarchy's qcom_aoss keeps the AOSS awake when
   # this parameter is set. A kernel without the parameter ignores it.
-  # usbcore is built into linux-omarchy, so the usb-autosuspend modprobe option
-  # never reaches it; hubs then autosuspend after 2 s and the USB-C hub drops
-  # off the bus.
   # Keep the AOSS out of sleep, which this laptop doesn't resume from, and
   # USB hubs from autosuspending (usbcore is built in, so modprobe.d can't).
   OMARCHY_BOOT_LIMINE_DROPINS=$limine_config_dir omarchy-boot-cmdline set samsung-galaxy-book4-edge-14 \
