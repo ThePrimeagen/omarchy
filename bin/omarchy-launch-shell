@@ -28,12 +28,18 @@
 # Unset QT_QPA_PLATFORMTHEME and disable Qt's portal backend for the shell
 # itself: libqtengine synchronously D-Bus-activates org.freedesktop.portal.Desktop
 # during QGuiApplication startup, stalling boot by 500-700ms while waiting for
-# xdg-desktop-portal to come up. Save the caller's value in
-# OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
-# for child GUI apps launched from the shell.
+# xdg-desktop-portal to come up. Pin the shell to Wayland as well, and save the
+# caller's values in OMARCHY_CHILD_QT_QPA_PLATFORMTHEME and
+# OMARCHY_CHILD_QT_QPA_PLATFORM so Util.execDetached/execArgv restore them for
+# child GUI apps launched from the shell.
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  local saved_platform="${QT_QPA_PLATFORM:-}"
+  # Never hand the legacy session default back to child launches.
+  if [[ $saved_platform == "wayland;xcb" ]]; then
+    saved_platform=""
+  fi
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
@@ -67,6 +73,8 @@ run_shell() {
     OMARCHY_STARTUP_COVER_IMAGE="$cover_image" \
     OMARCHY_STARTUP_NO_INTRO="$no_intro" \
     OMARCHY_CHILD_QT_QPA_PLATFORMTHEME="$saved_platformtheme" \
+    OMARCHY_CHILD_QT_QPA_PLATFORM="$saved_platform" \
+    QT_QPA_PLATFORM=wayland \
     QT_QPA_PLATFORMTHEME="" \
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
