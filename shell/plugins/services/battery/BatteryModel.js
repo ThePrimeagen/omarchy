@@ -48,9 +48,10 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
 // Usage history for the power panel: one tally per hour the shell saw, keyed
 // by the hour's start in epoch seconds (hours of UTC, so a zone offset by half
 // an hour sees them run 14:30 to 15:30), holding the seconds the screen was
-// on, the seconds on external power, the battery used (every drop between
-// records, so a dip that is charged back within the hour still counts), and
-// the last battery level.
+// on, the seconds on external power, the battery used (drops between records
+// that were not on external power at both ends, so a dip that is charged back
+// within the hour still counts, but charge-limit wobble while plugged does
+// not), and the last battery level.
 function parseUsage(text) {
   try {
     var parsed = JSON.parse(text)
@@ -93,7 +94,7 @@ function recordUsage(hours, held, now, maxGap) {
     screen: last.screen,
     plugged: last.plugged,
     // A drop since a record older than the window is mostly older drain.
-    used: (last.used || 0) + (held && held.at >= oldest ? Math.max(0, held.level - now.level) : 0),
+    used: (last.used || 0) + (held && held.at >= oldest && !(held.plugged && now.plugged) ? Math.max(0, held.level - now.level) : 0),
     level: now.level
   }
   return next
