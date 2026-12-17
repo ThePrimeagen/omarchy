@@ -134,6 +134,6 @@ help() {
   cat <<HELPEOF
 This hook shows the Omarchy boot splash and drive unlock prompt in place of
 Plymouth when the 'splash' kernel parameter is set and 'plymouth.enable=0'
-isn't. It replaces the plymouth hook and goes in its place, after udev.
+isn't. It replaces the plymouth hook and goes in its place, after keymap and consolefont and before encrypt.
 HELPEOF
 }
