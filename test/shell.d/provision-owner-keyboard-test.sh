@@ -651,7 +651,25 @@ pass "setup is translated only on a console set in the font that draws the trans
   run_setup || status=$?
   (( status == 1 )) || fail "a failed keyboard step fails the setup attempt"
 )
-pass "setup asks language, keyboard, account, review, then the agreement, and preserves its keyboard failure gate"
+(
+  platform_ready() { :; }
+  fit_console_font() { :; }
+  initial_language() { :; }
+  language_form() { :; }
+  log_step() { :; }
+  : >"$lang/immediate"
+  keyboard_form() {
+    echo keyboard >>"$lang/immediate"
+    (( $(wc -l <"$lang/immediate") < 5 ))
+  }
+  user_form() { return "$OMARCHY_FORM_BACK"; }
+  status=0
+  run_setup || status=$?
+  (( status == 1 )) || fail "repeated immediate account prompt failures fail setup"
+  (( $(wc -l <"$lang/immediate") < 5 )) ||
+    fail "setup stops looping keyboard -> account when prompts fail immediately" "$(cat "$lang/immediate")"
+)
+pass "setup asks language, keyboard, account, review, then the agreement, preserves its keyboard failure gate, and ends on repeated immediate account prompt failures"
 
 # The OEM's part of first boot: what its bundle names for setup's screens, and
 # its agreement, read and answered with keys the test queues.
