@@ -335,13 +335,19 @@ pass "editing a nested regional Lua binding invalidates the keybindings cache ke
 batch_stub="$tmpdir/batch-bin"
 mkdir -p "$batch_stub"
 batch_binds_file="$tmpdir/batch-binds"
+batch_devices_file="$tmpdir/batch-devices"
+printf 'active keymap: English (US)\n' >"$batch_devices_file"
 cat >"$batch_stub/hyprctl" <<'SH'
 #!/bin/bash
 if [[ $1 == "--batch" ]]; then
-  printf '{\n  "str": "us"\n}\n\n\n{\n  "str": ""\n}\n\n\nactive keymap: English (US)\n\n\n'
+  printf '{\n  "str": "us"\n}\n\n\n{\n  "str": ""\n}\n\n\n'
+  [[ $2 == *devices* ]] && cat "$OMARCHY_TEST_DEVICES"
+  printf '\n\n'
   cat "$OMARCHY_TEST_BATCH_BINDS"
 elif [[ $1 == "binds" ]]; then
   cat "$OMARCHY_TEST_BATCH_BINDS"
+elif [[ $1 == "devices" ]]; then
+  cat "$OMARCHY_TEST_DEVICES"
 elif [[ $1 == "-j" && $2 == "getoption" ]]; then
   printf '{"str": ""}\n'
 fi
@@ -353,7 +359,8 @@ $(exec_bind 64 "SUPER + A" "First action" "first-cmd")
 BINDS
 batch_first=$(env -i PATH="$batch_stub:$ROOT/bin:$PATH" HOME="$home" \
   XDG_CACHE_HOME="$tmpdir/batch-cache" OMARCHY_PATH="$ROOT" \
-  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" bash "$menu" --records)
+  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" OMARCHY_TEST_DEVICES="$batch_devices_file" \
+  bash "$menu" --records)
 grep -qP '→ First action\texec\tfirst-cmd$' <<<"$batch_first" ||
   fail "batched hyprctl cache populates records" "$batch_first"
 cat >"$batch_binds_file" <<BINDS
@@ -361,10 +368,32 @@ $(exec_bind 64 "SUPER + A" "Second action" "second-cmd")
 BINDS
 batch_second=$(env -i PATH="$batch_stub:$ROOT/bin:$PATH" HOME="$home" \
   XDG_CACHE_HOME="$tmpdir/batch-cache" OMARCHY_PATH="$ROOT" \
-  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" bash "$menu" --records)
+  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" OMARCHY_TEST_DEVICES="$batch_devices_file" \
+  bash "$menu" --records)
 grep -qP '→ Second action\texec\tsecond-cmd$' <<<"$batch_second" ||
   fail "batched hyprctl cache invalidates when reported binds change" "$batch_second"
 pass "batched hyprctl IPC path tracks binding changes"
+
+# A virtual keyboard attaching (with no keymap of its own) and another keyboard
+# sharing the current layout must not change the key; a real layout change keeps
+# recent caches so switching back is a cache hit.
+cache_before=$(printf '%s\n' "$tmpdir/batch-cache/omarchy"/keybindings-*.records)
+printf 'active keymap: English (US)\nactive keymap: none\nactive keymap: English (US)\n' >"$batch_devices_file"
+env -i PATH="$batch_stub:$ROOT/bin:$PATH" HOME="$home" \
+  XDG_CACHE_HOME="$tmpdir/batch-cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" OMARCHY_TEST_DEVICES="$batch_devices_file" \
+  bash "$menu" --records >/dev/null
+[[ $(printf '%s\n' "$tmpdir/batch-cache/omarchy"/keybindings-*.records) == "$cache_before" ]] ||
+  fail "a virtual or duplicate keyboard leaves the keybindings cache key unchanged"
+pass "a virtual or duplicate keyboard leaves the keybindings cache key unchanged"
+old_cache=$(ls "$tmpdir/batch-cache/omarchy"/keybindings-*.records | head -n 1)
+printf 'active keymap: French\n' >"$batch_devices_file"
+env -i PATH="$batch_stub:$ROOT/bin:$PATH" HOME="$home" \
+  XDG_CACHE_HOME="$tmpdir/batch-cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" OMARCHY_TEST_DEVICES="$batch_devices_file" \
+  bash "$menu" --records >/dev/null
+[[ -e $old_cache ]] || fail "a keybindings cache refresh keeps recent caches for other layouts"
+pass "a keybindings cache refresh keeps recent caches for other layouts"
 
 # Hyprland 0.57 names a Lua bind by what it was bound to, HL.Dispatcher(<name>)
 # or function: 0x..., with a display-only number as its arg, so picking a row

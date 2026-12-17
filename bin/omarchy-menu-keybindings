@@ -706,17 +706,29 @@ output_binding_records_uncached() {
   [[ -n $dynamic ]]
 }
 
+keymap_names() {
+  hyprctl devices 2>/dev/null |
+    awk '
+      /^[[:space:]]*active keymap:/ {
+        sub(/^[[:space:]]*active keymap:[[:space:]]*/, "")
+        sub(/[[:space:]]+$/, "")
+        if ($0 != "" && $0 != "none") print
+      }
+    ' |
+    sort -u
+}
+
 keybindings_cache_key() {
   local lang hash _ batch f
   lang=$(omarchy-language 2>/dev/null) || lang=""
 
-  # Fetch all Hyprland state in one batched IPC call (falls back to separate
+  # Fetch layout and binds in one batched IPC call (falls back to separate
   # calls for older Hyprland or test stubs that don't handle --batch).
-  batch=$(hyprctl --batch "j/getoption input:kb_layout ; j/getoption input:kb_variant ; devices ; binds" 2>/dev/null || true)
+  batch=$(hyprctl --batch "j/getoption input:kb_layout ; j/getoption input:kb_variant ; binds" 2>/dev/null || true)
 
   read -r hash _ < <(
     {
-      printf 'v23\n'
+      printf 'v24\n'
       printf '%s\n' "$lang"
       [[ -n $lang ]] && cat "$OMARCHY_PATH/default/i18n/$lang/keybindings.json" 2>/dev/null
       cat "$key_names_file" 2>/dev/null
@@ -734,9 +746,9 @@ keybindings_cache_key() {
         printf '%s\n' "$batch"
       else
         leading_keyboard
-        hyprctl devices 2>/dev/null | grep -F 'active keymap:'
         hyprctl binds 2>/dev/null
       fi
+      keymap_names
     } | sha256sum
   )
   printf '%s\n' "$hash"
@@ -752,7 +764,11 @@ refresh_keybindings_cache() {
 
   if output_binding_records_uncached >"$tmp_file"; then
     mv "$tmp_file" "$cache_file"
-    find "$cache_dir" -maxdepth 1 -type f -name 'keybindings-*.records' ! -name "$cache_name" -delete 2>/dev/null || true
+    find "$cache_dir" -maxdepth 1 -type f -name 'keybindings-*.records' ! -name "$cache_name" -printf '%T@ %p\n' 2>/dev/null |
+      sort -rn |
+      tail -n +4 |
+      cut -d' ' -f2- |
+      while IFS= read -r old; do rm -f -- "$old"; done
   else
     rm -f "$tmp_file"
     return 1
