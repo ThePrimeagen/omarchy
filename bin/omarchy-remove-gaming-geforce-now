@@ -10,5 +10,12 @@ if omarchy-cmd-present flatpak && flatpak info com.nvidia.geforcenow &>/dev/null
   flatpak uninstall -y --delete-data com.nvidia.geforcenow
 fi
 
+rm -rf \
+  "$HOME/.local/share/applications/com.nvidia.geforcenow.desktop" \
+  "$HOME/.local/share/applications/NVIDIA GeForce NOW" \
+  "$HOME/.local/share/icons/hicolor/512x512/apps/com.nvidia.geforcenow.png" \
+  "$HOME/.local/state/NVIDIA/GeForceNOW"
+update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+
 echo ""
 echo "GeForce NOW removed."
