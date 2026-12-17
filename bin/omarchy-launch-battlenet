@@ -37,6 +37,35 @@ if [[ ! -f $LAUNCHER ]]; then
   exit 1
 fi
 
+focus_existing_window() {
+  omarchy-hyprland-focus-app "^(steam_app_battlenet|battle[.]net[.]exe)$" >/dev/null 2>&1
+}
+
+# umu-run sandboxes each launch, so Battle.net's own instance lock never sees an
+# earlier copy. Match a running umu-run for this prefix before starting another.
+prefix_umu_running() {
+  local pid args arg
+  for pid in $(pgrep -f 'umu[-_]run'); do
+    mapfile -d '' -t args <"/proc/$pid/cmdline" 2>/dev/null || continue
+    for arg in "${args[@]}"; do
+      [[ $arg == "$PREFIX/"* ]] && return 0
+    done
+  done
+  return 1
+}
+
+if focus_existing_window; then
+  exit 0
+fi
+
+if prefix_umu_running; then
+  message=$(omarchy-i18n battlenet.alreadyRunningBody "$PREFIX")
+  echo "$message" >&2
+  omarchy-notification-send -g "" \
+    "$(omarchy-i18n battlenet.alreadyRunning)" "$message" </dev/null >/dev/null 2>&1 || true
+  exit 1
+fi
+
 # Hyprland leaves XWayland apps unscaled (xwayland:force_zero_scaling), and Wine
 # reads its DPI from the prefix registry once at startup, so match it to the
 # focused monitor's scale on every launch. Skipped while the prefix is running:

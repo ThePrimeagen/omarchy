@@ -294,3 +294,21 @@ HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
 [[ ! -e $tmp/notify ]] || fail "Battle.net sends no Integrated-mode hint in Hybrid mode" "$(cat "$tmp/notify")"
 [[ -s $tmp/umu ]] || fail "Battle.net launches in Hybrid mode"
 pass "Battle.net launch sends a transient Switch to dGPU hint only in Integrated mode"
+
+# A running umu-run for the prefix blocks another launch and notifies how to stop it.
+bnet_prefix="$bnet_home/Games/battlenet"
+bash -c 'sleep 5; :' umu-run "$bnet_prefix/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe" &
+fake_umu=$!
+printf '#!/bin/bash\necho %s\n' "$fake_umu" >"$hint_bin/pgrep"
+rm -f "$tmp/notify" "$tmp/umu"
+status=0
+HOME="$bnet_home" OMARCHY_PATH="$ROOT" OMARCHY_LANGUAGE_FILE="$tmp/no-lang" \
+  OMARCHY_SUPERGFXD_CONF="$tmp/supergfxd-hybrid.conf" \
+  PATH="$hint_bin:$ROOT/bin:$PATH" bash "$ROOT/bin/omarchy-launch-battlenet" >"$tmp/bnet.out" 2>&1 || status=$?
+kill "$fake_umu" 2>/dev/null || true
+wait "$fake_umu" 2>/dev/null || true
+printf '#!/bin/bash\nexit 1\n' >"$hint_bin/pgrep"
+(( status != 0 )) || fail "Battle.net refuses to launch when umu-run is already running"
+[[ ! -e $tmp/umu ]] || fail "Battle.net does not spawn a second umu-run" "$(cat "$tmp/umu")"
+[[ -s $tmp/notify ]] || fail "Battle.net notifies when an existing copy has no window"
+pass "Battle.net refuses a duplicate launch while umu-run is already running"
