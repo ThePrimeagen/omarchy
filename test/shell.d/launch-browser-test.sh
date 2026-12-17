@@ -158,9 +158,24 @@ grep -F 'https://example.test/a--private-b' "$launch_log" >/dev/null || fail "an
 pass "an ordinary launch doesn't probe the browser's flags"
 
 launch --private
-[[ -s $help_log ]] || fail "a private launch probes the browser's private flag"
+[[ ! -e $help_log ]] || fail "a private launch doesn't probe the browser's flags"
 grep -F -- 'chromium --incognito' "$launch_log" >/dev/null || fail "a private launch passes the browser's private flag"
 pass "a private launch passes the browser's private flag"
+
+cat >"$XDG_DATA_DIRS/applications/firefox.desktop" <<'EOF'
+[Desktop Entry]
+Exec=firefox %u
+EOF
+cat >"$mock_bin/firefox" <<'SH'
+#!/bin/bash
+[[ $1 != "--help" ]] || printf 'probed\n' >>"$OMARCHY_TEST_BROWSER_HELP"
+SH
+chmod +x "$mock_bin/firefox"
+rm -f "$launch_log"
+OMARCHY_TEST_DEFAULT_BROWSER=firefox.desktop launch --private
+[[ ! -e $help_log ]] || fail "a private Firefox launch doesn't probe the browser's flags"
+grep -F -- 'firefox --private-window' "$launch_log" >/dev/null || fail "a private Firefox launch uses its private window flag"
+pass "a private Firefox launch uses its private window flag without probing"
 
 rm -f "$launch_log"
 launch --private "https://example.test/path/--private-doc"
