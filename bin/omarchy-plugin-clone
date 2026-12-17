@@ -18,12 +18,14 @@ copy_plugin() {
   local manifest="$2"
   local target_dir="$3"
 
+  local paths
   if [[ ${manifest##*/} == "manifest.json" ]]; then
     cp -aL "$source_dir/." "$target_dir/"
-    return
+    paths='.omarchy.clonePaths[]? | {source: .source, target: .target}'
+  else
+    cp -aL "$manifest" "$target_dir/manifest.json"
+    paths='((.entryPoints[] | {source: ., target: .}), (.omarchy.clonePaths[]? | {source: .source, target: .target}))'
   fi
-
-  cp -aL "$manifest" "$target_dir/manifest.json"
 
   local source target source_pattern file
   while IFS=$'\t' read -r source target; do
@@ -42,12 +44,7 @@ copy_plugin() {
         sed -i "s|$source_pattern|$target|g" "$file"
       done < <(rg --files-with-matches --null --fixed-strings "$source" "$target_dir")
     fi
-  done < <(jq -r '
-    [
-      (.entryPoints[] | {source: ., target: .}),
-      (.omarchy.clonePaths[]? | {source: .source, target: .target})
-    ] | unique_by(.target)[] | [.source, .target] | @tsv
-  ' "$manifest")
+  done < <(jq -r "[ $paths ] | unique_by(.target)[] | [.source, .target] | @tsv" "$manifest")
 }
 
 update_manifest() {

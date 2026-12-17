@@ -56,5 +56,11 @@
       { "key": "syncFileName", "type": "string", "label": "Snapshot file name", "defaultValue": "", "description": "Optional. Defaults to <hostname>.json. Use a different file name on each machine, such as laptop.json or desktop.json." },
       { "key": "syncDeviceId", "type": "string", "label": "Device id", "defaultValue": "", "description": "Optional stable device name used inside synced aggregate snapshots." }
     ]
+  },
+  "omarchy": {
+    "clonePaths": [
+      { "source": "../panels/elsewhen/Model.js", "target": "elsewhen/Model.js" },
+      { "source": "../panels/tailscale", "target": "tailscale" }
+    ]
   }
 }

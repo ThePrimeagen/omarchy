@@ -150,6 +150,20 @@ clone_plugin omarchy.tray >/dev/null
   fail "tray clone is missing its model"
 pass "flat bar plugins keep local script dependencies"
 
+clone_plugin omarchy.agents >/dev/null
+agents="$TMPDIR/home/.config/omarchy/plugins/tester.agents"
+for file in Panel.qml elsewhen/Model.js tailscale/TailscaleIcon.qml; do
+  [[ -f $agents/$file ]] || fail "agents clone is missing $file"
+done
+grep -q 'import "elsewhen/Model.js" as Reorder' "$agents/Panel.qml" ||
+  fail "agents clone does not rewrite its reorder import"
+grep -q 'import "tailscale" as Tailscale' "$agents/Panel.qml" ||
+  fail "agents clone does not rewrite its tailscale import"
+if rg -qF '../panels/' "$agents/Panel.qml"; then
+  fail "agents clone still points outside its directory"
+fi
+pass "plugin manifests clone and rewrite out-of-directory dependencies"
+
 clone_plugin omarchy.bar >/dev/null
 grep -qx 'omarchy-plugin-enable tester.bar' "$CALLS" ||
   fail "clone does not select a cloned bar"
