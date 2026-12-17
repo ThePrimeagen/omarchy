@@ -283,7 +283,7 @@ FAKE
 chmod +x "$sig_bin/pgrep" "$sig_bin/killall" "$sig_bin/pkill"
 for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-terminal; do
   : >"$sig_log"
-  HOME="$home_dir" SIG_LOG="$sig_log" PATH="$sig_bin:$ROOT/bin:$PATH" "$ROOT/bin/$cmd" ||
+  HOME="$home_dir" SIG_LOG="$sig_log" PATH="$sig_bin:$ROOT/bin:$PATH" "$ROOT/bin/$cmd" >/dev/null 2>&1 ||
     fail "$cmd succeeds when no matching process is running or exits mid-signal"
   [[ -s $sig_log ]] || fail "$cmd invokes pkill directly"
   while IFS= read -r args; do
@@ -291,3 +291,15 @@ for cmd in omarchy-restart-helix omarchy-restart-opencode omarchy-restart-termin
   done <"$sig_log"
 done
 pass "signal reloaders use exact pkill -x and tolerate absent/exiting processes"
+
+# Foot cannot reload its config, so restarting terminals tells the user when it runs.
+cat >"$sig_bin/pgrep" <<'FAKE'
+#!/bin/bash
+[[ $* == "-x foot" ]]
+FAKE
+chmod +x "$sig_bin/pgrep"
+foot_message=$(jq -r '."terminal.restartFoot"' "$ROOT/default/i18n/en/cli.json")
+out=$(HOME="$home_dir" SIG_LOG="$sig_log" PATH="$sig_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-restart-terminal" 2>&1) ||
+  fail "omarchy-restart-terminal succeeds when Foot is running"
+[[ $out == "$foot_message" ]] || fail "omarchy-restart-terminal says Foot needs a new window" "$out"
+pass "terminal restart tells Foot users a new window applies the config"

@@ -39,6 +39,11 @@ IGNORED_THEME_FILES=()
 
 FAILED_THEME_COMMANDS=()
 
+# Theme changes apply Foot's colours live, so don't tell Foot users to reopen.
+omarchy-restart-terminal() {
+  command omarchy-restart-terminal >/dev/null
+}
+
 # Each command is an Omarchy command on the PATH this one already has, so it
 # runs directly rather than through a login shell that rereads the profile.
 # A background command would otherwise get /dev/null as stdin, and the browser

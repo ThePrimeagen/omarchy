@@ -59,6 +59,6 @@ fi
 flock -u 9
 
 omarchy-restart-hyprctl
-omarchy-restart-terminal
+omarchy-restart-terminal >/dev/null
 omarchy-theme-set-foot
 omarchy-restart-btop

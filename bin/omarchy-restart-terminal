@@ -10,6 +10,11 @@ fi
 pkill -SIGUSR1 -x kitty
 (( $? <= 1 )) || exit $?
 
+# Foot has no config-reload signal, so new windows pick up the edited config.
+if pgrep -x foot >/dev/null; then
+  omarchy-i18n terminal.restartFoot
+fi
+
 # Ghostty's SSH helper also runs as ghostty, but only the GUI handles reloads.
 pkill -SIGUSR2 --require-handler -x ghostty
 (( $? <= 1 ))
