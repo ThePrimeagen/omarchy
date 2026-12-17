@@ -52,7 +52,10 @@ Item {
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
-  // stay-awake without writing the user's stay-awake toggle.
+  // stay-awake without writing the user's stay-awake toggle. Brief inhibits
+  // (Chromium screenshots take them for milliseconds) are ignored so they do
+  // not restart the idle monitor and lose the whole countdown.
+  property var reportedAppInhibitors: []
   property var appInhibitors: []
   readonly property bool appInhibited: appInhibitors.length > 0
 
@@ -254,7 +257,16 @@ Item {
     if (!Array.isArray(inhibitors)) return
 
     logEvent("app-inhibitors", inhibitors.map(function(inhibitor) { return inhibitor.app }).join(", ") || "none")
-    root.appInhibitors = inhibitors
+    root.reportedAppInhibitors = inhibitors
+
+    if (inhibitors.length === 0) {
+      appInhibitGraceTimer.stop()
+      root.appInhibitors = []
+    } else if (root.appInhibited) {
+      root.appInhibitors = inhibitors
+    } else if (!appInhibitGraceTimer.running) {
+      appInhibitGraceTimer.start()
+    }
   }
 
   onAppInhibitedChanged: {
@@ -265,6 +277,13 @@ Item {
     } else {
       Qt.callLater(root.handleIdleChanged)
     }
+  }
+
+  Timer {
+    id: appInhibitGraceTimer
+    interval: 1000
+    repeat: false
+    onTriggered: root.appInhibitors = root.reportedAppInhibitors
   }
 
   // With both timeouts at 0 the monitor stops reporting, so nothing else would end a running cycle.
@@ -343,6 +362,8 @@ Item {
     }
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "screensaver-inhibit exitCode=" + exitCode + " status=" + exitStatus)
+      root.reportedAppInhibitors = []
+      appInhibitGraceTimer.stop()
       root.appInhibitors = []
       if (exitCode !== 78) screensaverInhibitRestart.restart()
     }
