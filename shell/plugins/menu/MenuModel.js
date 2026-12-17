@@ -1,7 +1,31 @@
 function stripJsonc(raw) {
-  return String(raw || "")
+  var text = String(raw || "")
     .replace(/^\s*\/\/[^\n]*(\n|$)/gm, "")
-    .replace(/,(\s*[}\]])/g, "$1")
+  var out = ""
+  var inString = false
+  var escaped = false
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i]
+    if (inString) {
+      out += ch
+      if (escaped) escaped = false
+      else if (ch === "\\") escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      out += ch
+      continue
+    }
+    if (ch === ",") {
+      var next = i + 1
+      while (next < text.length && /\s/.test(text[next])) next++
+      if (text[next] === "}" || text[next] === "]") continue
+    }
+    out += ch
+  }
+  return out
 }
 
 function normalizeAliases(value) {
