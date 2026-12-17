@@ -616,7 +616,11 @@ finalize_recording() {
     #
     # loudnorm declares 192 kHz output, so without -ar the AAC encoder writes
     # 96 kHz from a 48 kHz recording.
-    args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,loudnorm=I=-14:TP=-1.5:LRA=11")
+    #
+    # Dynamic loudnorm buffers 3 s of lookahead; flushing it at EOF applies
+    # unsmoothed gain steps that spike ~3 s before the end. Pad 3 s of silence
+    # so the flush happens there, and trim the padding back with -shortest.
+    args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,apad=pad_dur=3,loudnorm=I=-14:TP=-1.5:LRA=11" -shortest)
   fi
 
   local processed="${latest%.mp4}-processed.mp4"
