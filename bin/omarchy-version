@@ -18,9 +18,21 @@ if [[ $omarchy_path != "/usr/share/omarchy" ]]; then
 fi
 
 # The edge channel installs omarchy-dev instead of omarchy, so check both.
+# Read the local database directly: pacman -Q pays ALPM startup on every call.
+local_db=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
 for package in omarchy-dev omarchy; do
-  version=$(pacman -Q "$package" 2>/dev/null | awk '{ print $2 }')
-  [[ -n $version ]] && break
+  for record in "$local_db/$package"-[0-9]*; do
+    [[ -d $record && -f $record/desc ]] || continue
+    name="" version=""
+    while IFS= read -r line; do
+      case $line in
+        "%NAME%") IFS= read -r name ;;
+        "%VERSION%") IFS= read -r version ;;
+      esac
+    done <"$record/desc"
+    [[ $name == "$package" && -n $version ]] && break 2
+    version=""
+  done
 done
 
 [[ -n $version ]] || exit 1
