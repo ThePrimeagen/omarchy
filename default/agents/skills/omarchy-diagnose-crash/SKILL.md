@@ -24,6 +24,11 @@ program was working on when it died, which is often the whole answer.
 crashes of the same program, or several programs dying together, point somewhere
 different than a single failure does.
 
+A core marked `truncated` in `coredumpctl list` is often missing the stack region
+and will not yield a backtrace after dumping; check that column before extracting
+one. The expanded core can also be far larger than the compressed `Size on Disk`
+figure.
+
 ## Rule out the boring causes first
 
 Check resource exhaustion before blaming the program: `free -h`, and the journal
@@ -56,17 +61,18 @@ that it is actually implicated.
 This is Arch, which runs a public debuginfod server:
 
 ```bash
-core=$(mktemp -t crash-XXXXXX.core)
+core=$(mktemp -p /var/tmp crash-XXXXXX.core) || exit 1
 trap 'rm -f "$core"' EXIT
-coredumpctl dump <pid> --output="$core"
+coredumpctl dump <pid> --output="$core" || exit 1
 DEBUGINFOD_URLS="https://debuginfod.archlinux.org" \
   gdb -q <executable> "$core" \
   -batch -ex 'set debuginfod enabled on' -ex 'bt'
 ```
 
 A core is a verbatim copy of the process's memory and can hold passwords, tokens,
-and private documents. Write it to a fresh `mktemp` path rather than a predictable
-shared one, and delete it when you are done — never leave it lying in `/tmp`.
+and private documents. Write it to a fresh `mktemp` path under `/var/tmp` (on
+disk, not `/tmp` which is tmpfs in RAM) rather than a predictable shared one, and
+delete it when you are done — never leave it lying around.
 
 Many packages publish no debug symbols. When frames stay unresolved, say so —
 never invent function names to fill the gap. An unsymbolized stack still has
