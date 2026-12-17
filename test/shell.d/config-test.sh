@@ -18,6 +18,18 @@ pass "default shell.json is valid JSON"
 jq -e '.version == 1 and ([.bar.layout[("left", "centerBegin", "center", "centerEnd", "right")] | type == "array"] | all)' "$ROOT/config/omarchy/shell.json" >/dev/null
 pass "default shell.json has versioned bar layout"
 
+ROOT="$ROOT" python3 <<'PY'
+import os
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+conf = Path(os.environ["ROOT"]) / "default/fontconfig/conf.avail/50-omarchy.conf"
+for test in ET.parse(conf).iter("test"):
+  if test.get("name") == "lang" and test.find("string") is not None:
+    raise SystemExit("fontconfig lang tests must compare a langset, not a bare string")
+PY
+pass "fontconfig language rules compare langsets rather than bare strings"
+
 # Every CLI write goes through the normalizer, which keeps every bar section a
 # list, the ones beside the center box included.
 normalized=$(OMARCHY_PATH="$ROOT" bash -c 'source "$OMARCHY_PATH/bin/omarchy-shell-config" && jq -c "$NORMALIZE | .bar.layout" <<<"{\"bar\":{\"layout\":{\"centerBegin\":null}}}"')
