@@ -26,13 +26,19 @@ printf '%s\n' "$*" >"$TEST_TMP/pkg-drop-command"
 exit "${TEST_REMOVE_STATUS:-0}"
 EOF
 
-chmod +x "$mock_path/pacman" "$mock_path/sudo"
+cat >"$mock_path/omarchy-refresh-applications" <<'EOF'
+#!/bin/bash
+touch "$TEST_TMP/refresh-ran"
+EOF
+
+chmod +x "$mock_path/pacman" "$mock_path/sudo" "$mock_path/omarchy-refresh-applications"
 
 PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" \
   "$ROOT/bin/omarchy-pkg-drop" exact-package virtual-package provider-package exact-package
 
 [[ $(<"$test_tmp/pkg-drop-command") == "pacman -Rns --noconfirm exact-package provider-package" ]] ||
   fail "package removal targets exact installed names only"
+[[ -e $test_tmp/refresh-ran ]] || fail "successful package removal refreshes application launchers"
 pass "package removal ignores providers and duplicate arguments"
 
 rm "$test_tmp/pkg-drop-command"
@@ -48,11 +54,44 @@ PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_PACKAGES_EMPTY=1 \
 [[ ! -e $test_tmp/pkg-drop-command ]] || fail "empty package database must not request privileges"
 pass "an empty package database is a successful no-op"
 
+rm -f "$test_tmp/refresh-ran"
 if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
   "$ROOT/bin/omarchy-pkg-drop" exact-package; then
   fail "failed package transaction must fail removal"
 fi
+[[ ! -e $test_tmp/refresh-ran ]] || fail "failed package removal must not refresh application launchers"
 pass "package removal propagates transaction failures"
+
+# The menu's Remove > Package flow goes through omarchy-pkg-remove and must
+# refresh launchers after removing the package.
+remove_bin="$test_tmp/pkg-remove-bin"
+mkdir -p "$remove_bin"
+cat >"$remove_bin/yay" <<'EOF'
+#!/bin/bash
+printf 'alacritty\n'
+EOF
+cat >"$remove_bin/fzf" <<'EOF'
+#!/bin/bash
+cat >/dev/null
+printf 'alacritty\n'
+EOF
+cat >"$remove_bin/sudo" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >"$TEST_TMP/pkg-remove-command"
+exit 0
+EOF
+printf '#!/bin/bash\nexit 0\n' >"$remove_bin/omarchy-show-done"
+cat >"$remove_bin/omarchy-refresh-applications" <<'EOF'
+#!/bin/bash
+touch "$TEST_TMP/pkg-remove-refreshed"
+EOF
+chmod +x "$remove_bin"/*
+
+PATH="$remove_bin:$PATH" TEST_TMP="$test_tmp" "$ROOT/bin/omarchy-pkg-remove"
+[[ $(<"$test_tmp/pkg-remove-command") == "pacman -Rns --noconfirm alacritty" ]] ||
+  fail "Remove > Package removes the selected package"
+[[ -e $test_tmp/pkg-remove-refreshed ]] || fail "Remove > Package refreshes application launchers"
+pass "Remove > Package refreshes application launchers"
 
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages

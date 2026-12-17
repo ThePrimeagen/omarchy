@@ -157,6 +157,8 @@ region_home="$test_tmp/region-home"
 launchers="$region_home/.local/share/applications"
 mkdir -p "$launchers"
 cp "$ROOT/applications/YouTube.desktop" "$launchers/" # as /etc/skel seeds it
+cp "$ROOT/default/alacritty/Alacritty.desktop" "$launchers/" # left behind by a removed alacritty
+cp "$ROOT/applications/foot.desktop" "$launchers/" # left behind by a removed foot
 refresh_region() {
   HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-refresh-applications" "$@"
 }
@@ -166,6 +168,8 @@ for missing in X "Google Maps" Spotify HEY; do
   [[ ! -e "$launchers/$missing.desktop" ]] || fail "a region installs no launcher its list leaves off" "$missing"
 done
 [[ -f "$launchers/YouTube.desktop" ]] || fail "a region refresh keeps launchers an existing home already has"
+[[ ! -e "$launchers/Alacritty.desktop" ]] || fail "a refresh removes the launcher of an uninstalled Alacritty"
+[[ ! -e "$launchers/foot.desktop" ]] || fail "a refresh removes the launcher of an uninstalled Foot"
 pass "a region installs exactly the launchers on its list"
 
 # Every shipped launcher is on some region's list, and every list names only

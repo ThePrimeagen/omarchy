@@ -2327,7 +2327,7 @@ fi
 if [[ -d $root/applications ]]; then
   find "$root/applications" -maxdepth 1 -type f -name '*.desktop' -exec cp -f {} "$HOME/.local/share/applications/" \;
 fi
-if [[ -f $root/default/alacritty/Alacritty.desktop && ! -f $HOME/.local/share/applications/Alacritty.desktop ]]; then
+if [[ -f $root/default/alacritty/Alacritty.desktop && ! -f $HOME/.local/share/applications/Alacritty.desktop ]] && command -v alacritty >/dev/null 2>&1; then
   cp "$root/default/alacritty/Alacritty.desktop" "$HOME/.local/share/applications/"
 fi
 if command -v update-desktop-database >/dev/null 2>&1; then

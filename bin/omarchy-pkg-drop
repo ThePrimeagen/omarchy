@@ -31,5 +31,6 @@ if (( ${#installed[@]} > 0 )); then
     pacman -Rns --noconfirm "${installed[@]}"
   else
     sudo pacman -Rns --noconfirm "${installed[@]}"
-  fi
+  fi || exit $?
+  omarchy-refresh-applications >/dev/null 2>&1 || true
 fi
