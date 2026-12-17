@@ -50,8 +50,23 @@ install_user_icon() {
 }
 
 download_icon() {
-  curl -fsSL --max-time 10 -o "$2" "$1" 2>/dev/null &&
-    [[ -s $2 && $(file -b --mime-type "$2") == image/* ]]
+  local tmp png mime src
+  tmp=$(mktemp "$(dirname "$2")/.icon.XXXXXX") || return 1
+  png="$tmp.png"
+  if curl -fsSL --max-time 10 -o "$tmp" -- "$1" 2>/dev/null &&
+    [[ -s $tmp ]] && mime=$(file -b --mime-type "$tmp") && [[ $mime == image/* ]]; then
+    src="$tmp"
+    case $mime in
+    image/*ico*) src="ico:$tmp" ;;
+    esac
+    if magick "${src}[0]" "png:$png" 2>/dev/null &&
+      chmod 644 "$png" && mv -f "$png" "$2"; then
+      rm -f "$tmp"
+      return 0
+    fi
+  fi
+  rm -f "$tmp" "$png"
+  return 1
 }
 
 # Chromium --app= treats javascript:, file:, and data: as a document to

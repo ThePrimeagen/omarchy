@@ -102,6 +102,42 @@ grep -Fxq 'Exec=omarchy-launch-webapp "HTTPS://example.com"' "$(desktop_for Uppe
   fail "webapp install keeps the uppercase scheme" "$(cat "$(desktop_for Upper)")"
 pass "webapp install accepts an uppercase http scheme"
 
+# Sites serve WebP and multi-image ICO icons; the launchers need real PNG bytes
+# under the .png name.
+magick -size 4x4 xc:red "$tmpdir/icon.webp"
+magick -size 4x4 xc:red -size 8x8 xc:blue "$tmpdir/icon.ico"
+mkdir -p "$tmpdir/iconbin"
+cat >"$tmpdir/iconbin/curl" <<'CURL'
+#!/bin/bash
+while (( $# )); do
+  if [[ $1 == "-o" ]]; then
+    cp "$ICON_FIXTURE" "$2"
+    exit 0
+  fi
+  shift
+done
+exit 1
+CURL
+chmod +x "$tmpdir/iconbin/curl"
+install_with_icon() {
+  ICON_FIXTURE="$tmpdir/$1" PATH="$tmpdir/iconbin:$ROOT/bin:$PATH" HOME="$home" \
+    "$ROOT/bin/$2" "${@:3}" >"$tmpdir/out" 2>"$tmpdir/err" ||
+    fail "$2 accepts the $1 icon URL" "$(cat "$tmpdir/err")"
+}
+icons="$home/.local/share/icons/hicolor/256x256/apps"
+install_with_icon icon.webp omarchy-webapp-install "WebP" "https://example.com" "https://example.com/icon.webp"
+[[ $(file -b --mime-type "$icons/webp.png") == image/png ]] ||
+  fail "webapp install stores a downloaded WebP icon as PNG"
+install_with_icon icon.webp omarchy-tui-install "TUI WebP" "btop" tile "https://example.com/icon.webp"
+[[ $(file -b --mime-type "$icons/tui-webp.png") == image/png ]] ||
+  fail "tui install stores a downloaded WebP icon as PNG"
+install_with_icon icon.ico omarchy-webapp-install "ICO" "https://example.com" "https://example.com/favicon.ico"
+[[ $(file -b --mime-type "$icons/ico.png") == image/png ]] ||
+  fail "webapp install converts an ICO icon to a single PNG"
+compgen -G "$icons/.icon.*" >/dev/null &&
+  fail "icon downloads leave no temporary files" "$(ls -A "$icons")"
+pass "webapp and tui install convert downloaded WebP and ICO icons to PNG"
+
 # The interactive prompt fetches the site's icon, so a refused URL must be
 # refused before anything dereferences it.
 stubs="$tmpdir/stubs"
