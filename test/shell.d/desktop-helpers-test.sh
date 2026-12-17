@@ -53,10 +53,13 @@ for cmd in pkill omarchy-restart-shell omarchy-hook omarchy-notification-send; d
 done
 chmod +x "$tmp/headless-bin/"*
 printf 'font-family = "Old"\n' >"$tmp/headless-home/.config/ghostty/config"
-printf 'font_family Old\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
+printf 'font_family Old\nbold_font Old\nitalic_font Old\nbold_italic_font auto\n' >"$tmp/headless-home/.config/kitty/kitty.conf"
 HOME="$tmp/headless-home" OMARCHY_FONT_HEADLESS=1 PATH="$tmp/headless-bin:$tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-font-set" "Maple Mono NF CN"
 grep -Fxq 'font-family = "Maple Mono NF CN"' "$tmp/headless-home/.config/ghostty/config" &&
   grep -Fxq 'font_family Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fxq 'bold_font Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fxq 'italic_font Maple Mono NF CN' "$tmp/headless-home/.config/kitty/kitty.conf" &&
+  grep -Fxq 'bold_italic_font auto' "$tmp/headless-home/.config/kitty/kitty.conf" &&
   grep -Fq '<string>Maple Mono NF CN</string>' "$tmp/headless-home/.config/fontconfig/fonts.conf" ||
   fail "a headless font set writes the terminal configs and the monospace default"
 [[ ! -e $tmp/headless-session.log ]] || fail "a headless font set signals no session" "$(<"$tmp/headless-session.log")"
