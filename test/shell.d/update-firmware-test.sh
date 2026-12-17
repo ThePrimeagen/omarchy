@@ -30,6 +30,9 @@ SH
 cat >"$stub_bin/fwupdmgr" <<'SH'
 #!/bin/bash
 printf 'fwupdmgr %s\n' "$*" >>"$TEST_LOG"
+if [[ $1 == "update" && -n ${TEST_FWUPDMGR_UPDATE_RC:-} ]]; then
+  exit "$TEST_FWUPDMGR_UPDATE_RC"
+fi
 SH
 
 cat >"$stub_bin/sudo" <<'SH'
@@ -113,3 +116,11 @@ grep -Fq 'fwupdmgr refresh --force' "$test_tmp/log" ||
 grep -Fq 'sudo fwupdmgr update' "$test_tmp/log" ||
   fail "SB runs sudo fwupdmgr update" "$(cat "$test_tmp/log")"
 pass "Secure Boot installs signed helper and disables shim via fwupdmgr"
+
+# 5. fwupdmgr update exit 2 ("nothing to do") succeeds; other failures propagate.
+run_fw "$r1" env TEST_FWUPDMGR_MISSING=0 TEST_FWUPDMGR_UPDATE_RC=2 ||
+  fail "fwupdmgr update exit 2 exits 0"
+if run_fw "$r1" env TEST_FWUPDMGR_MISSING=0 TEST_FWUPDMGR_UPDATE_RC=1; then
+  fail "fwupdmgr update exit 1 must fail"
+fi
+pass "fwupdmgr update treats exit 2 as success and propagates other errors"

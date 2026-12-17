@@ -31,4 +31,10 @@ if [[ -f $BOOT_STATE ]] && [[ $(awk -F= '$1 == "secure_boot" { v = $2 } END { pr
 fi
 
 fwupdmgr refresh --force
-run_as_root fwupdmgr update
+
+# fwupdmgr exits 2 when there is nothing to do, which is not a failure.
+update_status=0
+run_as_root fwupdmgr update || update_status=$?
+if (( update_status != 0 && update_status != 2 )); then
+  exit "$update_status"
+fi
