@@ -12,7 +12,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/sys" "$tmp/store"
 # Only the tools the script uses, so this machine's own boot loader stays out.
-for tool in bash cat sed tail; do
+for tool in bash cat sed tail cp mktemp rm chmod awk; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 ln -s "$ROOT/bin/omarchy-cmd-present" "$tmp/sys/omarchy-cmd-present"
@@ -62,6 +62,15 @@ printf '%s\n' "$*" >>"$SUDO_LOG"
 [[ $1 != "-v" && ${FAIL_SUDO:-} != "all" && ${FAIL_SUDO:-} != "$1" ]] || exit 1
 if [[ $1 == "test" ]]; then
   [[ $3 == "/boot/limine.conf" && ${LIMINE_CONF:-present} == "present" ]]
+  exit
+fi
+if [[ $1 == "cat" ]]; then
+  [[ -z ${LIMINE_SEED:-} ]] || cat "$LIMINE_SEED"
+  exit
+fi
+if [[ $1 == "cp" ]]; then
+  [[ -z ${LIMINE_CAPTURE:-} ]] || cp "$2" "$LIMINE_CAPTURE"
+  exit
 fi
 STUB
 chmod +x "$tmp/bin/sudo"
@@ -92,6 +101,45 @@ LIMINE_CONF=missing refresh_limine "$tmp/limine.enabled"
 ! grep -q '^mv ' "$tmp/sudo.log" && grep -Fxq "cp $ROOT/default/limine/limine.conf /boot/limine.conf" "$tmp/sudo.log" ||
   fail "Limine refresh restores a missing config without trying to back it up" "$(<"$tmp/sudo.log")"
 pass "Limine refresh restores a missing config"
+
+machine_id=$(cat /etc/machine-id)
+cat >"$tmp/limine-seed.conf" <<EOF
+timeout: 3
+
+/+Omarchy
+comment: Omarchy
+comment: machine-id=$machine_id order-priority=50
+  //linux-omarchy
+  path: boot():/EFI/Linux/omarchy_linux-omarchy.efi#stale
+/Windows Boot Manager
+    protocol: efi
+    path: uuid(436e72a5-8451-4fe8-a740-db6900e5bb20):/EFI/Microsoft/Boot/bootmgfw.efi
+/Windows
+    protocol: efi_boot_entry
+    entry: Windows Boot Manager
+  /Indented OS
+    protocol: efi
+EOF
+LIMINE_SEED="$tmp/limine-seed.conf" LIMINE_CAPTURE="$tmp/limine-refreshed.conf" refresh_limine "$tmp/limine.enabled"
+grep -Fxq 'default_entry: 2' "$tmp/limine-refreshed.conf" || fail "Limine refresh starts from the default config"
+[[ $(grep -m1 '^/' "$tmp/limine-refreshed.conf") == "/+Omarchy" ]] ||
+  fail "Limine refresh keeps its own entry first, where default_entry points"
+grep -Fxq "comment: machine-id=$machine_id order-priority=50" "$tmp/limine-refreshed.conf" ||
+  fail "Limine refresh keeps its own entry header"
+! grep -q 'stale\|//linux-omarchy\|timeout: 3' "$tmp/limine-refreshed.conf" ||
+  fail "Limine refresh drops its own stale entries and old global settings"
+grep -Fxq '/Windows Boot Manager' "$tmp/limine-refreshed.conf" &&
+  grep -Fxq '    protocol: efi_boot_entry' "$tmp/limine-refreshed.conf" &&
+  grep -Fxq '  /Indented OS' "$tmp/limine-refreshed.conf" ||
+  fail "Limine refresh keeps every foreign entry"
+pass "Limine refresh keeps foreign entries and only the header of its own"
+
+if FAIL_SUDO=cat LIMINE_SEED="$tmp/limine-seed.conf" refresh_limine "$tmp/limine.enabled"; then
+  fail "Limine refresh returns a failure when reading the config fails"
+fi
+! grep -q '^mv \|^cp \|limine-update' "$tmp/sudo.log" ||
+  fail "Limine refresh leaves the config alone when reading it fails" "$(<"$tmp/sudo.log")"
+pass "Limine refresh stops when reading the old config fails"
 
 if FAIL_SUDO=cp refresh_limine "$tmp/limine.enabled"; then
   fail "Limine refresh returns a failure when the config copy fails"
@@ -143,7 +191,7 @@ case "$*" in
 esac
 SH
 chmod +x "$tmp/bin/findmnt" "$tmp/bin/lsblk"
-for tool in awk ls readlink timeout grep; do
+for tool in ls readlink timeout grep; do
   ln -s "$(command -v "$tool")" "$tmp/sys/$tool"
 done
 esp_type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b xbootldr_type=bc13c2ff-59e6-4262-a352-b275fd6f7172

@@ -20,11 +20,41 @@ else
   fi
   echo "Resetting limine config"
 
+  # Keep every top-level entry that isn't this installation's, so other
+  # systems such as Windows survive a refresh. This installation's entry keeps
+  # only its header, which limine-update refills in place.
+  machine_id=$(cat /etc/machine-id 2>/dev/null || true)
+  entries=""
   if sudo test -f /boot/limine.conf; then
+    old_conf=$(sudo cat /boot/limine.conf)
+    entries=$(awk -v id="$machine_id" '
+      function flush() {
+        if (is_ours && !kept) { printf "%s\n", header; kept = 1 }
+        else if (!is_ours && in_entry) printf "%s", block
+        block = header = ""; is_ours = nested = in_entry = 0
+      }
+      /^[[:space:]]*\/[^\/]/ { flush(); in_entry = 1 }
+      !in_entry { next }
+      {
+        if (id != "" && /^comment: machine-id=/ && $0 ~ ("machine-id=" id "([[:space:]]|$)")) is_ours = 1
+        if (/^[[:space:]]*\/\//) nested = 1
+        block = block $0 "\n"
+        if (!nested) header = header $0 "\n"
+      }
+      END { flush() }
+    ' <<<"$old_conf")
     sudo mv /boot/limine.conf /boot/limine.conf.bak
   fi
 
-  sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
+  if [[ -z $entries ]]; then
+    sudo cp "$OMARCHY_PATH/default/limine/limine.conf" /boot/limine.conf
+  else
+    new_conf=$(mktemp)
+    trap 'rm -f "$new_conf"' EXIT
+    { cat "$OMARCHY_PATH/default/limine/limine.conf"; printf '%s\n' "$entries"; } >"$new_conf"
+    chmod 644 "$new_conf"
+    sudo cp "$new_conf" /boot/limine.conf
+  fi
 
   sudo limine-update
   sudo limine-snapper-sync
