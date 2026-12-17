@@ -51,6 +51,26 @@ nvim | vim | vi | nano | micro | hx | helix | fresh)
   fi
   ;;
 *)
-  exec setsid omarchy-launch-app -- "$editor" -- "$@"
+  # Graphical editors don't tolerate `--` before the path, so keep an
+  # option-shaped path literal with a `./` prefix instead.
+  paths=()
+  for path in "$@"; do
+    [[ $path == -* ]] && path="./$path"
+    paths+=("$path")
+  done
+  if [[ $inline == "true" ]]; then
+    wait_flag=()
+    case "${editor##*/}" in
+    code | code-insiders | codium | cursor | windsurf | zed | zeditor | gnome-text-editor | gedit)
+      wait_flag=(--wait)
+      ;;
+    subl)
+      wait_flag=(-w)
+      ;;
+    esac
+    exec setsid -w omarchy-launch-app -- "$editor" "${wait_flag[@]}" "${paths[@]}"
+  else
+    exec setsid omarchy-launch-app -- "$editor" "${paths[@]}"
+  fi
   ;;
 esac

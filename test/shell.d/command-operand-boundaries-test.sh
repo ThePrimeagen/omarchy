@@ -212,9 +212,37 @@ HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMA
   "$ROOT/bin/omarchy-launch-editor" -cquit
 
 setsid_argv=$(<"$setsid_calls")
-[[ $setsid_argv == $'<omarchy-launch-app>\n<-->\n<code>\n<-->\n<-cquit>' ]] ||
+[[ $setsid_argv == $'<omarchy-launch-app>\n<-->\n<code>\n<./-cquit>' ]] ||
   fail "launch-editor separates a graphical editor path from editor options" "$setsid_argv"
 pass "launch-editor separates a graphical editor path from editor options"
+
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --inline -cquit
+
+setsid_argv=$(<"$setsid_calls")
+[[ $setsid_argv == $'<-w>\n<omarchy-launch-app>\n<-->\n<code>\n<--wait>\n<./-cquit>' ]] ||
+  fail "launch-editor blocks inline on a graphical editor and passes its wait flag" "$setsid_argv"
+pass "launch-editor blocks inline on a graphical editor and passes its wait flag"
+
+for wait_case in 'zeditor --wait' 'subl -w'; do
+  read -r editor_name wait_flag <<<"$wait_case"
+  printf '%s\n' "$editor_name" >"$fake_home/.local/state/omarchy/defaults/editor"
+  cat >"$mock_bin/$editor_name" <<'STUB'
+#!/bin/bash
+
+exit 0
+STUB
+  chmod +x "$mock_bin/$editor_name"
+
+  HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" WAYLAND_DISPLAY=wayland-1 OMARCHY_TEST_SETSID_CALLS="$setsid_calls" \
+    "$ROOT/bin/omarchy-launch-editor" --inline -cquit
+
+  setsid_argv=$(<"$setsid_calls")
+  [[ $setsid_argv == $'<-w>\n<omarchy-launch-app>\n<-->\n<'"$editor_name"$'>\n<'"$wait_flag"$'>\n<./-cquit>' ]] ||
+    fail "launch-editor passes the wait flag to $editor_name inline" "$setsid_argv"
+done
+pass "launch-editor passes each graphical editor's wait flag inline"
+printf 'code\n' >"$fake_home/.local/state/omarchy/defaults/editor"
 
 # Plain, the default without a saved choice, runs inline for $EDITOR so the
 # caller waits for its window, and falls back to Neovim without a display.
