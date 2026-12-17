@@ -6,6 +6,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "DockModel.js" as DockModel
+import "../../Commons/ScreenModel.js" as ScreenModel
 
 // One screen's dock. Mapped only while this screen is on a workspace that has
 // one, so a session with the tiled dock turned off holds no live layer surface
@@ -15,7 +16,7 @@ import "DockModel.js" as DockModel
 // back to a workspace that shows it.
 PanelWindow {
   id: window
-  visible: window.present
+  visible: window.present && ScreenModel.isRealScreen(screen)
   // Right-to-left languages read this window mirrored.
   Binding { target: window.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
   Binding { target: window.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }

@@ -7,6 +7,7 @@ import QtQuick.Shapes
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../Commons/ScreenModel.js" as ScreenModel
 
 Item {
   id: root
@@ -470,7 +471,7 @@ Item {
       required property var modelData
 
       screen: modelData
-      visible: !root.suspended
+      visible: !root.suspended && ScreenModel.isRealScreen(modelData)
       anchors { top: true; bottom: true; left: true; right: true }
 
       color: "transparent"
@@ -647,7 +648,7 @@ Item {
       required property var modelData
 
       screen: modelData
-      visible: root.suspended
+      visible: root.suspended && ScreenModel.isRealScreen(modelData)
       color: "transparent"
       anchors { top: true; bottom: true; left: true; right: true }
       exclusionMode: ExclusionMode.Ignore

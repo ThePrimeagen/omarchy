@@ -17,6 +17,7 @@ import "Security.js" as Security
 import "Layout.js" as Layout
 import "Markup.js" as Markup
 import "Delivery.js" as Delivery
+import "../../Commons/ScreenModel.js" as ScreenModel
 
 Item {
   id: service
@@ -1690,7 +1691,7 @@ Item {
           Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
       readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
-      visible: !stepAside || hasSomethingToShow
+      visible: ScreenModel.isRealScreen(modelData) && (!stepAside || hasSomethingToShow)
       color: "transparent"
 
       WlrLayershell.namespace: "omarchy-notifications"

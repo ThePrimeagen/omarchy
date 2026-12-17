@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "../Commons/ScreenModel.js" as ScreenModel
 
 // Layer-shell popup attached to a bar widget icon, designed for
 // click-driven AND keyboard-driven panels (e.g. SUPER+CTRL+W summon).
@@ -495,7 +496,7 @@ PanelWindow {
         screen: modelData
         // Compare by output name: the anchor screen must be known before any
         // twin maps, or a twin would cover the panel's own output.
-        visible: root.open && !!root.screen && modelData.name !== root.screen.name
+        visible: root.open && !!root.screen && ScreenModel.isRealScreen(modelData) && modelData.name !== root.screen.name
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
 

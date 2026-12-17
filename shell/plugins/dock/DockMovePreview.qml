@@ -4,6 +4,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
+import "../../Commons/ScreenModel.js" as ScreenModel
 
 // Where the dock would land while it is dragged by its apps button: an
 // outline of it on the nearest edge, jumping between edges as the pointer
@@ -25,7 +26,7 @@ PanelWindow {
   // bottom. The dock keeps clear of it, and so does its outline.
   readonly property var reserved: monitor && monitor.lastIpcObject && monitor.lastIpcObject.reserved ? monitor.lastIpcObject.reserved : [0, 0, 0, 0]
 
-  visible: !!dock && dock.moveScreen === showOn && edge !== ""
+  visible: !!dock && ScreenModel.isRealScreen(showOn) && dock.moveScreen === showOn && edge !== ""
   color: "transparent"
   WlrLayershell.namespace: "omarchy-dock-preview"
   WlrLayershell.layer: WlrLayer.Overlay

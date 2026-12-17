@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Commons as Commons
+import "../Commons/ScreenModel.js" as ScreenModel
 
 // Map a fresh fullscreen surface on each open and let the compositor place it
 // on the focused output so placement never races stale client-side focus state.
@@ -22,8 +23,7 @@ PanelWindow {
   property bool hasRevealed: false
 
   function isRealScreen(candidate) {
-    return !!candidate && !!candidate.name && candidate.name !== "FALLBACK"
-      && candidate.width > 0 && candidate.height > 0
+    return ScreenModel.isRealScreen(candidate)
   }
 
   readonly property var targetScreen: {

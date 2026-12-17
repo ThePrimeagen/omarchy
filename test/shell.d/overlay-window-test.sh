@@ -8,6 +8,7 @@ run_node_test <<'JS'
 const fs = require('fs')
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8')
 const overlay = read('shell/Ui/OverlayWindow.qml')
+const screenModel = requireFromRoot('shell/Commons/ScreenModel.js')
 
 const visibleExpression = /\n  visible: ([^\n]+)/.exec(overlay)[1]
 const isVisible = new Function('shown', 'remapping', 'hasLiveScreen', `return ${visibleExpression}`)
@@ -17,13 +18,19 @@ assert(!isVisible(true, false, false), 'zero connected outputs keeps the overlay
 assert(!isVisible(false, false, true), 'hidden overlay stays unmapped')
 
 const isRealScreenBody = /function isRealScreen\(candidate\) \{([\s\S]*?)\n  \}/.exec(overlay)[1]
-const isRealScreen = new Function('candidate', isRealScreenBody)
+const isRealScreenWith = new Function('candidate', 'ScreenModel', isRealScreenBody)
+const isRealScreen = candidate => isRealScreenWith(candidate, screenModel)
 const screen = { name: 'eDP-1', width: 1200, height: 750 }
 const placeholder = { name: '', width: 0, height: 0 }
 const fallbackOutput = { name: 'FALLBACK', width: 1920, height: 1080 }
 assert(isRealScreen(screen), 'real output screen is accepted')
 assert(!isRealScreen(placeholder) && !isRealScreen(null), 'placeholder and null screens are ignored')
 assert(!isRealScreen(fallbackOutput), 'synthetic FALLBACK output is ignored')
+assert(!screenModel.isRealScreen({ name: 'DP-1', width: 0, height: 1080 }) &&
+  !screenModel.isRealScreen({ name: 'DP-1', width: 1920, height: 0 }),
+  'zero-sized screens are ignored')
+assertDeepEqual(screenModel.realScreens([placeholder, null, fallbackOutput, screen]), [screen],
+  'only real outputs survive the per-screen filter')
 
 const targetScreenBody = /readonly property var targetScreen: \{([\s\S]*?)\n  \}/.exec(overlay)[1]
 const computeTargetScreen = new Function('shown', 'remapping', 'screen', 'Quickshell', 'isRealScreen', targetScreenBody)

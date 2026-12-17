@@ -10,6 +10,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "BarModel.js" as BarModel
+import "../../Commons/ScreenModel.js" as ScreenModel
 
 Item {
   id: root
@@ -821,7 +822,7 @@ Item {
   // stays the configured size the widgets are drawn at.
   readonly property var screenBarSizes: {
     var sizes = ({})
-    var screens = Quickshell.screens
+    var screens = ScreenModel.realScreens(Quickshell.screens)
     for (var i = 0; i < screens.length; i++) sizes[screens[i].name] = root.thicknessFor(screens[i])
     return sizes
   }
@@ -1840,14 +1841,19 @@ Item {
     }
   }
 
+  // Keep the raw screen list as the model so output and geometry changes only
+  // touch the affected screen's tree; filter inside the delegate instead.
   Variants {
     model: Quickshell.screens
 
     delegate: Component {
-      BarMistPanel {
+      LazyLoader {
+        id: mistLoader
         required property var modelData
-
-        screen: modelData
+        active: ScreenModel.isRealScreen(modelData)
+        BarMistPanel {
+          screen: mistLoader.modelData
+        }
       }
     }
   }
@@ -1856,7 +1862,7 @@ Item {
   // layout has any. A bar maps empty and fills as its widgets load, so a
   // restart's cover asks before it fades.
   function drawn() {
-    return panels.instances.every(panel => panel.presented) &&
+    return panels.instances.every(loader => loader.item && loader.item.presented) &&
       (layoutWidgets.keys.length === 0 ||
         moduleSlots.some(slot => slot && slot.visible && slot.widgetWidth > 0 && slot.widgetHeight > 0))
   }
@@ -1866,10 +1872,13 @@ Item {
     model: Quickshell.screens
 
     delegate: Component {
-      BarPanel {
+      LazyLoader {
+        id: panelLoader
         required property var modelData
-
-        screen: modelData
+        active: ScreenModel.isRealScreen(modelData)
+        BarPanel {
+          screen: panelLoader.modelData
+        }
       }
     }
   }
@@ -1878,11 +1887,14 @@ Item {
     model: Quickshell.screens
 
     delegate: Component {
-      DragGhostPanel {
+      LazyLoader {
+        id: dragLoader
         required property var modelData
-
-        screen: modelData
-        ghostScreen: modelData
+        active: ScreenModel.isRealScreen(modelData)
+        DragGhostPanel {
+          screen: dragLoader.modelData
+          ghostScreen: dragLoader.modelData
+        }
       }
     }
   }
@@ -1891,11 +1903,14 @@ Item {
     model: Quickshell.screens
 
     delegate: Component {
-      BarMoveGhostPanel {
+      LazyLoader {
+        id: moveLoader
         required property var modelData
-
-        screen: modelData
-        ghostScreen: modelData
+        active: ScreenModel.isRealScreen(modelData)
+        BarMoveGhostPanel {
+          screen: moveLoader.modelData
+          ghostScreen: moveLoader.modelData
+        }
       }
     }
   }
