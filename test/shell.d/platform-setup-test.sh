@@ -137,4 +137,10 @@ grep -q "Failed: run the platform's user setup" "$tmp/home/.local/state/omarchy/
 first_run x86 || fail "x86: first run finishes"
 [[ ! -e $tmp/ran && -e $tmp/first-run-marker ]] || fail "x86: first run runs no platform setup and completes"
 rm -f "$tmp/fail"
+printf '#!/bin/bash\nexit 1\n' >"$first_bin/omarchy-provision-user"
+chmod +x "$first_bin/omarchy-provision-user"
+first_run x86 || fail "first run with a failing finalization still runs its other steps"
+[[ ! -e $tmp/first-run-marker ]] || fail "a failed finalization keeps first run pending"
+grep -q "Failed: finalize user" "$tmp/home/.local/state/omarchy/first-run.log" ||
+  fail "first run logs the failed finalization" "$(cat "$tmp/home/.local/state/omarchy/first-run.log")"
 pass "first run runs the platform's user setup, and a failure keeps first run pending"
