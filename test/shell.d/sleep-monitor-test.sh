@@ -11,6 +11,7 @@ trap 'rm -rf "$tmpdir"' EXIT
 mock_bin="$tmpdir/bin"
 mock_omarchy="$tmpdir/omarchy"
 producer_pid_file="$tmpdir/producer-pid"
+bus_address_file="$tmpdir/bus-address"
 lock_log="$tmpdir/lock-log"
 mkdir -p "$mock_bin" "$mock_omarchy/bin"
 
@@ -28,6 +29,7 @@ cat >"$mock_bin/dbus-monitor" <<'SH'
 #!/bin/bash
 
 echo "$$" >"$PRODUCER_PID_FILE"
+echo "$DBUS_SYSTEM_BUS_ADDRESS" >"$BUS_ADDRESS_FILE"
 printf '   boolean true\n'
 exec sleep 30
 SH
@@ -46,9 +48,11 @@ ln -s "$sleep_monitor" "$mock_omarchy/bin/omarchy-system-sleep-monitor"
 
 read_monotonic_ms
 start_ms=$REPLY
-OMARCHY_PATH="$mock_omarchy" \
+env -u DBUS_SYSTEM_BUS_ADDRESS \
+  OMARCHY_PATH="$mock_omarchy" \
   PATH="$mock_bin:$PATH" \
   PRODUCER_PID_FILE="$producer_pid_file" \
+  BUS_ADDRESS_FILE="$bus_address_file" \
   LOCK_LOG="$lock_log" \
   "$sleep_monitor"
 read_monotonic_ms
@@ -57,6 +61,10 @@ elapsed_ms=$((REPLY - start_ms))
 [[ $(<"$lock_log") == "locked" ]] ||
   fail "sleep monitor invokes the lock helper for a sleep event"
 pass "sleep monitor invokes the lock helper for a sleep event"
+
+[[ $(<"$bus_address_file") == "unix:path=/run/dbus/system_bus_socket" ]] ||
+  fail "sleep monitor points dbus-monitor at the system bus" "address: $(<"$bus_address_file")"
+pass "sleep monitor points dbus-monitor at the system bus"
 
 (( elapsed_ms < 2000 )) ||
   fail "sleep monitor releases the inhibitor after locking" "elapsed: ${elapsed_ms}ms"
