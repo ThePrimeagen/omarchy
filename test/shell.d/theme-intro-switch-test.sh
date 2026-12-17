@@ -224,6 +224,15 @@ TEST_SELECTED="$sky" next_background
 grep -Fxq "shell: shell switchBackground $road $clip" "$log" || fail "cycling moves on from the shell's pending selection" "$(cat "$log")"
 TEST_OLD_SHELL=true next_background
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell, cycling moves on from the link"
+real_backgrounds="$test_tmp/user-backgrounds"
+mkdir -p "$real_backgrounds" "$home/.config/omarchy/backgrounds"
+printf 'still\n' >"$real_backgrounds/1-extra.webp"
+printf 'still\n' >"$real_backgrounds/2-extra.webp"
+ln -s "$real_backgrounds" "$home/.config/omarchy/backgrounds/beta"
+ln -nsf "$real_backgrounds/1-extra.webp" "$state/background"
+TEST_OLD_SHELL=true next_background
+[[ $(readlink -f "$state/background") == "$real_backgrounds/2-extra.webp" ]] || fail "cycling advances through a symlinked user background directory"
+rm -rf "$home/.config/omarchy/backgrounds/beta" "$real_backgrounds"
 pass "background cycling moves on from a selection that is still being applied"
 
 # A playing intro hides the shell's background, so a theme switch to a still
