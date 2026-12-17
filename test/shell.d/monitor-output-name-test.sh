@@ -25,7 +25,7 @@ make_stub() {
 make_stub omarchy-notification-send ':'
 make_stub omarchy-hyprland-monitor-external-active 'exit 0'
 make_stub omarchy-hyprland-toggle-disabled 'exit 0'
-make_stub omarchy-hyprland-toggle ':'
+make_stub omarchy-restart-hyprctl ':'
 make_stub omarchy-hyprland-monitor-internal ':'
 make_stub omarchy-hyprland-monitor-internal-mirror ':'
 make_stub omarchy-hw-clamshell 'exit 0'
@@ -53,10 +53,20 @@ run_monitor() {
 printf '[{"name":"eDP-1"},{"name":"DP-3"}]\n' >"$monitors_json"
 
 disable_flag="$flag_dir/internal-monitor-disable.lua"
+mirror_flag="$flag_dir/internal-monitor-mirror.lua"
 run_monitor omarchy-hyprland-monitor-internal off
 grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$disable_flag" >/dev/null ||
   fail "internal off writes the connector name into the toggle flag"
 pass "internal off accepts a plain connector name"
+
+# Disabling from mirror mode used to be a silent no-op because the mirror flag blocked it (#6207).
+touch "$mirror_flag"
+rm -f "$disable_flag"
+run_monitor omarchy-hyprland-monitor-internal off
+[[ ! -e $mirror_flag ]] || fail "internal off drops mirroring before disabling the laptop display"
+grep -Fx 'hl.monitor({ output = "eDP-1", disabled = true })' "$disable_flag" >/dev/null ||
+  fail "internal off disables the laptop display from mirror mode"
+pass "internal off drops mirror mode and disables the laptop display"
 
 rm -f "$disable_flag"
 set +e
@@ -68,7 +78,6 @@ set -e
 [[ ! -e $disable_flag ]] || fail "an unsafe monitor name is not written as Lua"
 pass "internal off refuses an unsafe monitor name"
 
-mirror_flag="$flag_dir/internal-monitor-mirror.lua"
 printf '[{"name":"eDP-1"},{"name":"DP-3"},{"name":"HDMI-A-1"}]\n' >"$monitors_json"
 run_monitor omarchy-hyprland-monitor-internal-mirror on
 for external in DP-3 HDMI-A-1; do
