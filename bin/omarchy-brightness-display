@@ -6,6 +6,7 @@
 
 no_osd=0
 monitor=""
+monitor_given=0
 
 while (( $# > 0 )); do
   case "$1" in
@@ -16,6 +17,7 @@ while (( $# > 0 )); do
   --monitor)
     (( $# >= 2 )) || exit 1
     monitor="$2"
+    monitor_given=1
     shift 2
     ;;
   *)
@@ -41,6 +43,11 @@ backlight_brightness() {
 }
 
 [[ -n $monitor ]] || monitor="$(omarchy-hyprland-monitor-focused 2>/dev/null || true)"
+
+if (( monitor_given )) && [[ ! $monitor =~ ^[A-Za-z0-9._-]+$ ]]; then
+  echo "Refusing unsafe monitor name" >&2
+  exit 1
+fi
 
 monitor_is_internal() {
   [[ $monitor =~ ^(eDP|LVDS|DSI)- ]]
@@ -95,18 +102,34 @@ fi
 
 step="$1"
 
+# Bare off/on stay global for the lock screen and system wake; --monitor scopes
+# DPMS to the named display.
+dpms() {
+  local action="$1"
+
+  if (( monitor_given )); then
+    hyprctl dispatch "hl.dsp.dpms({ action = \"$action\", monitor = \"$monitor\" })" >/dev/null 2>&1
+  else
+    hyprctl dispatch "hl.dsp.dpms({ action = \"$action\" })" >/dev/null 2>&1
+  fi
+}
+
 # The battery service counts screen-on time for the power panel's usage history.
 if [[ $step == "off" ]]; then
   omarchy-shell -q battery screen off >/dev/null 2>&1 &
-  hyprctl dispatch 'hl.dsp.dpms({ action = "disable" })' >/dev/null 2>&1
+  dpms disable
   exit 0
 elif [[ $step == "on" ]]; then
   omarchy-shell -q battery screen on >/dev/null 2>&1 &
   # Skip the dispatch when every active display is already lit: a redundant
   # DPMS enable right after system resume forces another modeset, which blanks
   # the panel for a beat (visible flash at the unlock screen).
-  hyprctl monitors -j 2>/dev/null | jq -e '[.[] | select(.disabled == false)] | length > 0 and all(.dpmsStatus)' >/dev/null 2>&1 && exit 0
-  hyprctl dispatch 'hl.dsp.dpms({ action = "enable" })' >/dev/null 2>&1
+  if (( monitor_given )); then
+    hyprctl monitors -j 2>/dev/null | jq -e --arg monitor "$monitor" '[.[] | select(.name == $monitor and .disabled == false)] | length > 0 and all(.dpmsStatus)' >/dev/null 2>&1 && exit 0
+  else
+    hyprctl monitors -j 2>/dev/null | jq -e '[.[] | select(.disabled == false)] | length > 0 and all(.dpmsStatus)' >/dev/null 2>&1 && exit 0
+  fi
+  dpms enable
   exit 0
 fi
 

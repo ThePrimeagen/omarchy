@@ -27,6 +27,11 @@ cat >"$mock_bin/omarchy-hw-display" <<'SH'
 printf 'mock_backlight\n'
 SH
 
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+exit 0
+SH
+
 cat >"$mock_bin/brightnessctl" <<'SH'
 #!/bin/bash
 printf 'brightnessctl %s\n' "$*" >>"$CALL_LOG"
@@ -167,9 +172,13 @@ pass "external low brightness uses a one-percent step"
 
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
+if [[ $1 == "dispatch" ]]; then
+  printf 'hyprctl %s\n' "$*" >>"$CALL_LOG"
+  exit 0
+fi
 printf '%s\n' '[
-  {"name":"DP-1","focused":true,"make":"HPN","model":"OMEN X 25f"},
-  {"name":"DP-2","focused":false,"make":"Apple Computer Inc","model":"StudioDisplay"}
+  {"name":"DP-1","focused":true,"disabled":false,"dpmsStatus":true,"make":"HPN","model":"OMEN X 25f"},
+  {"name":"DP-2","focused":false,"disabled":false,"dpmsStatus":false,"make":"Apple Computer Inc","model":"StudioDisplay"}
 ]'
 SH
 chmod +x "$mock_bin/hyprctl"
@@ -180,6 +189,27 @@ if PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-hyprland-monitor-focused-apple"; th
   fail "focused non-Apple display is not detected as Apple"
 fi
 pass "named Apple display is detected independently of focus"
+
+: >"$call_log"
+run_brightness --monitor DP-2 off
+run_brightness --monitor DP-2 on
+grep -F 'hyprctl dispatch hl.dsp.dpms({ action = "disable", monitor = "DP-2" })' "$call_log" >/dev/null || \
+  fail "off targets the named monitor"
+grep -F 'hyprctl dispatch hl.dsp.dpms({ action = "enable", monitor = "DP-2" })' "$call_log" >/dev/null || \
+  fail "on targets the named monitor"
+run_brightness --monitor DP-1 on
+(( $(grep -c 'hl.dsp.dpms' "$call_log") == 2 )) || \
+  fail "on skips a named monitor that is already lit"
+run_brightness off
+run_brightness on
+grep -F 'hyprctl dispatch hl.dsp.dpms({ action = "disable" })' "$call_log" >/dev/null || \
+  fail "bare off stays global"
+grep -F 'hyprctl dispatch hl.dsp.dpms({ action = "enable" })' "$call_log" >/dev/null || \
+  fail "bare on stays global"
+if run_brightness --monitor 'DP-2") os.execute("id")' off >/dev/null 2>&1; then
+  fail "unsafe monitor name is refused"
+fi
+pass "off and on target --monitor while bare calls stay global"
 
 # A platform whose display driver has no DDC channel says so: an external
 # monitor whose connector has no ddc node is not probed and never dims the
