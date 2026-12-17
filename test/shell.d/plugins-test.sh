@@ -210,5 +210,40 @@ if (publicManifestMatch) {
   check(raw.__sourceDir === '/plugins/acme.demo', 'a plugin editing its manifest copy cannot move the registry entry')
 }
 
+const configFunctions = ['publicShellConfigFor', 'publicDefaultsConfigFor'].map(name => {
+  const match = shellSource.match(new RegExp(`function ${name}\\(manifest\\) \\{[\\s\\S]*?\\n  \\}`))
+  check(!!match, `${name} is defined`)
+  return match ? match[0] : ''
+}).join('\n')
+if (configFunctions.trim()) {
+  const host = {
+    Util: { isPlainObject },
+    shell: {
+      shellConfig: { dock: { position: 'left' }, idle: { lock: 120 } },
+      defaultsConfig: { dock: { pinned: ['spotify'] }, idle: { lock: 300 } }
+    }
+  }
+  require('vm').runInNewContext(
+    `${configFunctions}
+this.publicShellConfigFor = publicShellConfigFor
+this.publicDefaultsConfigFor = publicDefaultsConfigFor`,
+    host
+  )
+  const manifest = source => ({ omarchy: { clonedFrom: source } })
+  const saved = host.publicShellConfigFor(manifest('omarchy.dock'))
+  const defaults = host.publicDefaultsConfigFor(manifest('omarchy.dock'))
+  check(saved.dock?.position === 'left' && !('idle' in saved),
+    'dock clones receive only the saved dock configuration')
+  check(defaults.dock?.pinned?.[0] === 'spotify' && !('idle' in defaults),
+    'dock clones receive only the default dock configuration')
+  saved.dock.position = 'bottom'
+  check(host.shell.shellConfig.dock.position === 'left',
+    'a dock clone editing its configuration snapshot cannot mutate host state')
+  check(Object.keys(host.publicShellConfigFor(manifest('omarchy.lock'))).length === 0,
+    'other clones do not receive the dock configuration')
+  check(Object.keys(host.publicShellConfigFor({})).length === 0,
+    'third-party plugins do not receive the dock configuration')
+}
+
 assert(errors.length === 0, 'plugin manifests match shell registry contract', errors.join('\n'))
 JS

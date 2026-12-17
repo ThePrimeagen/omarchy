@@ -116,6 +116,14 @@ qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( 
   fail "cloned idle service configuration does not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+qml_matches "$shell_qml" 'shellConfig: *shell\.publicShellConfigFor\( *manifest *\)' ||
+  fail "cloned dock services do not receive their saved configuration"
+qml_matches "$shell_qml" 'defaultsConfig: *shell\.publicDefaultsConfigFor\( *manifest *\)' ||
+  fail "cloned dock services do not receive their default configuration"
+qml_matches "$shell_qml" 'shellApi\.shellConfig *= *shell\.publicShellConfigFor\( *shellManifest *\)' ||
+  fail "cloned dock configuration does not refresh"
+qml_matches "$shell_qml" 'shellApi\.defaultsConfig *= *shell\.publicDefaultsConfigFor\( *shellManifest *\)' ||
+  fail "cloned dock defaults do not refresh"
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||

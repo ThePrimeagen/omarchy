@@ -428,6 +428,22 @@ ShellRoot {
     return JSON.parse(JSON.stringify(idle))
   }
 
+  function publicShellConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.dock") return ({})
+    var dock = shell.shellConfig && Util.isPlainObject(shell.shellConfig.dock)
+      ? shell.shellConfig.dock : ({})
+    return { dock: JSON.parse(JSON.stringify(dock)) }
+  }
+
+  function publicDefaultsConfigFor(manifest) {
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.dock") return ({})
+    var dock = shell.defaultsConfig && Util.isPlainObject(shell.defaultsConfig.dock)
+      ? shell.defaultsConfig.dock : ({})
+    return { dock: JSON.parse(JSON.stringify(dock)) }
+  }
+
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
@@ -691,6 +707,8 @@ ShellRoot {
         ? shell.pluginAppLibraryFor(cacheKey, key) : null,
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
+      shellConfig: shell.publicShellConfigFor(manifest),
+      defaultsConfig: shell.publicDefaultsConfigFor(manifest),
       idleConfig: shell.publicIdleConfigFor(manifest),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
@@ -959,6 +977,8 @@ ShellRoot {
       var descriptor = _pluginShellApiDescriptors[shellKey]
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
+      shellApi.shellConfig = shell.publicShellConfigFor(shellManifest)
+      shellApi.defaultsConfig = shell.publicDefaultsConfigFor(shellManifest)
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
     }
     for (var entryKey in _pluginBarEntryShellApis)
