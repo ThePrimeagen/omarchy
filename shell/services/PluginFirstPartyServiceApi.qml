@@ -14,7 +14,19 @@ QtObject {
   property var sourcePlayers: []
   property bool active: false
   property var peers: []
+  property var usage: ({})
+  property string activePowerProfile: ""
+  property var localModel: ({})
+  property var localRecipes: null
+  property var networkModels: ({})
+  property bool canShare: false
+  property var shareClients: ({})
+  property string pairingId: ""
+  property var pairFailures: ({})
+  property var handingOff: []
+  property real memoryFreeGib: -1
 
+  property var _invoke: null
   property var _setIdleEnabled: null
   property var _setNightlight: null
   property var _setDoNotDisturb: null
@@ -51,4 +63,17 @@ QtObject {
   function refresh() {
     if (serviceId === "omarchy.remote-session" && _refresh) _refresh()
   }
+  function _localModels(method, arg) {
+    return serviceId === "omarchy.local-models" && _invoke ? _invoke(method, arg) : null
+  }
+
+  function setupRows() { return _localModels("setupRows") || [] }
+  function dismissSetupFailure() { _localModels("dismissSetupFailure") }
+  function unqueueSetup(recipe) { _localModels("unqueueSetup", recipe) }
+  function pair(model) { _localModels("pair", model) }
+  function setUp(recipe) { _localModels("setUp", recipe) }
+  function refreshLocal() { _localModels("refreshLocal") }
+  function readFreeMemory() { _localModels("readFreeMemory") }
+  function refreshNetwork() { _localModels("refreshNetwork") }
+  function refreshPowerProfile() { if (serviceId === "omarchy.battery" && _invoke) _invoke("refreshPowerProfile") }
 }

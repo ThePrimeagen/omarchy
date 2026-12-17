@@ -139,6 +139,21 @@ qml_matches "$shell_qml" 'allowOwnService *&& *shell\.pluginOwnsTarget\( *key, *
   fail "cloned widgets cannot use a source id to reach their own service"
 pass "service facades resolve enabled clones without widening replacement-bar access"
 
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const match = source.match(/function pluginFirstPartyServiceIds\(manifest, barCapabilities\) \{[\s\S]*?\n  \}/)
+assert(!!match, 'pluginFirstPartyServiceIds is defined')
+const host = { Util: { isPlainObject: v => !!v && typeof v === 'object' && !Array.isArray(v) } }
+require('vm').runInNewContext(`${match[0]}\nthis.ids = pluginFirstPartyServiceIds`, host)
+const expect = (s, ids) => assert(JSON.stringify(host.ids({ omarchy: { clonedFrom: s } }, false)) === JSON.stringify(ids), `${s} clone proxies`)
+for (const [s, ids] of [
+  ['omarchy.indicators', ['omarchy.idle', 'omarchy.nightlight', 'omarchy.notifications', 'omarchy.remote-session']],
+  ['omarchy.audio', ['omarchy.media']], ['omarchy.power', ['omarchy.battery']], ['omarchy.agents', ['omarchy.local-models']]
+]) expect(s, ids)
+assert(host.ids({ omarchy: { clonedFrom: 'acme.other' } }, false).length === 0 && host.ids(null, true).includes('omarchy.local-models'), 'clone proxy boundaries')
+JS
+
 require_quickshell "plugin authentication boundary runtime test"
 
 run_qml_fixture plugin-auth-boundary "plugin authentication boundary runtime behavior" services

@@ -420,6 +420,21 @@ ShellRoot {
     return shell.manifestHasKind(manifest, "bar")
   }
 
+  // Built-in clones keep their source ids in the copied QML, so each source
+  // keeps the narrow service proxies its widgets and panels already use.
+  function pluginFirstPartyServiceIds(manifest, barCapabilities) {
+    var cloneServices = {
+      "omarchy.agents": ["omarchy.local-models"],
+      "omarchy.audio": ["omarchy.media"],
+      "omarchy.indicators": ["omarchy.idle", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session"],
+      "omarchy.power": ["omarchy.battery"]
+    }
+    if (barCapabilities)
+      return ["omarchy.battery", "omarchy.idle", "omarchy.local-models", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
+    var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
+    return metadata ? (cloneServices[String(metadata.clonedFrom || "")] || []) : []
+  }
+
   function publicIdleConfigFor(manifest) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.idle") return ({})
@@ -530,7 +545,7 @@ ShellRoot {
 
   function pluginFirstPartyServiceFor(cacheKey, pluginId, requestedId) {
     var id = String(requestedId || "")
-    var allowed = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
+    var allowed = ["omarchy.battery", "omarchy.idle", "omarchy.local-models", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
     if (allowed.indexOf(id) === -1) return null
     var proxyKey = cacheKey + "::" + id
     if (_pluginFirstPartyServiceApis[proxyKey]) return _pluginFirstPartyServiceApis[proxyKey]
@@ -538,9 +553,16 @@ ShellRoot {
     function service() {
       return shell.serviceFor(shell.pluginRegistry.resolveEnabledId(id))
     }
+    function invoke(method, arg) {
+      var target = service()
+      var methods = { "omarchy.battery": ["refreshPowerProfile"], "omarchy.local-models": ["setupRows", "dismissSetupFailure", "unqueueSetup", "pair", "setUp", "refreshLocal", "readFreeMemory", "refreshNetwork"] }
+      if (!target || (methods[id] || []).indexOf(method) === -1 || typeof target[method] !== "function") return null
+      return target[method](arg)
+    }
     var api = pluginFirstPartyServiceApiComponent.createObject(null, {
       ownerPluginId: pluginId,
       serviceId: id,
+      _invoke: invoke,
       _setIdleEnabled: function(value) {
         var target = service()
         if (target && typeof target.setIdleEnabled === "function") target.setIdleEnabled(value)
@@ -603,6 +625,13 @@ ShellRoot {
       var target = service()
       return target ? target.updateAvailable === true : false
     })
+    function bind(prop, fallback) {
+      api[prop] = Qt.binding(function() { var t = service(); return t && t[prop] != null ? t[prop] : fallback })
+    }
+    bind("usage", {}); bind("activePowerProfile", ""); bind("localModel", {})
+    bind("localRecipes", null); bind("networkModels", {}); bind("canShare", false)
+    bind("shareClients", {}); bind("pairingId", ""); bind("pairFailures", {})
+    bind("handingOff", []); bind("memoryFreeGib", -1)
     var next = ({})
     for (var existing in _pluginFirstPartyServiceApis) next[existing] = _pluginFirstPartyServiceApis[existing]
     next[proxyKey] = api
@@ -614,7 +643,8 @@ ShellRoot {
     return [
       allowOwnService ? "own-service" : "no-own-service",
       barCapabilities ? "bar" : "no-bar",
-      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu"
+      shell.manifestHasKind(manifest, "menu") ? "menu" : "no-menu",
+      shell.pluginFirstPartyServiceIds(manifest, barCapabilities).join(",")
     ].join("|")
   }
 
@@ -672,17 +702,20 @@ ShellRoot {
       return barCapabilities && shell.pluginHasBarCapabilities(currentManifest())
     }
 
+    function firstPartyServiceAllowed(requestedId) {
+      var ids = shell.pluginFirstPartyServiceIds(currentManifest(), hasCurrentBarCapabilities())
+      return ids.indexOf(requestedId) !== -1
+    }
+
     // Construct the narrow service proxies before any plugin binding can call
     // firstPartyServiceFor(). Creating a QObject while evaluating that binding
     // makes QML re-enter the binding and report a loop on the caller's service
     // property, even though the resulting proxy is otherwise acyclic.
     var firstPartyServices = ({})
-    if (barCapabilities) {
-      var serviceIds = ["omarchy.idle", "omarchy.media", "omarchy.nightlight", "omarchy.notifications", "omarchy.remote-session", "omarchy.system-update"]
-      for (var i = 0; i < serviceIds.length; i++) {
-        var serviceId = serviceIds[i]
-        firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)
-      }
+    var serviceIds = shell.pluginFirstPartyServiceIds(manifest, barCapabilities)
+    for (var i = 0; i < serviceIds.length; i++) {
+      var serviceId = serviceIds[i]
+      firstPartyServices[serviceId] = shell.pluginFirstPartyServiceFor(cacheKey, key, serviceId)
     }
 
     var api = pluginShellApiComponent.createObject(null, {
@@ -698,7 +731,7 @@ ShellRoot {
       _firstPartyServiceLookup: function(requestedId) {
         if (allowOwnService && shell.pluginOwnsTarget(key, requestedId))
           return shell.pluginServiceFor(key, requestedId)
-        return hasCurrentBarCapabilities() ? (firstPartyServices[requestedId] || null) : null
+        return firstPartyServiceAllowed(requestedId) ? (firstPartyServices[requestedId] || null) : null
       },
       _barEntryShellLookup: function(ownerId, moduleName) {
         return hasCurrentBarCapabilities()
