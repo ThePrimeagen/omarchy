@@ -7,11 +7,38 @@ set -e
 
 if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
   exit 0
-elif read -r available_bytes < <(df --output=avail --block-size=1 / 2>/dev/null | tail -n 1) &&
+fi
+
+if read -r available_bytes < <(df --output=avail --block-size=1 / 2>/dev/null | tail -n 1) &&
   [[ $available_bytes =~ ^[0-9]+$ ]] &&
   (( available_bytes < 10 * 1024 * 1024 * 1024 )); then
   echo "$(omarchy-i18n update.needsFreeSpace 10)"
   exit 1
-else
-  exit 0
 fi
+
+read_uint() {
+  local value
+  [[ -r $1 ]] && read -r value <"$1" && [[ $value =~ ^[0-9]+$ ]] && printf '%s' "$value"
+}
+
+# Btrfs counts free space inside partly used data chunks in df, so a device
+# with no unallocated space can still pass the threshold while metadata cannot
+# allocate a new chunk.
+if [[ $(findmnt -no FSTYPE / 2>/dev/null) == "btrfs" ]]; then
+  uuid=$(findmnt -no UUID / 2>/dev/null)
+  allocation="/sys/fs/btrfs/$uuid/allocation"
+  device_bytes=$(df --output=size --block-size=1 / 2>/dev/null | tail -n 1)
+  if [[ $device_bytes =~ ^[0-9]+$ ]] &&
+    data_disk=$(read_uint "$allocation/data/disk_total") &&
+    metadata_disk=$(read_uint "$allocation/metadata/disk_total") &&
+    system_disk=$(read_uint "$allocation/system/disk_total") &&
+    metadata_total=$(read_uint "$allocation/metadata/total_bytes") &&
+    metadata_used=$(read_uint "$allocation/metadata/bytes_used") &&
+    (( device_bytes - data_disk - metadata_disk - system_disk < 1024 * 1024 * 1024 &&
+      metadata_total - metadata_used < 1024 * 1024 * 1024 )); then
+    echo "$(omarchy-i18n update.needsBtrfsSpace "sudo btrfs balance start -dusage=50 /")"
+    exit 1
+  fi
+fi
+
+exit 0
