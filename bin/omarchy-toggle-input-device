@@ -28,24 +28,47 @@ esac
 NAME_FILE="$HOME/.local/state/omarchy/toggles/hypr/$KIND-disabled-name"
 
 device="$("omarchy-hw-$KIND")"
+devices=()
+[[ -n $device ]] && devices+=("$device")
+
+# The kernel exposes a touchpad's mouse-emulation node as a sibling named
+# <base>-mouse. It has to be toggled with the touchpad or it keeps moving the
+# pointer and reporting fingers separately.
+if [[ $KIND == "touchpad" ]]; then
+  sibling=""
+  if [[ $device == *-touchpad ]]; then
+    sibling="${device%-touchpad}-mouse"
+  elif [[ $device == *-trackpad ]]; then
+    sibling="${device%-trackpad}-mouse"
+  fi
+  if [[ -n $sibling ]] && hyprctl devices -j | jq -r '.mice[].name' | grep -Fxq -- "$sibling"; then
+    devices+=("$sibling")
+  fi
+fi
 
 require_device() {
-  if [[ -z $device ]]; then
+  if (( ${#devices[@]} == 0 )); then
     echo "No $KIND device found" >&2
     exit 1
   fi
 
-  if [[ $device == *[[:cntrl:]]* ]]; then
-    echo "Invalid $KIND device name" >&2
-    exit 1
-  fi
+  local name
+  for name in "${devices[@]}"; do
+    if [[ $name == *[[:cntrl:]]* ]]; then
+      echo "Invalid $KIND device name" >&2
+      exit 1
+    fi
+  done
 }
 
 apply_device() {
   local enabled=$1
-  local quoted=${device//\\/\\\\}
-  quoted=${quoted//\"/\\\"}
-  hyprctl eval "hl.device({ name = \"$quoted\", enabled = $enabled })" >/dev/null
+  local name quoted
+  for name in "${devices[@]}"; do
+    quoted=${name//\\/\\\\}
+    quoted=${quoted//\"/\\\"}
+    hyprctl eval "hl.device({ name = \"$quoted\", enabled = $enabled })" >/dev/null
+  done
 }
 
 enable() {
@@ -65,7 +88,7 @@ disable() {
   require_device
   apply_device false
   mkdir -p "$(dirname "$NAME_FILE")"
-  printf '%s\n' "$device" >"$NAME_FILE"
+  printf '%s\n' "${devices[@]}" >"$NAME_FILE"
   if [[ $KIND == "touchpad" ]]; then
     omarchy-osd -i "$ICON" -m "$(omarchy-i18n input.touchpadDisabled)"
   else

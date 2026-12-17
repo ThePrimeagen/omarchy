@@ -4,6 +4,7 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+require_command jq
 require_command lua
 
 tmpdir=$(mktemp -d)
@@ -23,6 +24,7 @@ state_lua="$state_dir/touchpad-disabled.lua"
 cat >"$stub_dir/hyprctl" <<'EOF'
 #!/bin/bash
 case $1 in
+  devices) jq -n --arg mice "${MICE:-}" '{mice: [$mice | split(" ")[] | select(. != "") | {name: .}]}' ;;
   eval) printf '%s\n' "$2" >>"$HYPRCTL_LOG" ;;
   reload) printf 'reload\n' >>"$HYPRCTL_LOG" ;;
 esac
@@ -53,6 +55,7 @@ run_toggle() {
   HOME="$home_dir" \
     XDG_STATE_HOME="$xdg_decoy" \
     HYPRCTL_LOG="$log_file" \
+    MICE="${MICE:-}" \
     PATH="$stub_dir:$ROOT/bin:$PATH" \
     "$ROOT/bin/omarchy-toggle-input-device" "$@"
 }
@@ -98,6 +101,22 @@ run_toggle touchpad cycle
 [[ ! -s $log_file ]] || fail "cycle leaves a user-disabled touchpad off" "$(<"$log_file")"
 run_toggle touchpad on
 pass "cycle releases an enabled touchpad and leaves a disabled one off"
+
+stub_device touchpad 'msft0001:00-093a:0255-touchpad'
+mice='msft0001:00-093a:0255-touchpad msft0001:00-093a:0255-mouse'
+: >"$log_file"
+MICE="$mice" run_toggle touchpad off
+[[ $(<"$name_file") == $'msft0001:00-093a:0255-touchpad\nmsft0001:00-093a:0255-mouse' ]] ||
+  fail "touchpad disable persists the mouse sibling too" "$(<"$name_file")"
+grep -Fx 'hl.device({ name = "msft0001:00-093a:0255-touchpad", enabled = false })' "$log_file" >/dev/null ||
+  fail "touchpad disable disables the touchpad node"
+grep -Fx 'hl.device({ name = "msft0001:00-093a:0255-mouse", enabled = false })' "$log_file" >/dev/null ||
+  fail "touchpad disable disables the mouse sibling"
+MICE="$mice" run_toggle touchpad on
+[[ ! -e $name_file ]] || fail "touchpad enable clears both persisted names"
+[[ $(<"$log_file") == $'hl.device({ name = "msft0001:00-093a:0255-touchpad", enabled = false })\nhl.device({ name = "msft0001:00-093a:0255-mouse", enabled = false })\nhl.device({ name = "msft0001:00-093a:0255-touchpad", enabled = true })\nhl.device({ name = "msft0001:00-093a:0255-mouse", enabled = true })' ]] ||
+  fail "touchpad enable re-enables both the touchpad and its mouse sibling" "$(<"$log_file")"
+pass "touchpad toggle applies the mouse sibling together with the touchpad"
 
 : >"$log_file"
 stub_device touchscreen 'wacom-hid-52eb-finger'
@@ -245,7 +264,7 @@ reload_marker="$tmpdir/reload-executed"
 rm -f "$reload_marker"
 printf 'hl.device({ name = "trackpad"})os.execute("touch %s")--", enabled = false })\n' "$reload_marker" \
   >"$reload_state/touchpad-disabled.lua"
-printf 'elan-touchpad\n' >"$reload_state/touchpad-disabled-name"
+printf 'elan-touchpad\nelan-mouse\n' >"$reload_state/touchpad-disabled-name"
 
 HOME="$reload_home" XDG_STATE_HOME="$reload_home/.local/state" OMARCHY_PATH="$ROOT" lua - <<'LUA'
 local disabled = {}
@@ -257,9 +276,11 @@ hl = {
 }
 dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/bootstrap.lua")
 require("default.hypr.toggles")
-assert(#disabled == 1, "only the current name-file disable is applied")
+assert(#disabled == 2, "only the current name-file disables are applied")
 assert(disabled[1].name == "elan-touchpad", "disable uses the stored device name")
 assert(disabled[1].enabled == false)
+assert(disabled[2].name == "elan-mouse", "reload disables the stored mouse sibling too")
+assert(disabled[2].enabled == false)
 LUA
 [[ ! -e $reload_marker ]] || fail "a leftover legacy generated toggle Lua must not execute on reload"
 pass "reload excludes leftover legacy toggle Lua while applying the data disable"
