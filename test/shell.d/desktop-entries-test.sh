@@ -31,12 +31,21 @@ entry "$HOME/.nix-profile/share/applications/nix.desktop" 'NoDisplay=true'
 entry "$HOME/.local/share/applications/agent.desktop" 'X-Omarchy-Dock-Click=new'
 entry "$scratch/system/applications/agent.desktop" 'X-Omarchy-Dock-Click=workspace'
 entry "$scratch/system/applications/files.desktop" $'NoDisplay=true\nX-Omarchy-Dock-Click=workspace'
+entry "$HOME/.local/share/applications/hermes.desktop" 'Name=User Hermes'
+entry "$scratch/system/applications/hermes-desktop.desktop" 'Name=Packaged Hermes'
 
 actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
 hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' <<<"$actual")
-expected=$'user-hidden\nfiles\nnested-deeper-app\nnested-space name\nnot-hyprland\nquote" app\nvendor\nnix'
+expected=$'user-hidden\nfiles\nnested-deeper-app\nnested-space name\nnot-hyprland\nquote" app\nvendor\nnix\nhermes'
 [[ $hidden == "$expected" ]] || fail "hidden entries changed IDs, directory precedence, or desktop visibility: $hidden"
 pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desktop filters"
+
+rm "$scratch/system/applications/hermes-desktop.desktop"
+actual=$(bash "$ROOT/shell/services/desktop-entries.sh" 'Hyprland:Omarchy')
+hidden=$(awk -F'\t' '$1 == "hidden" { print $2 }' <<<"$actual")
+expected=${expected%$'\nhermes'}
+[[ $hidden == "$expected" ]] || fail "standalone user Hermes entry is hidden without the packaged launcher: $hidden"
+pass "Hermes is hidden only while a packaged hermes-desktop entry exists"
 
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"

@@ -101,3 +101,9 @@ awk -v desktop_names="$desktop_names" '
     }
   }
 ' "${files[@]}" 3< <(printf '%s\n' "${ids[@]}")
+
+# Hermes builds register their own `hermes` entry; hide it only while the
+# packaged hermes-desktop launcher it duplicates is installed.
+if [[ -n ${seen_ids[hermes]+set} && -n ${seen_ids[hermes-desktop]+set} ]]; then
+  printf 'hidden\t%s\n' hermes
+fi
