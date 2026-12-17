@@ -124,3 +124,31 @@ mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
 [[ ${#app_args[@]} == 2 && ${app_args[0]} == "--" && ${app_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${app_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
+
+# Terminal titles carry the command being run, so they must not satisfy
+# launch-or-focus or launch-signal, while app titles still do.
+cat >"$test_tmp/bin/hyprctl" <<STUB
+#!/bin/bash
+if [[ \${1:-} == clients ]]; then
+  printf '%s\n' '[{"address":"0x1","class":"com.mitchellh.ghostty","title":"Whatsapp Signal-test","tags":["terminal*"]},{"address":"0x2","class":"google-chrome","title":"Google Messages","tags":[]},{"address":"0x3","class":"Signal","title":"Signal","tags":[]}]'
+else
+  printf '%s\n' "\$*" >>"$test_tmp/dispatched"
+fi
+STUB
+cat >"$test_tmp/bin/setsid" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >"$test_tmp/launched"
+STUB
+chmod +x "$test_tmp/bin/hyprctl" "$test_tmp/bin/setsid"
+rm -f "$test_tmp/dispatched" "$test_tmp/launched"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-or-focus" Whatsapp -- echo launched
+[[ -f $test_tmp/launched && ! -e $test_tmp/dispatched ]] ||
+  fail "launch-or-focus does not match a terminal's title"
+pass "launch-or-focus does not match a terminal's title"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-or-focus" "Google Messages" -- echo launched
+grep -q 'address:0x2' "$test_tmp/dispatched" || fail "launch-or-focus still matches an app by title"
+pass "launch-or-focus still matches an app by title"
+rm -f "$test_tmp/dispatched"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-signal"
+grep -q 'address:0x3' "$test_tmp/dispatched" || fail "launch-signal ignores terminal titles and focuses Signal"
+pass "launch-signal ignores terminal titles and focuses Signal"
