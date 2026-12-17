@@ -121,7 +121,25 @@ fi
 omarchy-shell shell rescanPlugins >/dev/null
 
 if [[ -n $cloned_from && $was_enabled == "true" ]]; then
-  echo "Restored $cloned_from."
+  source_enabled=""
+  shell_plugins=$(omarchy-shell shell listPlugins)
+  if [[ -n $shell_plugins ]]; then
+    source_enabled=$(jq -r --arg id "$cloned_from" '
+      .[] | select(.id == $id) | .enabled
+    ' <<<"$shell_plugins")
+  fi
+  source_disabled="false"
+  shell_config=$(omarchy-shell shell listShellConfig)
+  if [[ -n $shell_config ]]; then
+    source_disabled=$(jq -r --arg id "$cloned_from" '
+      (.disabledPlugins // []) | index($id) != null
+    ' <<<"$shell_config")
+  fi
+  if [[ $source_enabled == "true" && $source_disabled != "true" ]]; then
+    echo "Restored $cloned_from."
+  else
+    echo "$cloned_from stays disabled. Enable it with: omarchy plugin enable $cloned_from"
+  fi
 elif [[ $was_enabled == "true" ]]; then
   echo "Plugin was enabled and was unloaded from omarchy-shell."
 fi

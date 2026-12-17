@@ -21,8 +21,27 @@ elif [[ $* == *"listPlugins"* ]]; then
   if [[ ${FAKE_NO_DISCOVERY:-0} == 1 ]]; then
     printf '[]\n'
   else
-    find "$HOME/.config/omarchy/plugins" -mindepth 2 -maxdepth 2 -name manifest.json -print0 |
-      xargs -0 -r jq -s 'map({id: .id, enabled: true})'
+    config=${FAKE_SHELL_CONFIG:-'{}'}
+    omarchy-plugin-catalog | jq --argjson config "$config" '
+      map(
+        . as $plugin
+        | {
+            id: $plugin.id,
+            enabled: (
+              if $plugin.firstParty then
+                if ($plugin.kinds | index("bar-widget")) != null then
+                  ([($config.bar.layout // {})[]? | .[]?
+                    | if type == "object" then .id else . end]
+                    | index($plugin.id)) != null
+                else
+                  (($config.disabledPlugins // []) | index($plugin.id)) == null
+                end
+              else true
+              end
+            )
+          }
+      )
+    '
   fi
 elif [[ $* == *"setPluginEnabled"* ]]; then
   printf 'omarchy-shell %s\n' "$*" >>"$FAKE_CALLS"
@@ -111,12 +130,38 @@ pass "clone preserves and enables multi-kind plugins"
 
 remove_output=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   FAKE_CALLS="$CALLS" OMARCHY_TEST_ROOT="$ROOT" \
+  FAKE_SHELL_CONFIG='{"bar":{"layout":{"left":[{"id":"omarchy.menu"}]}}}' \
   omarchy-plugin-remove tester.menu --yes)
 grep -qx 'omarchy-shell shell setPluginEnabled tester.menu false' "$CALLS" ||
   fail "removing an enabled clone does not disable it first"
 grep -q 'Restored omarchy.menu.' <<<"$remove_output" ||
   fail "removing a clone does not report its restored source"
 pass "removing an enabled clone goes through plugin disable and reports its source"
+
+clone_plugin omarchy.reminders >/dev/null
+remove_output=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  FAKE_CALLS="$CALLS" OMARCHY_TEST_ROOT="$ROOT" \
+  FAKE_SHELL_CONFIG='{"disabledPlugins":["omarchy.reminders"]}' \
+  omarchy-plugin-remove tester.reminders --yes)
+grep -q 'omarchy.reminders stays disabled.' <<<"$remove_output" &&
+  grep -q 'omarchy plugin enable omarchy.reminders' <<<"$remove_output" ||
+  fail "removing a clone of a disabled source does not say it stays disabled" "$remove_output"
+if grep -q 'Restored omarchy.reminders.' <<<"$remove_output"; then
+  fail "removing a clone of a disabled source falsely reports a restore" "$remove_output"
+fi
+pass "removing a clone of a disabled source leaves it disabled and says so"
+
+clone_plugin omarchy.menu >/dev/null
+remove_output=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  FAKE_CALLS="$CALLS" OMARCHY_TEST_ROOT="$ROOT" \
+  FAKE_SHELL_CONFIG='{"bar":{"layout":{"left":[{"id":"omarchy.menu"}]}},"disabledPlugins":["omarchy.menu"]}' \
+  omarchy-plugin-remove tester.menu --yes)
+grep -q 'omarchy.menu stays disabled.' <<<"$remove_output" ||
+  fail "removing a widget clone of a disabled multi-kind source does not say it stays disabled" "$remove_output"
+if grep -q 'Restored omarchy.menu.' <<<"$remove_output"; then
+  fail "removing a widget clone back in the bar but still disabled falsely reports a restore" "$remove_output"
+fi
+pass "a multi-kind source back in the bar but still disabled is not reported as restored"
 
 require_command script
 mkdir -p "$TMPDIR/empty-home/.config/omarchy/plugins"
