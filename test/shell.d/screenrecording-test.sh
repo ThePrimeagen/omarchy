@@ -4,8 +4,11 @@ set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
 
+require_command python3
+
 tmp_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir"' EXIT
+overlay_pids=()
+trap 'kill -9 "${overlay_pids[@]}" 2>/dev/null || true; rm -rf "$tmp_dir"' EXIT
 
 stub_bin="$tmp_dir/bin"
 mkdir -p "$stub_bin"
@@ -693,6 +696,56 @@ fi
   fail "stop signals nothing when the saved pid is stale" "$(<"$helper_calls")"
 [[ -e $recording_flag ]] || fail "the other recorder keeps recording"
 pass "a stale saved pid leaves every other recorder alone"
+
+# A leftover overlay that ignores TERM must still be killed by a stop with no
+# recorder running, and only ffplay's overlay is matched, not a process that
+# merely mentions WebcamOverlay.
+process_alive() {
+  local stat
+  [[ -r /proc/$1/stat ]] || return 1
+  stat=$(<"/proc/$1/stat") 2>/dev/null || return 1
+  stat=${stat##*) }
+  [[ ${stat:0:1} != "Z" ]]
+}
+
+overlay_runtime="$tmp_dir/overlay-runtime"
+decoy_runtime="$tmp_dir/decoy-runtime"
+overlay_ready="$tmp_dir/overlay-ready"
+mkdir -p "$overlay_runtime" "$decoy_runtime"
+rm -f "$recording_flag"
+(exec -a ffplay python3 -c 'import signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); open(sys.argv[2], "w").close(); time.sleep(60)' WebcamOverlay "$overlay_ready") &
+overlay_pid=$!
+(exec -a bash python3 -c 'import time; time.sleep(60)' WebcamOverlay) &
+decoy_pid=$!
+disown "$overlay_pid" "$decoy_pid"
+overlay_pids=("$overlay_pid" "$decoy_pid")
+for _ in {1..50}; do
+  [[ -e $overlay_ready ]] && break
+  sleep 0.1
+done
+[[ -e $overlay_ready ]] || fail "a TERM-ignoring WebcamOverlay stand-in started"
+
+status=0
+XDG_RUNTIME_DIR="$overlay_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
+  OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --stop-recording >/dev/null 2>&1 || status=$?
+(( status == 0 )) || fail "--stop-recording succeeds after clearing a leftover overlay" "$status"
+if process_alive "$overlay_pid"; then
+  fail "--stop-recording kills a TERM-ignoring WebcamOverlay with no recorder"
+fi
+process_alive "$decoy_pid" ||
+  fail "webcam cleanup spares a process that only mentions WebcamOverlay"
+pass "--stop-recording kills a TERM-ignoring overlay without touching other processes"
+
+status=0
+XDG_RUNTIME_DIR="$decoy_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
+  OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --stop-recording >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "--stop-recording exits 1 with no recorder and no overlay" "$status"
+process_alive "$decoy_pid" ||
+  fail "webcam cleanup spares a process that only mentions WebcamOverlay"
+kill -9 "$overlay_pid" "$decoy_pid" 2>/dev/null || true
+pass "--stop-recording exits 1 when no recorder or overlay remains"
 
 # Without a saved pid (a recording started before the pid was saved), status
 # and stop select every recorder the user runs, as the bar and the menu do.

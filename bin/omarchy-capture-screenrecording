@@ -141,8 +141,23 @@ start_webcam_overlay() {
 }
 
 cleanup_webcam() {
-  pkill -f "WebcamOverlay" 2>/dev/null
+  # Match the overlay's own command line so the pattern cannot hit a shell
+  # that merely mentions WebcamOverlay.
+  local pattern='^ffplay.*WebcamOverlay' waited=0
+  if ! pgrep -f "$pattern" >/dev/null 2>&1; then
+    rm -f "$REGION_FILE"
+    return 1
+  fi
+
+  pkill -f "$pattern" 2>/dev/null
+  # A camera that never delivers a frame leaves ffplay unable to handle TERM.
+  while pgrep -f "$pattern" >/dev/null 2>&1 && ((waited < 10)); do
+    sleep 0.1
+    ((waited++))
+  done
+  pkill -9 -f "$pattern" 2>/dev/null
   rm -f "$REGION_FILE"
+  return 0
 }
 
 cap_resolution() {
@@ -664,7 +679,7 @@ fi
     if screenrecording_active; then
       stop_screenrecording
     elif [[ $STOP_RECORDING == "true" ]]; then
-      exit 1
+      cleanup_webcam || exit 1
     else
       rm -f "$CANCEL_FILE"
       echo $$ >"$STARTING_FILE"
