@@ -99,11 +99,12 @@ reset_entries() {
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
 # the watcher discards it as somebody else's crash before anything under test.
 crash_entry() {
-  local comm="$1" exe="$2"
+  local comm="$1" exe="$2" cmdline="${3:-}"
 
-  jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
+  jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" --arg cmdline "$cmdline" \
     '{_UID: $uid, COREDUMP_COMM: $comm, COREDUMP_PID: "4242",
-      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}
+     + (if $cmdline != "" then {COREDUMP_CMDLINE: $cmdline} else {} end)' >>"$JOURNAL_ENTRIES"
 }
 
 # The stubbed journalctl ends after the entries, so the watcher's loop ends too.
@@ -177,6 +178,21 @@ run_watch
 grep -Fq "/usr/local/bin/cmTC_ec671" "$NOTIFY_LOG" ||
   fail "a binary with the same name outside CMake's probe directories still announces"
 pass "only CMake probe paths suppress crash notifications"
+
+# Electron and Chromium utility children run the app's own binary, so their
+# crashes carry the app's name; only the command line marks them as subprocesses.
+reset_entries
+crash_entry antigravity-ide /usr/bin/antigravity-ide "/proc/self/exe --type=utility --utility-sub-type=node.mojom.NodeService"
+crash_entry utility-extra /usr/bin/utility-extra "/usr/bin/utility-extra --type=utility-extra"
+crash_entry control-app /usr/bin/control-app "/usr/bin/control-app"
+run_watch
+! announced antigravity-ide ||
+  fail "an Electron utility subprocess crash announces itself as a main app crash"
+announced control-app ||
+  fail "skipping utility crashes drops the main process crash after it"
+announced utility-extra ||
+  fail "the utility check matches arguments that merely start with --type=utility"
+pass "Electron utility subprocess crashes are skipped while main crashes still announce"
 
 # The diagnosis tells the user to mute the name the toast showed them, so the
 # toast has to show the name the watcher checks. COMM is truncated to 15

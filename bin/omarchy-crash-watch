@@ -162,7 +162,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe cmdline signal user_unit rt_us cd_us < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -173,6 +173,7 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_COMM | field),
               (.COREDUMP_PID | field),
               (.COREDUMP_EXE | field),
+              (.COREDUMP_CMDLINE | field),
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
@@ -209,6 +210,10 @@ journalctl -f -n 0 -o json \
 
     # CMake handles failed try_run probes itself and continues configuring.
     [[ $exe =~ ^/(.*/)?CMakeFiles/(CMakeScratch/TryCompile-[^/]+|CMakeTmp)/([^/]+/)?cmTC_[[:xdigit:]]{5}$ ]] && continue
+
+    # Electron/Chromium utility children run the app's own binary, so a crash
+    # is named after the app even though the main process keeps running.
+    [[ " $cmdline " == *" --type=utility "* ]] && continue
 
     # The toast only offers a diagnosis, so it has nothing to offer until an
     # agent is chosen. Checked per crash, not at startup, so picking one takes
