@@ -332,6 +332,19 @@ fi
 [[ ! -e $settings_file ]] || fail "monitor persist saves nothing when it refuses"
 pass "monitor persist refuses a setting that would misconfigure the monitor"
 
+# An identity whose description carries literal \xNN EDID escape text is
+# saved unchanged so the settings loader, which matches that same literal
+# text, finds it.
+fresh
+mkdir -p "$state_dir/monitors"
+printf '0\tDP-1\tGWD ARZOPA u\\xddF\\x16+[S0001\n' >"$state_dir/monitors/workspaces"
+HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-hyprland-monitor-persist" DP-1 1 1920x1080@60 100x0 1
+expected=$'1920x1080@60\t100x0\t1\t1\tGWD ARZOPA u\\xddF\\x16+[S0001'
+[[ $(<"$settings_file") == "$expected" ]] ||
+  fail "monitor persist keeps literal EDID escapes in the identity" "actual: $(od -c "$settings_file")"
+pass "monitor persist keeps literal EDID escapes in the identity"
+
 # An older monitors.lua gets the new template on top and keeps everything that
 # isn't one of Omarchy's own lines, exactly as written: rules, changed values,
 # block comments, conditionals.

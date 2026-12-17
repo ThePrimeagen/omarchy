@@ -40,15 +40,17 @@ identity=$(omarchy-hyprland-monitor-identity "$output")
 mkdir -p "${settings%/*}"
 touch "$settings"
 tmp=$(mktemp "$settings.XXXXXX")
-awk -F'\t' -v OFS='\t' -v identity="$identity" -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
-  $NF == identity {
+# Pass identity through the environment: awk -v expands backslash escapes,
+# which would corrupt identities containing literal \xNN EDID sequences.
+identity="$identity" awk -F'\t' -v OFS='\t' -v mode="$mode" -v position="$position" -v scale="$scale" -v transform="$transform" '
+  $NF == ENVIRON["identity"] {
     if (mode == "") mode = $1
     if (position == "") position = $2
     if (transform == "" && NF > 4) transform = $4
     next
   }
   { print }
-  END { print mode, position, scale, transform, identity }
+  END { print mode, position, scale, transform, ENVIRON["identity"] }
 ' "$settings" >"$tmp"
 mv "$tmp" "$settings"
 
