@@ -52,6 +52,16 @@ def daemon_running():
     return False
 
 
+DROPBOX_IGNORED_ATTR = "user.com.dropbox.ignored"
+
+
+def is_dropbox_ignored(path):
+  try:
+    return os.getxattr(path, DROPBOX_IGNORED_ATTR, follow_symlinks=False).strip() == b"1"
+  except OSError:
+    return False
+
+
 def scan_dropbox(path, limit):
   total = 0
   counter = 0
@@ -60,12 +70,17 @@ def scan_dropbox(path, limit):
   try:
     for root, dirs, files in os.walk(path):
       # Internal metadata and staged downloads are not account files or stored usage.
-      dirs[:] = [name for name in dirs if not (root == path and name in internal_names) and not os.path.islink(os.path.join(root, name))]
+      dirs[:] = [
+        name for name in dirs
+        if not (root == path and name in internal_names)
+        and not os.path.islink(os.path.join(root, name))
+        and not is_dropbox_ignored(os.path.join(root, name))
+      ]
       for name in files:
         if root == path and name in internal_names:
           continue
         file_path = os.path.join(root, name)
-        if os.path.islink(file_path):
+        if os.path.islink(file_path) or is_dropbox_ignored(file_path):
           continue
         try:
           stat = os.stat(file_path)
