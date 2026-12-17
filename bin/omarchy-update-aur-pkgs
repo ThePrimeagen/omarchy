@@ -122,6 +122,13 @@ if (( ${#eligible_explicit[@]} > 0 )); then
     ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
     echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
     yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs" || exit 1
+    # yay keeps every built archive in its clone, so trim each clone to the two
+    # newest versions like the pacman cache.
+    for pkg in "${eligible_explicit[@]}"; do
+      clone="${XDG_CACHE_HOME:-$HOME/.cache}/yay/$pkg"
+      [[ -d $clone ]] || continue
+      paccache -rqk2 -c "$clone" || true
+    done
     echo
   else
     echo -e "\e[31m\n$(omarchy-i18n update.aurUnavailable)\e[0m"
