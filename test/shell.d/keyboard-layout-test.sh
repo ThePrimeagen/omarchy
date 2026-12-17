@@ -144,6 +144,7 @@ assertEqual(model.isTypedKeyboard('hl-virtual-keyboard-1'), false, 'the keyboard
 assertEqual(model.isTypedKeyboard('acer-wmi-hotkeys'), false, 'vendor WMI hotkeys are not a keyboard')
 assertEqual(model.isTypedKeyboard('acer-wireless-radio-control'), false, 'vendor radio controls are not a keyboard')
 assertEqual(model.isTypedKeyboard('asus-wmi-hotkeys-1'), false, 'a duplicate vendor hotkey device is not a keyboard')
+assertEqual(model.isTypedKeyboard('wh-1000xm4-(avrcp)'), false, 'a Bluetooth AVRCP media remote is not a keyboard')
 assertEqual(model.isTypedKeyboard('dell-wmi'), true, 'an unrecognized device stays available')
 assertEqual(model.isTypedKeyboard('logitech-k380'), true, 'an external keyboard stays available')
 assertEqual(model.isTypedKeyboard(''), true, 'a keyboard reporting no name is left where it was found')
