@@ -6,7 +6,11 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 require_command lua
 
-ROOT="$ROOT" lua -E - <<'LUA' || fail "screenshot picker leaves the user's binds on its keys alone"
+OMARCHY_CAPTURE_REGION_PICKER=1 sleep 60 &
+picker_pid=$!
+trap 'kill "$picker_pid" 2>/dev/null; [[ -n ${stub_bin:-} ]] && rm -rf "$stub_bin"' EXIT
+
+PICKER_PID=$picker_pid UNRELATED_PID=$$ ROOT="$ROOT" lua -E - <<'LUA' || fail "screenshot picker leaves the user's binds on its keys alone"
 local binds = {}
 local handlers = {}
 
@@ -68,15 +72,29 @@ local function enabled_picker_binds()
   return count
 end
 
+local picker_pid = tonumber(os.getenv("PICKER_PID"))
+local unrelated_pid = tonumber(os.getenv("UNRELATED_PID"))
+local other = { namespace = "selection", address = "0xother", pid = unrelated_pid }
+
+local function picker_layer(address)
+  return { namespace = "selection", address = address, pid = picker_pid }
+end
+
 local function use_picker()
-  handlers["layer.opened"]({ namespace = "selection" })
-  handlers["layer.opened"]({ namespace = "selection" })
+  handlers["layer.opened"](other)
+  assert(enabled_picker_binds() == 0, "another client's selection layer leaves the picker's binds off")
+
+  handlers["layer.opened"](picker_layer("0x1"))
+  handlers["layer.opened"](picker_layer("0x2"))
   assert(enabled_picker_binds() == 8, "the picker enables its eight binds while open")
 
-  handlers["layer.closed"]({ namespace = "selection" })
+  handlers["layer.closed"](other)
+  assert(enabled_picker_binds() == 8, "another client's selection layer closing does not disable the picker")
+
+  handlers["layer.closed"](picker_layer("0x1"))
   assert(enabled_picker_binds() == 8, "the picker keeps its binds while a layer is still open")
 
-  handlers["layer.closed"]({ namespace = "selection" })
+  handlers["layer.closed"](picker_layer("0x2"))
   assert(enabled_picker_binds() == 0, "the picker disables its binds once every layer closes")
 end
 
@@ -94,9 +112,9 @@ hl.unbind("TAB")
 use_picker()
 assert(#binds == 9, "the picker binds a chord again after something else unbinds it")
 
-handlers["layer.opened"]({ namespace = "selection" })
+handlers["layer.opened"](picker_layer("0x3"))
 hl.unbind("RETURN")
-handlers["layer.closed"]({ namespace = "selection" })
+handlers["layer.closed"](picker_layer("0x3"))
 assert(enabled_picker_binds() == 0, "the picker closes cleanly after a chord is unbound while open")
 LUA
 
@@ -104,7 +122,6 @@ pass "screenshot picker leaves the user's binds on its keys alone"
 
 # A bare click on a monitor other than the focused one snaps to that monitor.
 stub_bin=$(mktemp -d)
-trap 'rm -rf "$stub_bin"' EXIT
 
 cat >"$stub_bin/hyprctl" <<'STUB'
 #!/bin/bash

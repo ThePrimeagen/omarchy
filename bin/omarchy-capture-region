@@ -139,25 +139,35 @@ geo_at_cursor() {
 # Keyboard control while slurp is open: binds scoped to slurp's layer
 # surface (default/hypr/bindings/utilities.lua) invoke these modes. The
 # --take-* modes flag the intent with a marker file and dismiss slurp.
+# Only the slurp this script launched carries the tag, so another client's
+# "selection" layer keeps its keys and another slurp keeps running.
+tagged_picker_pids() {
+  local pid
+  for pid in $(pgrep -x slurp); do
+    grep -qzx 'OMARCHY_CAPTURE_REGION_PICKER=1' "/proc/$pid/environ" 2>/dev/null && echo "$pid"
+  done
+}
+
+if [[ ${1:-} == "--take-fullscreen" || ${1:-} == "--take-window" || ${1:-} == "--select-window" ]]; then
+  mapfile -t picker_pids < <(tagged_picker_pids)
+  (( ${#picker_pids[@]} )) || exit 0
+fi
+
 if [[ ${1:-} == "--take-fullscreen" ]]; then
-  pgrep -x slurp >/dev/null || exit 0
   touch "$FULLSCREEN_MARKER"
-  pkill -x slurp
+  kill "${picker_pids[@]}" 2>/dev/null
   exit 0
 fi
 
 if [[ ${1:-} == "--take-window" ]]; then
-  pgrep -x slurp >/dev/null || exit 0
   touch "$WINDOW_MARKER"
-  pkill -x slurp
+  kill "${picker_pids[@]}" 2>/dev/null
   exit 0
 fi
 
 # Warps the cursor to another window's center, so slurp's own hover
 # highlight tracks the selection.
 if [[ ${1:-} == "--select-window" ]]; then
-  pgrep -x slurp >/dev/null || exit 0
-
   direction=${2:-}
   pos=$(hyprctl cursorpos)
   origin_x=${pos%,*}
@@ -294,7 +304,7 @@ done
 pick() {
   local selection
   rm -f "$FULLSCREEN_MARKER" "$WINDOW_MARKER"
-  selection=$(slurp "$@" 2>/dev/null)
+  selection=$(OMARCHY_CAPTURE_REGION_PICKER=1 slurp "$@" 2>/dev/null)
 
   if [[ -z $selection && -e $FULLSCREEN_MARKER ]]; then
     rm -f "$FULLSCREEN_MARKER"
