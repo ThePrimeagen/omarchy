@@ -40,6 +40,10 @@ else
   } >"$SYSTEM_INFO"
 fi
 
+scrub_network() {
+  sed -E '/\[UFW BLOCK\]/d; s/\b([0-9a-fA-F]{2}[:-]){5,7}[0-9a-fA-F]{2}\b/<mac>/g; s/\b((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\b/<ip>/g; s/\b([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b/<ip>/g; s/\b[0-9a-fA-F]{1,4}(:[0-9a-fA-F]{0,4})*::[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4})*/<ip>/g; s/(^|[^0-9a-fA-F:])::[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4})*/\1<ip>/g'
+}
+
 same_or_prefix_log() {
   local a="$1" b="$2" size_a size_b min_size
   [[ -s $a && -s $b ]] || return 1
@@ -99,7 +103,7 @@ install)
 this-boot)
   # Combine system info with boot logs
   cat "$SYSTEM_INFO" >"$TEMP_LOG"
-  journalctl -b 0 >>"$TEMP_LOG" 2>/dev/null
+  journalctl -b 0 2>/dev/null | scrub_network >>"$TEMP_LOG"
 
   if [[ ! -s $TEMP_LOG ]]; then
     echo "Error: No logs found for current boot"
@@ -112,7 +116,7 @@ this-boot)
 last-boot)
   # Combine system info with previous boot logs
   cat "$SYSTEM_INFO" >"$TEMP_LOG"
-  journalctl -b -1 >>"$TEMP_LOG" 2>/dev/null
+  journalctl -b -1 2>/dev/null | scrub_network >>"$TEMP_LOG"
 
   if [[ ! -s $TEMP_LOG ]]; then
     echo "Error: No logs found for previous boot"

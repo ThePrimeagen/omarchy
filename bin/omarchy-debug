@@ -29,10 +29,14 @@ done
 LOG_FILE=$(mktemp /tmp/omarchy-debug.XXXXXX.log)
 trap 'rm -f "$LOG_FILE"' EXIT
 
+scrub_network() {
+  sed -E '/\[UFW BLOCK\]/d; s/\b([0-9a-fA-F]{2}[:-]){5,7}[0-9a-fA-F]{2}\b/<mac>/g; s/\b((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\b/<ip>/g; s/\b([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b/<ip>/g; s/\b[0-9a-fA-F]{1,4}(:[0-9a-fA-F]{0,4})*::[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4})*/<ip>/g; s/(^|[^0-9a-fA-F:])::[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4})*/\1<ip>/g'
+}
+
 if [[ $NO_SUDO = "true" ]]; then
   DMESG_OUTPUT="(skipped - --no-sudo flag used)"
 else
-  DMESG_OUTPUT="$(sudo dmesg)"
+  DMESG_OUTPUT="$(sudo dmesg | scrub_network)"
 fi
 
 cat > "$LOG_FILE" <<EOF
@@ -60,7 +64,7 @@ $DMESG_OUTPUT
 =========================================
 JOURNALCTL (CURRENT BOOT, WARNINGS+ERRORS)
 =========================================
-$(journalctl -b -p 4..1)
+$(journalctl -b -p 4..1 | scrub_network)
 
 =========================================
 INSTALLED PACKAGES
