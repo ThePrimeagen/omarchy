@@ -69,6 +69,13 @@ require_command() {
   command -v "$command" >/dev/null || fail "required command is available: $command"
 }
 
+# Commands that refuse to run as root cannot be exercised by a root test run.
+require_unprivileged() {
+  (( EUID != 0 )) && return 0
+  skip "running as root, where $1 refuses to run; skipping"
+  exit 0
+}
+
 # WAYLAND_DISPLAY proves the variable was inherited, not that the compositor
 # answers. Sandboxes pass the environment through while blocking
 # $XDG_RUNTIME_DIR, so Quickshell clears a bare variable check and then aborts

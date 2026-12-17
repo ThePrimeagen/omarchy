@@ -83,6 +83,33 @@ steps_run() {
   cut -d' ' -f1 "$test_tmp/steps"
 }
 
+# A root launch would run mise, hooks and AUR builds as root and leave the
+# files they create in the user's home root-owned, so refuse before any step.
+root_runner=()
+can_run_as_root=1
+if (( EUID != 0 )); then
+  if command -v unshare >/dev/null && unshare --user --map-root-user true 2>/dev/null; then
+    root_runner=(unshare --user --map-root-user)
+  else
+    can_run_as_root=0
+    skip "no unprivileged user namespace; skipping the root update refusal"
+  fi
+fi
+if (( can_run_as_root )); then
+  : >"$test_tmp/steps"
+  root_status=0
+  "${root_runner[@]}" env STEP_LOG="$test_tmp/steps" PATH="$stub_bin:$PATH" OMARCHY_UPDATE_LOGGED=1 \
+    "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$test_tmp/root.out" 2>"$test_tmp/root.err" || root_status=$?
+  (( root_status == 1 )) ||
+    fail "a root update is refused" "status $root_status: $(<"$test_tmp/root.err")"
+  [[ ! -s $test_tmp/steps ]] ||
+    fail "a refused root update runs no steps" "$(<"$test_tmp/steps")"
+  grep -q "normal user" "$test_tmp/root.err" ||
+    fail "a refused root update explains to run as the normal user" "$(<"$test_tmp/root.err")"
+  pass "omarchy-update refuses to run as root before any step"
+fi
+require_unprivileged omarchy-update
+
 # Every step of a whole update, in order. $1 asks for the one a person confirms;
 # an empty $2 leaves out the shell restart, for an update with nothing to migrate.
 # Stay Awake bookends the work, so it is here twice.

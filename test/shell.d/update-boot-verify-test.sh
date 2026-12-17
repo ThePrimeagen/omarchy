@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
+require_unprivileged omarchy-update
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
 
 # omarchy update's boot check through the real omarchy-update-boot, dispatcher

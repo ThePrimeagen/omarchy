@@ -3,6 +3,7 @@
 set -euo pipefail
 
 source "$(dirname "$0")/base-test.sh"
+require_unprivileged omarchy-update
 
 unset GUM_STATUS
 unset OMARCHY_UPDATE_FORCE

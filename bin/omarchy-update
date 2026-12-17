@@ -4,9 +4,13 @@
 # omarchy:alias=omarchy up
 # omarchy:args=[-y]
 # omarchy:examples=omarchy update | omarchy update -y
-# omarchy:requires-sudo=true
 
 set -e
+
+if (( EUID == 0 )); then
+  echo "Error: run omarchy update as your normal user; it asks for sudo when it needs it." >&2
+  exit 1
+fi
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
