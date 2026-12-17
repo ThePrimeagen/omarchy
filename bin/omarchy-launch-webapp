@@ -11,35 +11,100 @@ chromium* | google-chrome* | brave* | microsoft-edge* | opera* | vivaldi* | heli
 *) browsers=(google-chrome.desktop chromium.desktop) ;;
 esac
 
+# Parse a desktop entry Exec= value into the command line it stands for:
+# undo string escapes, split on unquoted whitespace with double quotes, expand
+# or drop field codes, and drop a trailing -- so --app= stays an option.
+parse_exec() {
+  local raw=$1 name=$2 entry=$3 i=0 c n v="" a="" s=0 q=0 tok out j
+  local -a t=() r=()
+  while (( i < ${#raw} )); do
+    c=${raw:i:1} n=${raw:i+1:1}
+    if [[ $c == "\\" ]]; then
+      case $n in s) c=" " ;; n) c=$'\n' ;; t) c=$'\t' ;; r) c=$'\r' ;; "\\") c="\\" ;; *) c="\\$n" ;; esac
+      (( i++ ))
+    fi
+    v+=$c
+    (( i++ ))
+  done
+  i=0
+  while (( i < ${#v} )); do
+    c=${v:i:1} n=${v:i+1:1}
+    if (( q )); then
+      if [[ $c == "\\" ]]; then
+        case $n in '"' | "\\" | '$' | '`') a+=$n ;; *) a+="\\$n" ;; esac
+        (( i += 2 ))
+      else
+        [[ $c == '"' ]] && q=0 || a+=$c
+        (( i++ ))
+      fi
+    elif [[ $c == " " || $c == $'\t' || $c == $'\n' ]]; then
+      (( s )) && { t+=("$a"); a=""; s=0; }
+      (( i++ ))
+    elif [[ $c == '"' ]]; then
+      q=1 s=1
+      (( i++ ))
+    elif [[ $c == "\\" ]]; then
+      s=1 a+=$n
+      (( i += 2 ))
+    else
+      s=1 a+=$c
+      (( i++ ))
+    fi
+  done
+  (( s )) && t+=("$a")
+  for tok in "${t[@]}"; do
+    out="" j=0
+    while (( j < ${#tok} )); do
+      c=${tok:j:1} n=${tok:j+1:1}
+      if [[ $c == "%" ]]; then
+        case $n in "%") out+="%" ;; f | F | u | U | d | D | n | N | v | m | i) ;; c) out+=$name ;; k) out+=$entry ;; *) out+="%$n" ;; esac
+        (( j += 2 ))
+      else
+        out+=$c
+        (( j++ ))
+      fi
+    done
+    [[ -n $out || -z $tok ]] && r+=("$out")
+  done
+  (( ${#r[@]} > 0 )) && [[ ${r[-1]} == "--" ]] && unset 'r[-1]'
+  parsed_exec=("${r[@]}")
+}
+
 # Read Exec= from the same data dirs omarchy-cmd-default-browser searched, as
 # omarchy-launch-browser does, so a browser it resolved is one this can start.
 IFS=: read -ra data_dirs <<<"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-browser_exec=""
+browser_cmd=()
+browser_exec_line=""
+browser_name=""
 for browser in "${browsers[@]}"; do
   for data_dir in "${data_dirs[@]}"; do
     entry="$data_dir/applications/$browser"
     [[ -f $entry ]] || continue
     while IFS= read -r line || [[ -n $line ]]; do
       line=${line%$'\r'}
-      if [[ $line == Exec=* ]]; then
-        browser_exec=${line#Exec=}
-        browser_exec=${browser_exec%% *}
-        break
+      if [[ -z $browser_exec_line && $line == Exec=* ]]; then
+        browser_exec_line=${line#Exec=}
+      elif [[ -z $browser_name && $line == Name=* ]]; then
+        browser_name=${line#Name=}
       fi
     done <"$entry"
     break 2
   done
 done
+if [[ -n $browser_exec_line ]]; then
+  parse_exec "$browser_exec_line" "$browser_name" "$entry"
+  browser_cmd=("${parsed_exec[@]}")
+fi
 
 # Handing an empty command to omarchy-launch-app surfaces as "Command not found: \"\"",
 # which fails a keybinding silently. A web app runs in a Chromium-based
 # browser, so say that rather than claiming no browser is set.
-if [[ -z $browser_exec ]]; then
+if (( ${#browser_cmd[@]} == 0 )) || [[ -z ${browser_cmd[0]} ]]; then
   echo "omarchy-launch-webapp: web apps need a Chromium-based browser; install Chromium with 'omarchy install browser chromium'" >&2
   omarchy-notification-send -u critical -g 󰖟 "$(omarchy-i18n browser.webappNeedsChromium)" "$(omarchy-i18n browser.webappNeedsChromiumHint)"
   exit 1
 fi
 
-if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
+if ! omarchy-cmd-browser-handoff "${browser_cmd[@]}" --app="$1" "${@:2}"; then
+  exec setsid omarchy-launch-app -- "${browser_cmd[@]}" --app="$1" "${@:2}"
 fi
