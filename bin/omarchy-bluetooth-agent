@@ -1,0 +1,45 @@
+#!/bin/bash
+
+# omarchy:summary=Run the Bluetooth pairing agent and restart it when bluetoothd is replaced
+# omarchy:group=bluetooth
+# omarchy:hidden=true
+
+# bt-agent registers with whichever bluetoothd owns org.bluez when it starts. If
+# that daemon is killed and replaced, the new daemon has no default agent while
+# bt-agent stays alive, so Restart=on-failure never brings it back. Watch
+# org.bluez lose its owner and exit so the unit starts a fresh agent.
+
+agent_pid=
+monitor_pid=
+watcher_pid=
+
+cleanup() {
+  trap - EXIT TERM INT
+  kill -KILL "$watcher_pid" "$monitor_pid" "$agent_pid" 2>/dev/null
+  wait 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 1' TERM INT
+
+# arg2='' matches only losing the name, not the replacement daemon acquiring it.
+coproc BLUEZ {
+  exec dbus-monitor --system \
+    "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez',arg2=''"
+}
+monitor_pid=$BLUEZ_PID
+monitor_fd=${BLUEZ[0]}
+
+/usr/bin/bt-agent -c NoInputNoOutput &
+agent_pid=$!
+
+(
+  while IFS= read -r line <&"$monitor_fd"; do
+    if [[ $line == *member=NameOwnerChanged* ]]; then
+      break
+    fi
+  done
+  kill -KILL "$agent_pid" 2>/dev/null
+) &
+watcher_pid=$!
+
+wait "$agent_pid"

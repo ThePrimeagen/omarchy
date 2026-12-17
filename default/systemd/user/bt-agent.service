@@ -16,9 +16,11 @@ ExecCondition=/usr/bin/systemctl is-active --quiet bluetooth.service
 # is only `pairable: true` when the user explicitly opens the omarchy
 # bluetoothPanel and starts scanning; outside that window bluez refuses
 # inbound pair attempts at a lower layer.
-ExecStart=/usr/bin/bt-agent -c NoInputNoOutput
+ExecStart=/usr/bin/omarchy-bluetooth-agent
 Restart=on-failure
 RestartSec=2
+# bt-agent does not exit on SIGTERM; skip the default stop timeout on logout.
+KillSignal=SIGKILL
 
 [Install]
 WantedBy=graphical-session.target
