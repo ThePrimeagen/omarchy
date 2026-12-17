@@ -118,6 +118,10 @@ BarWidget {
     var openers = submenuStack
     submenuStack = []
     for (var i = openers.length - 1; i >= 0; i--) openers[i].opener.destroy()
+    // Drop the menu reference once the popup is gone so Quickshell releases
+    // its DBusMenu subscription; otherwise every LayoutUpdated from the app
+    // re-fetches the whole menu while nothing is showing it.
+    activeTrayItem = null
   }
 
   function enterSubmenu(entry, title) {
