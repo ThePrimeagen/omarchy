@@ -8,6 +8,57 @@ terminal_pid=${1:-$(hyprctl activewindow | awk '/pid:/ {print $2}')}
 kitty_socket="$XDG_RUNTIME_DIR/omarchy-kitty-$terminal_pid"
 cwd=""
 
+# Print the socket option a tmux client was started with, if any.
+tmux_socket_args() {
+  local i
+  local -a argv
+  mapfile -d '' -t argv 2>/dev/null <"/proc/$1/cmdline" || true
+  for ((i = 0; i < ${#argv[@]}; i++)); do
+    case ${argv[i]} in
+      -L | -S) ((i + 1 < ${#argv[@]})) && printf '%s\n%s\n' "${argv[i]}" "${argv[i + 1]}"; return ;;
+      -L?*) printf '%s\n%s\n' -L "${argv[i]#-L}"; return ;;
+      -S?*) printf '%s\n%s\n' -S "${argv[i]#-S}"; return ;;
+    esac
+  done
+}
+
+# Walk the terminal's process tree for a multiplexer client's pane directory, or
+# for the deepest descendant that is a terminal shell leading its own session.
+find_child_cwd() {
+  local pid=$1 depth=$2 child children_file exe stat _ session tty_nr
+  local -a children socket_args
+  for children_file in /proc/"$pid"/task/*/children; do
+    [[ -r $children_file ]] || continue
+    read -ra children <"$children_file" || true
+    for child in "${children[@]}"; do
+      exe=$(readlink "/proc/$child/exe" 2>/dev/null)
+      if [[ -z $cwd ]]; then
+        case $exe in
+          */tmux)
+            mapfile -t socket_args < <(tmux_socket_args "$child")
+            while IFS= read -r line; do
+              [[ $line == "$child "* ]] && cwd=${line#"$child "} && break
+            done < <(tmux "${socket_args[@]}" list-clients -F '#{client_pid} #{pane_current_path}' 2>/dev/null)
+            ;;
+          */herdr)
+            cwd=$(herdr pane list 2>/dev/null |
+              jq -r '.result.panes[] | select(.focused) | (.foreground_cwd // .cwd // empty)')
+            ;;
+        esac
+      fi
+      if read -r stat 2>/dev/null <"/proc/$child/stat"; then
+        read -r _ _ _ session tty_nr _ <<<"${stat##*) }"
+        if (( session == child && tty_nr != 0 &&
+          (depth > shell_depth || (depth == shell_depth && child > shell_pid)) )); then
+          shell_depth=$depth
+          shell_pid=$child
+        fi
+      fi
+      find_child_cwd "$child" $((depth + 1))
+    done
+  done
+}
+
 if [[ -n $terminal_pid ]]; then
   # Files keeps its working directory on the folder it shows, so a terminal
   # opened over it starts there.
@@ -17,33 +68,13 @@ if [[ -n $terminal_pid ]]; then
     cwd=$(kitten @ --to "unix:$kitty_socket" ls --match "state:focused" 2>/dev/null |
       jq -r '.[].tabs[].windows[].cwd // empty')
   else
-    # The newest child, as pgrep -P | tail -n1 found it, read from the kernel's
-    # child lists: pgrep scans all of /proc on every new terminal.
-    shell_pid=""
-    for children_file in /proc/"$terminal_pid"/task/*/children; do
-      [[ -r $children_file ]] || continue
-      read -ra children <"$children_file" || true
-      for child in "${children[@]}"; do
-        (( child > ${shell_pid:-0} )) && shell_pid=$child
-      done
-    done
-
+    shell_pid=0
+    shell_depth=0
+    find_child_cwd "$terminal_pid" 1
     # A terminal's shell leads its own session on the terminal's pty. A shell any other app
     # spawned, like a browser's download helper, does not, so that app gets a terminal in HOME.
-    if [[ -n $shell_pid ]] && read -r stat 2>/dev/null <"/proc/$shell_pid/stat"; then
-      read -r _ _ _ session tty_nr _ <<<"${stat##*) }"
-      if (( session == shell_pid && tty_nr != 0 )); then
-        cwd=$(readlink -f "/proc/$shell_pid/cwd" 2>/dev/null)
-        shell=$(readlink -f "/proc/$shell_pid/exe" 2>/dev/null)
-        valid_shell=0
-        while IFS= read -r entry || [[ -n $entry ]]; do
-          if [[ $entry == "$shell" ]]; then
-            valid_shell=1
-            break
-          fi
-        done </etc/shells
-        (( valid_shell )) || cwd=""
-      fi
+    if [[ -z $cwd && $shell_pid -gt 0 ]]; then
+      cwd=$(readlink -f "/proc/$shell_pid/cwd" 2>/dev/null)
     fi
   fi
 fi

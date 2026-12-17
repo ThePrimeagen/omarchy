@@ -32,6 +32,8 @@ mkdir -p "$files_dir"
 cp "$(command -v sleep)" "$stub_bin/folio"
 (cd "$files_dir" && exec "$stub_bin/folio" 30) &
 files_pid=$!
+tmux_socket="$test_tmp/tmux.sock"
+tmux_terminal_pid=""
 
 # Children first: killing a parent reparents its children out of reach.
 kill_tree() {
@@ -41,7 +43,7 @@ kill_tree() {
   done
   kill "$1" 2>/dev/null || true
 }
-trap 'kill_tree "$files_pid"; kill_tree "$terminal_pid"; kill_tree "$browser_pid"; kill_tree "$pty_script_pid"; wait 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
+trap 'tmux -S "$tmux_socket" kill-server 2>/dev/null || true; kill_tree "$files_pid"; kill_tree "$terminal_pid"; kill_tree "$browser_pid"; kill_tree "$pty_script_pid"; kill_tree "$tmux_terminal_pid"; wait 2>/dev/null || true; rm -rf "$test_tmp"' EXIT
 
 # Ready once each newest child has exec'd bash in its directory: script's child
 # takes its session and pty before the exec, so a ready terminal shell has both.
@@ -105,6 +107,18 @@ done
 cwd=$(PATH="$stub_bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" HOME="$test_tmp" "$ROOT/bin/omarchy-cmd-terminal-cwd" "$files_pid" 2>&1)
 [[ $cwd == "$files_dir" ]] || fail "a terminal opened over Files starts in the folder it shows" "got: $cwd"
 pass "a terminal opened over Files starts in the folder it shows"
+
+# A terminal attached to a tmux pane resolves the pane's directory, not the
+# client's launch directory or HOME.
+unset TMUX
+tmux -S "$tmux_socket" -f /dev/null new-session -d -s cwd-test -c "$downloads_dir" "sleep 30"
+(cd "$test_tmp" && exec script -qec "tmux -S '$tmux_socket' attach -t cwd-test" /dev/null) </dev/null >/dev/null 2>&1 &
+tmux_terminal_pid=$!
+for _ in $(seq 100); do tmux -S "$tmux_socket" list-clients 2>/dev/null | grep -q . && break; sleep 0.05; done
+cwd=$(PATH="$stub_bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" "$ROOT/bin/omarchy-cmd-terminal-cwd" "$tmux_terminal_pid" 2>&1)
+tmux -S "$tmux_socket" kill-server 2>/dev/null || true
+[[ $cwd == "$downloads_dir" ]] || fail "a terminal running tmux resolves the focused pane directory" "got: $cwd"
+pass "a terminal running tmux resolves the focused pane directory"
 
 # Plain launches (Super+Return) resolve the default terminal from
 # xdg-terminals.list directly without running xdg-terminal-exec; custom args,
