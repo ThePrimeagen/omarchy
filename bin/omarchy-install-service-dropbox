@@ -3,6 +3,12 @@
 # omarchy:summary=Install and start the Dropbox service. Must then be authenticated via the web.
 # omarchy:requires-sudo=true
 
+page_size=$(getconf PAGESIZE)
+if [[ $page_size != "4096" ]]; then
+  echo "Dropbox requires 4 KiB memory pages, but this system has ${page_size}-byte pages. Use Maestral instead." >&2
+  exit 1
+fi
+
 echo "Installing all dependencies..."
 omarchy-pkg-add dropbox dropbox-cli libappindicator python-gpgme
 
