@@ -7,6 +7,9 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmpdir=$(mktemp -d)
 trap 'rm -rf "$tmpdir"' EXIT
 
+export HOME="$tmpdir/home"
+mkdir -p "$HOME"
+
 mock_bin="$tmpdir/bin"
 call_log="$tmpdir/calls"
 mkdir -p "$mock_bin"
@@ -88,3 +91,18 @@ done
 [[ -f $fallback_lock && ! -L $fallback_lock ]] || fail "1Password lock is created in /tmp/omarchy-\$EUID"
 [[ $(stat -c %a "/tmp/omarchy-$EUID") == "700" ]] || fail "fallback lock directory is mode 700"
 pass "1Password lock uses the private per-UID directory when XDG_RUNTIME_DIR is unset"
+
+# 1Password's own "Lock when computer locks" setting off skips the forced lock.
+mkdir -p "$HOME/.config/1Password/settings"
+printf '{"security.autolock.onDeviceLock":false}\n' >"$HOME/.config/1Password/settings/settings.json"
+settings_runtime="$tmpdir/settings-runtime"
+mkdir -m 700 "$settings_runtime"
+: >"$call_log"
+XDG_RUNTIME_DIR="$settings_runtime" PATH="$mock_bin:$PATH" CALL_LOG="$call_log" \
+  "$ROOT/bin/omarchy-system-lock"
+sleep 0.2
+if rg -q '1password --lock' "$call_log"; then
+  fail "system lock respects 1Password's autolock setting"
+fi
+[[ ! -e $settings_runtime/omarchy-1password-lock.lock ]] || fail "system lock creates no lock file when 1Password manages its own lock"
+pass "system lock leaves locking to 1Password when its autolock setting is off"
