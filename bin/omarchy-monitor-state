@@ -3,6 +3,8 @@
 # omarchy:summary=Print monitor panel state for the shell
 # omarchy:group=monitor
 
+source "$OMARCHY_PATH/bin/omarchy-hw-display-functions"
+
 # Hyprland reports `mirrorOf` as the mirrored monitor's id, so name it here
 # for everything below and for the panel.
 monitors_json=$(hyprctl monitors all -j | jq '
@@ -27,8 +29,8 @@ else
   echo
 fi
 
-printf '%s\n' "$monitors_json" | jq -r '
-  def internal: test("^(eDP|LVDS|DSI)-");
+printf '%s\n' "$monitors_json" | jq -r --arg internal "$(omarchy_hw_internal_monitor_regex)" '
+  def internal: test($internal);
   ([.[] | select(.name | internal)][0].name // ""),
   ([.[] | select((.name | internal) | not)][0].name // ""),
   ([.[] | select((.name | internal) and .disabled != true)][0].name // ""),

@@ -4,6 +4,8 @@
 # omarchy:args=[--no-osd] [--monitor <name>] [<+N%>|<N%->|<N%>|off|on]
 # omarchy:examples=omarchy brightness display | omarchy brightness display +5% | omarchy brightness display --monitor DP-1 50% | omarchy brightness display off | omarchy brightness display on
 
+source "$OMARCHY_PATH/bin/omarchy-hw-display-functions"
+
 no_osd=0
 monitor=""
 
@@ -41,9 +43,10 @@ backlight_brightness() {
 }
 
 [[ -n $monitor ]] || monitor="$(omarchy-hyprland-monitor-focused 2>/dev/null || true)"
+internal=$(omarchy_hw_internal_monitor_regex)
 
 monitor_is_internal() {
-  [[ $monitor =~ ^(eDP|LVDS|DSI)- ]]
+  [[ $monitor =~ $internal ]]
 }
 
 use_apple_display() {

@@ -3,10 +3,14 @@
 # omarchy:summary=Returns true when an external monitor is physically connected.
 
 drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
+source "$OMARCHY_PATH/bin/omarchy-hw-display-functions"
+internal=$(omarchy_hw_internal_monitor_regex)
 
 for status in "$drm_path"/card*-*/status; do
   [[ -r $status ]] || continue
-  [[ $status =~ -(eDP|LVDS|DSI)-[^/]+/status$ ]] && continue
+  connector=${status%/status}
+  connector=${connector##*/}
+  [[ ${connector#card*-} =~ $internal ]] && continue
   [[ $(< "$status") == "connected" ]] && exit 0
 done
 exit 1

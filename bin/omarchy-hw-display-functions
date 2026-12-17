@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+# omarchy:summary=Provide internal helpers for display classification
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  echo "omarchy-hw-display-functions is an internal function library." >&2
+  exit 64
+fi
+
+# ERE matching Hyprland built-in panels: eDP/LVDS/DSI, or a laptop's Unknown
+# connector on a firmware framebuffer ("Unknown-1" on Apple Silicon); a desktop's is external.
+omarchy_hw_internal_monitor_regex() {
+  local drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}" regex='^(eDP|LVDS|DSI)-' status entry card driver
+  local -a firmware=()
+  for status in "$drm_path"/card*-Unknown-*/status; do
+    [[ -e $status ]] || continue
+    entry=${status%/status}; entry=${entry##*/}; card=${entry%%-*}
+    driver=$(readlink "$drm_path/$card/device/driver") || continue
+    case ${driver##*/} in
+      simple-framebuffer | efi-framebuffer | vesa-framebuffer) firmware+=("${entry#card*-}") ;;
+    esac
+  done
+  if (( ${#firmware[@]} != 0 )) && omarchy-hw-laptop; then
+    for entry in "${firmware[@]}"; do regex+="|^${entry}$"; done
+  fi
+  printf '%s\n' "$regex"
+}

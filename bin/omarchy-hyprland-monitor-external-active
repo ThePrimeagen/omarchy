@@ -8,9 +8,11 @@
 # after the last external monitor is unplugged.
 #
 # Exits 0 active, 1 not, 2 when the compositor cannot say.
+source "$OMARCHY_PATH/bin/omarchy-hw-display-functions"
+internal=$(omarchy_hw_internal_monitor_regex)
 monitors=$(hyprctl monitors all -j 2>/dev/null) || exit 2
 
-state=$(jq 'if type != "array" then error("expected array") elif any(.[]; (.name | test("^(eDP|LVDS|DSI)-") | not) and .name != "FALLBACK" and .disabled == false) then 0 else 1 end' \
+state=$(jq --arg internal "$internal" 'if type != "array" then error("expected array") elif any(.[]; (.name | test($internal) | not) and .name != "FALLBACK" and .disabled == false) then 0 else 1 end' \
   <<<"$monitors" 2>/dev/null) || exit 2
 
 case $state in

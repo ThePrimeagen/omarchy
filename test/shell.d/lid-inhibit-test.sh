@@ -321,6 +321,40 @@ for connector in DVI-A-1 Composite-1 Unknown-6; do
 done
 pass "every external connector type logind misses takes the inhibitor"
 
+# Apple Silicon with a firmware framebuffer panel: its Unknown connector is internal.
+card_driver() {
+  mkdir -p "$drm_path/card0/device" "$test_tmp/$1"
+  ln -s "$test_tmp/$1" "$drm_path/card0/device/driver"
+}
+for driver in simple-framebuffer efi-framebuffer vesa-framebuffer; do
+  reset_unit
+  write_connectors card2-eDP-1 connected card0-Unknown-1 connected
+  card_driver "$driver"
+  write_monitors '[{"name":"eDP-1","disabled":true},{"name":"Unknown-1","disabled":false}]'
+  if PATH="$fake_bin:$PATH" OMARCHY_DRM_PATH="$drm_path" "$ROOT/bin/omarchy-hw-external-monitors" ||
+    PATH="$fake_bin:$PATH" OMARCHY_DRM_PATH="$drm_path" "$ROOT/bin/omarchy-hyprland-monitor-external-active"; then
+    fail "$driver Unknown panel is not external"
+  fi
+  sync_inhibit
+  [[ ! -s $call_log ]] || fail "$driver Unknown panel takes no inhibitor" "$(<"$call_log")"
+done
+pass "a laptop firmware framebuffer Unknown panel is internal, not external"
+
+# A desktop firmware framebuffer and a real connector on a firmware card stay external.
+reset_unit
+write_connectors card0-Unknown-1 connected
+card_driver simple-framebuffer
+write_monitors '[{"name":"Unknown-1","disabled":false}]'
+PATH="$fake_bin:$PATH" OMARCHY_TEST_LAPTOP=0 OMARCHY_DRM_PATH="$drm_path" \
+  "$ROOT/bin/omarchy-hw-external-monitors" || fail "a desktop firmware monitor is still external"
+reset_unit
+write_connectors card0-HDMI-A-1 connected
+card_driver simple-framebuffer
+write_monitors '[{"name":"HDMI-A-1","disabled":false}]'
+PATH="$fake_bin:$PATH" OMARCHY_DRM_PATH="$drm_path" \
+  "$ROOT/bin/omarchy-hw-external-monitors" || fail "a real connector on a firmware card is still external"
+pass "firmware framebuffer displays that are not a laptop panel stay external"
+
 # Held alongside a counted display too, or unplugging that one would let logind
 # suspend before the watcher could take over.
 reset_unit

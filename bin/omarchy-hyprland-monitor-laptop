@@ -2,4 +2,6 @@
 
 # omarchy:summary=Print the name of the built-in laptop display, including disabled outputs.
 
-hyprctl monitors all -j | jq -r '.[] | select(.name | test("^(eDP|LVDS|DSI)-")).name' | head -n 1
+source "$OMARCHY_PATH/bin/omarchy-hw-display-functions"
+
+hyprctl monitors all -j | jq -r --arg internal "$(omarchy_hw_internal_monitor_regex)" '.[] | select(.name | test($internal)).name' | head -n 1

@@ -6,11 +6,12 @@
 TOGGLE="internal-monitor-mirror"
 TOGGLE_FLAG="$HOME/.local/state/omarchy/toggles/hypr/$TOGGLE.lua"
 DISABLE_TOGGLE="internal-monitor-disable"
+source "$OMARCHY_PATH/bin/omarchy-hw-display-functions"
 
 INTERNAL=$(omarchy-hyprland-monitor-laptop)
 # Every active external monitor shows the internal display, as a Mac mirrors
 # all its displays.
-mapfile -t EXTERNALS < <(hyprctl monitors -j | jq -r '.[] | select(.name | test("^(eDP|LVDS|DSI)-") | not).name')
+mapfile -t EXTERNALS < <(hyprctl monitors -j | jq -r --arg internal "$(omarchy_hw_internal_monitor_regex)" '.[] | select(.name | test($internal) | not).name')
 
 on() {
   if (( ${#EXTERNALS[@]} == 0 )); then
