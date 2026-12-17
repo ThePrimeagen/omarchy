@@ -185,28 +185,45 @@ let ping = network.pingLatencyState(
 )
 assertDeepEqual(
   ping,
-  { pingIface: 'wlan0', routerPingSamples: [2], internetPingSamples: [20], routerPingLatency: 2, internetPingLatency: 20, internetPingPacketLoss: 0 },
+  { pingIface: 'wlan0', routerPingSamples: [2], internetPingSamples: [20], internetIcmpSamples: [20], routerPingLatency: 2, internetPingLatency: 20, internetPingPacketLoss: 0 },
   'network seeds ping latency samples'
 )
 
 ping = network.pingLatencyState(ping, { iface: 'wlan0', router_ping_ms: '4.0', internet_ping_ms: '' }, 4)
 assertDeepEqual(
   ping,
-  { pingIface: 'wlan0', routerPingSamples: [2, 4], internetPingSamples: [20, null], routerPingLatency: 3, internetPingLatency: 20, internetPingPacketLoss: 50 },
+  { pingIface: 'wlan0', routerPingSamples: [2, 4], internetPingSamples: [20, null], internetIcmpSamples: [20, null], routerPingLatency: 3, internetPingLatency: 20, internetPingPacketLoss: 50 },
   'network averages recent successful ping samples'
 )
 
 assertDeepEqual(
   network.pingLatencyState(ping, { iface: 'eth0', router_ping_ms: '1.5', internet_ping_ms: '10.0' }, 4),
-  { pingIface: 'eth0', routerPingSamples: [1.5], internetPingSamples: [10], routerPingLatency: 1.5, internetPingLatency: 10, internetPingPacketLoss: 0 },
+  { pingIface: 'eth0', routerPingSamples: [1.5], internetPingSamples: [10], internetIcmpSamples: [10], routerPingLatency: 1.5, internetPingLatency: 10, internetPingPacketLoss: 0 },
   'network resets ping samples when interface changes'
 )
 
 assertDeepEqual(
   network.pingLatencyState(ping, { iface: 'wlan0', internet_ping_ms: '22.0' }, 4),
-  { pingIface: 'wlan0', routerPingSamples: [], internetPingSamples: [20, null, 22], routerPingLatency: -1, internetPingLatency: 21, internetPingPacketLoss: 33 },
+  { pingIface: 'wlan0', routerPingSamples: [], internetPingSamples: [20, null, 22], internetIcmpSamples: [20, null, 22], routerPingLatency: -1, internetPingLatency: 21, internetPingPacketLoss: 33 },
   'network clears ping samples when a target is unavailable'
 )
+
+const tcpPing = network.pingLatencyState(
+  { pingIface: 'wlan0', routerPingSamples: [2], internetPingSamples: [20], internetIcmpSamples: [20] },
+  { iface: 'wlan0', internet_ping_ms: '12.0', internet_ping_source: 'tcp' },
+  4
+)
+assertDeepEqual(
+  tcpPing,
+  { pingIface: 'wlan0', routerPingSamples: [], internetPingSamples: [20, 12], internetIcmpSamples: [20, null], routerPingLatency: -1, internetPingLatency: 16, internetPingPacketLoss: 50 },
+  'network keeps counting ICMP loss when TCP fallback answers a lost echo'
+)
+assertDeepEqual(
+  network.pingLatencyState({}, { iface: 'wlan0', internet_ping_ms: '12.0', internet_ping_source: 'tcp' }, 4),
+  { pingIface: 'wlan0', routerPingSamples: [], internetPingSamples: [12], internetIcmpSamples: [], routerPingLatency: -1, internetPingLatency: 12, internetPingPacketLoss: -1 },
+  'network shows latency from a TCP fallback without claiming ICMP packet loss'
+)
+assertEqual(network.formatPacketLoss(-1, true), '--', 'network shows packet loss as unavailable when it could not be measured')
 
 assertEqual(network.formatBytes(1536), '1.5 KB', 'network formats bytes')
 assertEqual(network.formatRate(1536), '1.5 KB/s', 'network formats rates')

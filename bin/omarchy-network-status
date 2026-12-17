@@ -54,22 +54,35 @@ ping_latency_ms() {
   LC_ALL=C ping -n -c 1 -W 1 "$host" 2>/dev/null | awk -F'time[=<]' '/time[=<]/ { split($2, parts, " "); print parts[1]; exit }'
 }
 
+internet_latency_sample() {
+  local source_file=$1 latency seconds
+
+  latency=$(ping_latency_ms "$internet_probe")
+  if [[ -z $latency ]]; then
+    seconds=$(curl -s -o /dev/null --connect-timeout 1 --max-time 1 -w '%{time_connect}' "https://$internet_probe" 2>/dev/null)
+    latency=$(LC_ALL=C awk -v seconds="${seconds:-0}" 'BEGIN { if (seconds <= 0) exit 1; printf "%.2f\n", seconds * 1000 }')
+    [[ -z $latency ]] || printf 'tcp\n' >"$source_file"
+  fi
+  printf '%s\n' "$latency"
+}
+
 print_ping_samples() {
   local gateway=$1
-  local tmpdir router_file internet_file
+  local tmpdir router_file internet_file internet_source_file
   local router_pid="" internet_pid=""
 
   omarchy-cmd-present ping || return
   tmpdir=$(mktemp -d) || return
   router_file="$tmpdir/router"
   internet_file="$tmpdir/internet"
+  internet_source_file="$tmpdir/internet_source"
 
   if [[ -n $gateway ]]; then
     ping_latency_ms "$gateway" >"$router_file" &
     router_pid=$!
   fi
 
-  ping_latency_ms "$internet_probe" >"$internet_file" &
+  internet_latency_sample "$internet_source_file" >"$internet_file" &
   internet_pid=$!
 
   if [[ -n $router_pid ]]; then
@@ -79,6 +92,9 @@ print_ping_samples() {
 
   wait "$internet_pid"
   printf 'internet_ping_ms\t%s\n' "$(cat "$internet_file")"
+  if [[ -s $internet_source_file ]]; then
+    printf 'internet_ping_source\t%s\n' "$(cat "$internet_source_file")"
+  fi
   rm -rf "$tmpdir"
 }
 

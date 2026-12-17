@@ -285,7 +285,8 @@ function formatPacketLoss(percent, hasSamples, fmt) {
   if (hasSamples === false) return "--"
 
   var value = parseInt(percent, 10)
-  if (!value || value < 0) return f(0) + "%"
+  if (value < 0) return "--"
+  if (!value) return f(0) + "%"
   return f(value) + "%"
 }
 
@@ -298,17 +299,31 @@ function pingLatencyState(previous, next, limit, averageLimit) {
   var reset = iface === "" || iface !== (prev.pingIface || "")
   var routerSamples = reset ? [] : prev.routerPingSamples
   var internetSamples = reset ? [] : prev.internetPingSamples
+  var icmpSamples = reset ? [] : prev.internetIcmpSamples
 
   routerSamples = sample.router_ping_ms === undefined ? [] : appendPingSample(routerSamples, sample.router_ping_ms, window)
-  internetSamples = sample.internet_ping_ms === undefined ? [] : appendPingSample(internetSamples, sample.internet_ping_ms, window)
+  if (sample.internet_ping_ms === undefined) {
+    internetSamples = []
+    icmpSamples = []
+  } else {
+    internetSamples = appendPingSample(internetSamples, sample.internet_ping_ms, window)
+    if (sample.internet_ping_source !== "tcp") {
+      icmpSamples = appendPingSample(icmpSamples, sample.internet_ping_ms, window)
+    } else if (icmpSamples.length > 0) {
+      // Keep counting ICMP loss once echo has answered; only leave loss
+      // unmeasured when TCP is the sole probe that works.
+      icmpSamples = appendPingSample(icmpSamples, null, window)
+    }
+  }
 
   return {
     pingIface: iface,
     routerPingSamples: routerSamples,
     internetPingSamples: internetSamples,
+    internetIcmpSamples: icmpSamples,
     routerPingLatency: averagePingLatency(routerSamples, averageWindow),
     internetPingLatency: averagePingLatency(internetSamples, averageWindow),
-    internetPingPacketLoss: pingPacketLossPercent(internetSamples)
+    internetPingPacketLoss: icmpSamples.length > 0 ? pingPacketLossPercent(icmpSamples) : -1
   }
 }
 

@@ -82,6 +82,11 @@ cat >"$status_stage/bin/ping" <<'SH'
 #!/bin/bash
 exit 1
 SH
+cat >"$status_stage/bin/curl" <<'SH'
+#!/bin/bash
+printf '%s' "${TEST_CURL_TIME_CONNECT:-}"
+exit "${TEST_CURL_STATUS:-1}"
+SH
 cat >"$status_stage/bin/nmcli" <<'SH'
 #!/bin/bash
 if [[ ${LC_ALL:-} != "C" || $* != "-t -f DEVICE,TYPE,STATE,IP4-CONNECTIVITY,IP6-CONNECTIVITY device status" ]]; then
@@ -90,7 +95,7 @@ if [[ ${LC_ALL:-} != "C" || $* != "-t -f DEVICE,TYPE,STATE,IP4-CONNECTIVITY,IP6-
 fi
 printf '%s\n' "${TEST_NMCLI_STATUS:-}"
 SH
-chmod +x "$status_stage/bin/ip" "$status_stage/bin/ping" "$status_stage/bin/nmcli"
+chmod +x "$status_stage/bin/ip" "$status_stage/bin/ping" "$status_stage/bin/curl" "$status_stage/bin/nmcli"
 
 out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   TEST_IP_ROUTE='[{"dev":"eth1","gateway":"192.168.77.1","prefsrc":"192.168.77.10"}]' \
@@ -136,3 +141,15 @@ out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-network-status" --verbose)
 ! grep -q '^portal_iface' <<<"$out" || fail "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states" "$out"
 pass "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states"
+
+# A network that filters outbound ICMP still answers a TCP connect, so the
+# internet sample falls back to TCP latency and marks where it came from.
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='[{"dev":"eth0","gateway":"10.0.0.1","prefsrc":"10.0.0.2"}]' \
+  TEST_NMCLI_STATUS='eth0:ethernet:connected:full:none' \
+  TEST_CURL_STATUS=0 \
+  TEST_CURL_TIME_CONNECT='0.010000' \
+  "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'internet_ping_ms\t10.00' <<<"$out" || fail "omarchy-network-status falls back to TCP latency when ICMP is filtered" "$out"
+grep -qx $'internet_ping_source\ttcp' <<<"$out" || fail "omarchy-network-status marks TCP-derived latency" "$out"
+pass "omarchy-network-status falls back to TCP latency when ICMP is filtered"

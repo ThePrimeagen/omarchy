@@ -78,7 +78,7 @@ if [[ $PRINT_ONLY = "true" ]]; then
 fi
 
 OPTIONS=("View log" "Save in current directory")
-if ping -c 1 8.8.8.8 >/dev/null 2>&1; then
+if curl -s --connect-timeout 2 --max-time 2 -o /dev/null https://logs.omarchy.org/ 2>/dev/null; then
   OPTIONS=("Upload log" "${OPTIONS[@]}")
 fi
 

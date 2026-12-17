@@ -30,7 +30,7 @@ Panel {
   }
 
   // Live connection details from `ip` / /sys / iw.
-  property var info: ({})  // { iface, type, ip, prefix, gateway, speed, duplex, ssid, signal, freq, bitrate, rx_bytes, tx_bytes, router_ping_ms, internet_ping_ms }
+  property var info: ({})  // { iface, type, ip, prefix, gateway, speed, duplex, ssid, signal, freq, bitrate, rx_bytes, tx_bytes, router_ping_ms, internet_ping_ms, internet_ping_source }
 
   // Throughput tracking. Rates are computed as deltas between successive
   // `omarchy-network-status --verbose` samples (~1.5s apart via detailsPoll).
@@ -45,9 +45,10 @@ Panel {
   property string pingIface: ""
   property var routerPingSamples: []
   property var internetPingSamples: []
+  property var internetIcmpSamples: []
   property real routerPingLatency: -1
   property real internetPingLatency: -1
-  property int internetPingPacketLoss: 0
+  property int internetPingPacketLoss: -1
   readonly property int pingHistoryWindow: 24
   readonly property int pingAverageWindow: 5
   readonly property bool hasInternetPing: Model.internetPingReadable(internetPingSamples, connectivity)
@@ -381,9 +382,10 @@ Panel {
       pingIface = ""
       routerPingSamples = []
       internetPingSamples = []
+      internetIcmpSamples = []
       routerPingLatency = -1
       internetPingLatency = -1
-      internetPingPacketLoss = 0
+      internetPingPacketLoss = -1
       // Quickshell's WifiDevice.scannerEnabled write is synchronous on D-Bus
       // (~80-100ms), so wait for KeyboardPanel's close fade to finish
       // (panel.onVisibleChanged) before releasing it; release now only if the
@@ -742,12 +744,14 @@ Panel {
     var state = Model.pingLatencyState({
       pingIface: pingIface,
       routerPingSamples: routerPingSamples,
-      internetPingSamples: internetPingSamples
+      internetPingSamples: internetPingSamples,
+      internetIcmpSamples: internetIcmpSamples
     }, next, pingHistoryWindow, pingAverageWindow)
 
     pingIface = state.pingIface
     routerPingSamples = state.routerPingSamples
     internetPingSamples = state.internetPingSamples
+    internetIcmpSamples = state.internetIcmpSamples
     routerPingLatency = state.routerPingLatency
     internetPingLatency = state.internetPingLatency
     internetPingPacketLoss = state.internetPingPacketLoss
