@@ -442,6 +442,11 @@ function searchScore(items, entry, query) {
   // equal match. Outrank those, but stay inside the tier so better ones win.
   if (entry.kind === "app") score -= 5
 
+  // Install and Remove leaves are named after the software ("Rust", "Go"), so
+  // an exact label match would outrank an app that only starts with the query.
+  // Keep them behind a prefix-matched app so typing "rust" opens RustDesk.
+  if (entry.id.indexOf("install.") === 0 || entry.id.indexOf("remove.") === 0) score += 6
+
   // An important entry wins ties with equal matches, never a better match.
   if (entry.important) score -= 1
 

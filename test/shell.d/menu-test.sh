@@ -205,7 +205,8 @@ const ranked = menu.mergeAppRows(rankBase.items, rankBase.itemOrder, [
   { id: 'apps.zen', parent: 'apps', kind: 'app', label: 'Zen Browser', description: '', aliases: [] },
   { id: 'apps.chrome', parent: 'apps', kind: 'app', label: 'Google Chrome', description: '', aliases: [] },
   { id: 'apps.evince', parent: 'apps', kind: 'app', label: 'Document Viewer', description: '', aliases: [] },
-  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] }
+  { id: 'apps.vim', parent: 'apps', kind: 'app', label: 'Vim', description: '', aliases: [] },
+  { id: 'apps.rustdesk', parent: 'apps', kind: 'app', label: 'RustDesk', description: '', aliases: [] }
 ])
 const rankScore = (id, query) => menu.searchScore(ranked.items, ranked.items[id], query)
 assert(
@@ -229,6 +230,12 @@ assert(
 assert(
   rankScore('apps.vim', 'vi') < rankScore('apps.evince', 'vi'),
   'menu keeps an app whose name starts with the query above one whose later word does'
+)
+assert(
+  ['install.development.rust', 'remove.development.rust'].every(
+    id => rankScore('apps.rustdesk', 'rust') < rankScore(id, 'rust')
+  ),
+  'menu ranks a prefix-matched app above exact-labeled Install and Remove entries'
 )
 assert(
   rankScore('appearance.font', 'font') < rankScore('apps.fontforge', 'font'),
