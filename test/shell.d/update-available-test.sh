@@ -102,11 +102,19 @@ mkdir -p "$test_tmp/home/.local/state/omarchy/done"
 touch "$test_tmp/home/.local/state/omarchy/done/first-update"
 
 run_checker() {
-  OMARCHY_PATH="${TEST_OMARCHY_PATH:-/usr/share/omarchy}" \
-    HOME="${TEST_HOME:-$test_tmp/home}" \
-    TEST_GIT_LOG="$git_log" \
-    PATH="$stub_bin:$ROOT/bin:$PATH" \
-    /bin/bash "$checker"
+  if [[ ${TEST_OMARCHY_PATH:-} == "unset" ]]; then
+    env -u OMARCHY_PATH \
+      HOME="${TEST_HOME:-$test_tmp/home}" \
+      TEST_GIT_LOG="$git_log" \
+      PATH="$stub_bin:$ROOT/bin:$PATH" \
+      /bin/bash "$checker"
+  else
+    OMARCHY_PATH="${TEST_OMARCHY_PATH:-/usr/share/omarchy}" \
+      HOME="${TEST_HOME:-$test_tmp/home}" \
+      TEST_GIT_LOG="$git_log" \
+      PATH="$stub_bin:$ROOT/bin:$PATH" \
+      /bin/bash "$checker"
+  fi
 }
 
 capture_checker() {
@@ -177,6 +185,21 @@ fi
 [[ $status -eq 1 ]] || fail "update checker exits non-zero when no updates are available"
 grep -q '^Omarchy is up to date$' "$stdout" || fail "update checker prints up-to-date message"
 pass "update checker reports up-to-date Omarchy packages"
+
+: >"$git_log"
+if capture_checker "$stdout" "$stderr" \
+  TEST_CHECKUPDATES=none \
+  TEST_INSTALLED_PACKAGE=omarchy \
+  TEST_OMARCHY_PATH=unset; then
+  status=0
+else
+  status=$?
+fi
+[[ $status -eq 1 ]] || fail "update checker exits non-zero when OMARCHY_PATH is unset"
+grep -q '^Omarchy is up to date$' "$stdout" || fail "update checker treats an unset OMARCHY_PATH as package-backed"
+[[ ! -s $stderr ]] || fail "update checker does not fail on an unset OMARCHY_PATH" "$(cat "$stderr")"
+[[ ! -s $git_log ]] || fail "update checker skips the dev checkout when OMARCHY_PATH is unset" "$(cat "$git_log")"
+pass "update checker handles an unset OMARCHY_PATH"
 
 : >"$git_log"
 if capture_checker "$stdout" "$stderr" \

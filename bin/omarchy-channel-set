@@ -14,6 +14,8 @@ trap 'exit 143' TERM
 usage() { echo "Usage: omarchy-channel-set [stable|rc|edge|dev]"; }
 fail() { echo "Error: $*" >&2; exit 1; }
 
+[[ -n ${OMARCHY_PATH:-} ]] || fail "OMARCHY_PATH is not set; cannot locate the Omarchy tree."
+
 confirm_dev() {
   cat <<'WARNING'
 

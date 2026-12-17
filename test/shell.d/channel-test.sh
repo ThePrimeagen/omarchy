@@ -138,6 +138,20 @@ assert_usage_rejected() {
 assert_usage_rejected "missing channel argument exits non-zero, prints usage, and invokes no helpers"
 assert_usage_rejected "extra channel arguments exit non-zero, print usage, and invoke no helpers" edge extra
 
+: >"$log_file"
+if env -u OMARCHY_PATH \
+  OMARCHY_CHANNEL_TEST_LOG="$log_file" \
+  OMARCHY_REGION_FILE="$test_tmp/no-region" \
+  HOME="$test_tmp/home" \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$package_root/bin/omarchy-channel-set" stable >"$test_tmp/unset.out" 2>&1; then
+  fail "channel switch rejects an unset OMARCHY_PATH"
+fi
+grep -q 'OMARCHY_PATH is not set' "$test_tmp/unset.out" ||
+  fail "channel switch explains an unset OMARCHY_PATH" "$(<"$test_tmp/unset.out")"
+[[ ! -s $log_file ]] || fail "channel switch invokes no helpers with an unset OMARCHY_PATH" "$(cat "$log_file")"
+pass "channel switch rejects an unset OMARCHY_PATH before invoking helpers"
+
 run_channel stable
 assert_log_line $'refresh\tstable' "stable refreshes the stable pacman channel"
 assert_log_line $'sudo\tenv\tOMARCHY_UPDATE_PACMAN=1\tpacman\t-S\t--needed\t--noconfirm\t--ask\t4\tomarchy\tomarchy-settings' "stable installs stable Omarchy packages"
@@ -340,3 +354,11 @@ pass "current channel detects package-backed edge"
 
 [[ $(current_channel edge dev "$test_tmp/dev-checkout") == "dev" ]] || fail "current channel detects dev from OMARCHY_PATH"
 pass "current channel honors a dev link outside ~/omarchy"
+
+[[ $(env -u OMARCHY_PATH \
+  OMARCHY_TEST_VERSION_CHANNEL=stable \
+  OMARCHY_TEST_PACKAGES=stable \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-channel-current") == "stable" ]] ||
+  fail "current channel treats an unset OMARCHY_PATH as package-backed"
+pass "current channel treats an unset OMARCHY_PATH as package-backed"
