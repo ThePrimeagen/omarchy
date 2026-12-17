@@ -436,7 +436,9 @@ printf '%s\n' "$*" >> "$DICTATION_LOG"
 exit "${REMOVE_EXIT:-0}"
 SH
 chmod +x "$test_tmp/bin/systemctl" "$test_tmp/bin/omarchy-pkg-drop"
+: > "$DICTATION_LOG"
 omarchy-remove-dictation-voxtype
+grep -qx 'voxtype-bin voxtype-bin-rc voxtype' "$DICTATION_LOG" || fail "removing Voxtype drops any package variant"
 [[ ! -e $config ]] || fail "removing Voxtype clears selection"
 if omarchy-default-dictation 2> "$test_tmp/error"; then fail "removal must not auto-select another backend"; fi
 pass "removal clears selection without automatic fallback"

@@ -182,6 +182,39 @@ for helper in omarchy-cmd-present omarchy-cmd-missing; do
 done
 pass "guard prelude resolves commands as omarchy-cmd-present and omarchy-cmd-missing do"
 
+# Remove > Dictation is offered while any dictation package is installed, and
+# its Voxtype row for each package name Voxtype can be installed under.
+voxtype_pacman="$test_tmp/voxtype-pacman"
+mkdir -p "$voxtype_pacman"
+cat >"$voxtype_pacman/pacman" <<'STUB'
+#!/bin/bash
+case "$1" in
+-Qq) printf '%s\n' bash $PRESENT ;;
+-Qi) ;;
+*) exit 1 ;;
+esac
+STUB
+chmod +x "$voxtype_pacman/pacman"
+dictation_script=$(menu_js '
+  const items = menu.parseMenuJsonc(fs.readFileSync(path.join(process.env.ROOT, "default/omarchy/omarchy-menu.jsonc"), "utf8"))
+  const rows = items.filter(item => item.id === "remove.dictation" || item.id === "remove.dictation.voxtype")
+  return menu.guardScript(Object.fromEntries(rows.map(row => [row.id, row])))
+')
+check_dictation_guard() {
+  local present="$1" expected="$2" got
+  got=$(PATH="$voxtype_pacman:$PATH" PRESENT="$present" XDG_RUNTIME_DIR="" OMARCHY_PACMAN_DB_PATH="$test_tmp/no-db" \
+    bash -e -c "$dictation_script" | sort | tr '\n' ' ')
+  [[ $got == "$expected" ]] || fail "Remove > Dictation guards Voxtype package variants" "$present: got: $got"
+}
+for present in voxtype voxtype-bin voxtype-bin-rc; do
+  check_dictation_guard "$present" "remove.dictation.voxtype:w:1 remove.dictation:w:1 "
+done
+for present in superwhisper-bin hex-bin; do
+  check_dictation_guard "$present" "remove.dictation.voxtype:w:0 remove.dictation:w:1 "
+done
+check_dictation_guard "" "remove.dictation.voxtype:w:0 remove.dictation:w:0 "
+pass "Remove > Dictation shows for every Voxtype package name"
+
 # A reader is replaced by what it printed, which has to compare identically to
 # the substitution it stood in for -- including the trailing newline $() drops.
 reader_script=$(menu_js '
