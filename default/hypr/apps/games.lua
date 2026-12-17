@@ -13,8 +13,9 @@ o.window("^com\\.libretro\\.RetroArch$", { tag = "+game" })
 o.window("^chrome-127\\.0\\.0\\.1__game-vibes-Default$", { tag = "+game" })
 o.window("^chrome-_.*_Games_vibes_index\\.html-Default$", { tag = "+game" })
 
--- Keep the screen awake while any game is fullscreen.
-o.window({ tag = "game" }, { idle_inhibit = "fullscreen" })
+-- Keep the screen awake while any game has focus, since borderless games are
+-- not fullscreen.
+o.window({ tag = "game" }, { idle_inhibit = "focus" })
 
 -- Two settings change while a game has focus, and go back to whatever the
 -- config set once it loses focus.
