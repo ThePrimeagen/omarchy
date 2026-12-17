@@ -23,11 +23,13 @@ fi
 
 # Read UPower.onBattery after waiting for the lock in case the source changed.
 if [[ $action == "autodetect" ]]; then
-  if [[ $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower org.freedesktop.UPower OnBattery 2>/dev/null) == "b true" ]]; then
-    action=battery
-  else
-    action=ac
-  fi
+  reading=$(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower \
+    org.freedesktop.UPower OnBattery 2>/dev/null) || exit 1
+  case "$reading" in
+    "b true") action=battery ;;
+    "b false") action=ac ;;
+    *) exit 1 ;;
+  esac
 fi
 state_file="$state_dir/$action"
 

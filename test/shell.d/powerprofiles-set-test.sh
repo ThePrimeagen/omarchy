@@ -28,6 +28,9 @@ chmod +x "$tmp_dir/bin/powerprofilesctl"
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
+if [[ ${BUSCTL_FAIL:-0} == "1" ]]; then
+  exit 1
+fi
 if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
   echo "b true"
 else
@@ -76,6 +79,14 @@ pass "power profile retains performance as AC default"
 "$ROOT/bin/omarchy-powerprofiles-init"
 [[ $(tail -n 1 "$tmp_dir/calls") == "power-saver" ]] || fail "init restores the autodetected preference"
 pass "power profile init restores the autodetected preference"
+
+set_calls=$(wc -l <"$POWERPROFILES_LOG")
+if BUSCTL_FAIL=1 "$ROOT/bin/omarchy-powerprofiles-set" autodetect 2>/dev/null; then
+  fail "autodetect reports a failed power source query"
+fi
+(( $(wc -l <"$POWERPROFILES_LOG") == set_calls )) ||
+  fail "autodetect does not apply a profile when the power source query fails"
+pass "power profile autodetect refuses to guess when the power source query fails"
 
 cat >"$tmp_dir/bin/omarchy-osd" <<'EOF'
 #!/bin/bash
