@@ -281,6 +281,16 @@ grep -Fx $'limit_state\toff' <<<"$hwdb_out" >/dev/null || fail "sysfs 100% overr
 grep -Fx $'limit_end\t80' <<<"$hwdb_out" >/dev/null || fail "battery status keeps UPower target limit for the 80% button" "$hwdb_out"
 ! grep -q '^threshold'$'\t' <<<"$hwdb_out" || fail "disabled hwdb threshold is not emitted as active" "$hwdb_out"
 
+# A stray thinkpad_acpi sysfs reading must not turn the limit on when UPower says off.
+sed -i 's/charge-threshold-enabled:      yes/charge-threshold-enabled:      no/' "$hwdb_dir/bin/upower"
+printf '95\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+stray_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_state\toff' <<<"$stray_out" >/dev/null || fail "UPower's disabled flag overrides a stray sysfs threshold" "$stray_out"
+! grep -q '^threshold'$'\t' <<<"$stray_out" || fail "stray sysfs threshold is not emitted as active" "$stray_out"
+sed -i 's/charge-threshold-enabled:      no/charge-threshold-enabled:      yes/' "$hwdb_dir/bin/upower"
+printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+pass "battery status trusts UPower when it reports the charge limit disabled"
+
 # Top-up-once marker reports limit_state=once when limit is off.
 printf '1795760000\n' >"$hwdb_dir/bat-state/top-up-once"
 once_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
@@ -534,6 +544,10 @@ chmod +x "$hwdb_dir/bin/busctl"
 
 limit_env=(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/limit-state" PATH="$hwdb_dir/bin:$PATH")
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit reports initial off state"
+printf '95\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" off
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "off" ]] || fail "battery-limit trusts UPower's disabled flag over a stray sysfs threshold"
+printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "battery-limit enables charge limit"
 env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" once

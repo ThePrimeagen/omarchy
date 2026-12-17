@@ -103,6 +103,14 @@ upower_threshold_supported=$(awk '/charge-threshold-supported:/ { print tolower(
 sysfs_threshold_end=$(read_sysfs_number "$battery_path/charge_control_end_threshold" || true)
 sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_threshold" || true)
 
+# Some firmware (thinkpad_acpi) returns a stray reading on charge_control_end_threshold.
+# When UPower supports thresholds and reports the limit disabled, trust its flag
+# over sysfs so a stray reading cannot turn the limit back on.
+if [[ $upower_threshold_supported == "yes" && $upower_threshold_enabled == "no" ]]; then
+  sysfs_threshold_end=""
+  sysfs_threshold_start=""
+fi
+
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
 # is false and sysfs is at 100%. Only fall back to UPower's thresholds when no
