@@ -135,6 +135,10 @@ SH
 cat >"$restart_bin/hyprctl" <<'SH'
 #!/bin/bash
 
+if [[ -n ${OMARCHY_TEST_LIVE_SIGNATURE:-} ]]; then
+  [[ ${HYPRLAND_INSTANCE_SIGNATURE:-} == "$OMARCHY_TEST_LIVE_SIGNATURE" ]] || exit 1
+fi
+
 if [[ ${1:-} == "instances" && ${2:-} == "-j" ]]; then
   if [[ -S $XDG_RUNTIME_DIR/wayland-1 ]]; then
     printf '[{"instance":"other-session","wl_socket":"wayland-2"},{"instance":"%s","wl_socket":"wayland-1"}]\n' \
@@ -177,6 +181,7 @@ cat >"$restart_bin/systemctl" <<'SH'
 if [[ ${1:-} == "--user" && ${2:-} == "show-environment" ]]; then
   printf 'OMARCHY_PATH=%s\n' "$OMARCHY_TEST_SESSION_PATH"
   [[ -n ${OMARCHY_TEST_SESSION_RUNTIME_DIR:-} ]] && printf 'XDG_RUNTIME_DIR=%s\n' "$OMARCHY_TEST_SESSION_RUNTIME_DIR"
+  [[ -n ${OMARCHY_TEST_SESSION_SIGNATURE:-} ]] && printf 'HYPRLAND_INSTANCE_SIGNATURE=%s\n' "$OMARCHY_TEST_SESSION_SIGNATURE"
 elif [[ ${1:-} == "--user" && ${2:-} == "try-restart" ]]; then
   exit 0
 else
@@ -287,6 +292,35 @@ OMARCHY_TEST_SESSION_PATH="$restart_root" \
 rm -f "$runtime_dir/omarchy-tiny"
 [[ ! -s $restart_log && ! -s $dispatch_log ]] || fail "restart in Tiny neither stops nor launches a shell"
 pass "restart leaves Tiny without a shell"
+
+# A caller opened before a Hyprland restart still exports the dead signature.
+# The user manager holds the live one, and the dead signature must not win.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$restart_log"
+
+PATH="$restart_bin:$PATH" \
+OMARCHY_PATH="$restart_root" \
+XDG_RUNTIME_DIR="$runtime_dir" \
+HYPRLAND_INSTANCE_SIGNATURE=dead-stale \
+OMARCHY_TEST_LIVE_SIGNATURE=live-9938 \
+OMARCHY_TEST_SESSION_SIGNATURE=live-9938 \
+OMARCHY_TEST_QS_STATE="$restart_state" \
+OMARCHY_TEST_QS_LOG="$restart_log" \
+OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+OMARCHY_TEST_IPC_LOG="$ipc_log" \
+OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart ignores a stale caller signature"
+
+if kill -0 "$restart_pid_one" 2>/dev/null; then
+  fail "stale-signature restart stops the stale shell instance"
+fi
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$restart_state") == 303 ]] || fail "restart with a stale caller signature leaves one fresh shell instance"
+pass "restart ignores a stale caller signature and uses the user manager's"
 
 # A LOCK session without an active locker — dead shell or a launcher
 # relaunch holding no lock — is the failsafe: restart must proceed,

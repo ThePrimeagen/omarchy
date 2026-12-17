@@ -29,8 +29,31 @@ session_omarchy_path=$(systemctl --user show-environment 2>/dev/null | sed -n 's
 CONFIG_DIR="$session_omarchy_path/shell"
 [[ -f $CONFIG_DIR/shell.qml ]] || { echo "Omarchy shell config not found: $CONFIG_DIR" >&2; exit 1; }
 
-# Allow running from outside the session (e.g. over ssh) by deriving the
-# Hyprland instance signature from the newest instance runtime dir.
+# Allow running from outside the session (e.g. over ssh), and ignore a caller
+# signature left over from a Hyprland that has since restarted. Ask each
+# candidate compositor to answer, from the caller to the user manager to the
+# newest instance runtime dirs.
+hyprland_signature_live() {
+  [[ -n ${1:-} ]] && HYPRLAND_INSTANCE_SIGNATURE=$1 hyprctl version >/dev/null 2>&1
+}
+
+signature_candidates=(
+  "${HYPRLAND_INSTANCE_SIGNATURE:-}"
+  "$(systemctl --user show-environment 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p' | tail -n 1)"
+)
+while IFS= read -r hypr_dir; do
+  signature_candidates+=("${hypr_dir##*/}")
+done < <(find "$runtime_dir/hypr" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+
+for candidate in "${signature_candidates[@]}"; do
+  if hyprland_signature_live "$candidate"; then
+    export HYPRLAND_INSTANCE_SIGNATURE=$candidate
+    break
+  fi
+done
+
+# With no live compositor (or no runtime dirs to probe), keep the previous
+# fallback so the dispatch below still reports what went wrong.
 if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
   hypr_dir=$(find "$runtime_dir/hypr" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n 1 | cut -d' ' -f2-)
   [[ -n $hypr_dir ]] && export HYPRLAND_INSTANCE_SIGNATURE=${hypr_dir##*/}
@@ -179,7 +202,10 @@ done
 
 # Spawn from Hyprland so the shell inherits the canonical session environment,
 # not transient variables from a terminal, SSH connection, or development tool.
-hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' >/dev/null
+if ! dispatch_error=$(hyprctl dispatch 'hl.dsp.exec_cmd("omarchy-launch-shell")' 2>&1 >/dev/null); then
+  echo "Failed to launch Omarchy shell through Hyprland: $dispatch_error" >&2
+  exit 1
+fi
 
 shell_ready=0
 # The shell answers once its plugins have loaded, which on a large bar is
