@@ -82,7 +82,9 @@ case "$gpu_mode" in
     omarchy-system reboot
   fi
   ;;
-"Hybrid")
+"Hybrid"|"Vfio")
+  # Vfio is only the sleep hook's transient mode. Recover from it by restoring
+  # Integrated mode instead of stranding the machine in an unsupported state.
   if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-i18n common.no)" "$(omarchy-i18n gpu.useIntegrated)"; then
     # Delay supergfxd startup to avoid race condition with display manager
     # that can cause system freeze when booting in Integrated mode

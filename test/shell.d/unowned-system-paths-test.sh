@@ -178,3 +178,72 @@ if rg -n 'cp -p.*(system-sleep|supergfxd\.service\.d)' "$ROOT/bin/omarchy-hibern
 fi
 
 pass "system-sleep hooks and the hybrid GPU drop-in enforce root ownership"
+
+# force-igpu: a failed Vfio confirmation must still restore Integrated.
+gpu_tmp=$(mktemp -d)
+trap 'rm -rf "$gpu_tmp"' EXIT
+mkdir -p "$gpu_tmp/bin" "$gpu_tmp/etc" "$gpu_tmp/run"
+for tool in install grep rm; do ln -s "/usr/bin/$tool" "$gpu_tmp/bin/$tool"; done
+printf '#!/bin/sh\nshift 2\nexec "$@"\n' >"$gpu_tmp/bin/timeout"
+printf '#!/bin/sh\nexit 0\n' >"$gpu_tmp/bin/sleep"
+cat >"$gpu_tmp/bin/supergfxctl" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"$LOG"
+if [[ $1 == -m ]]; then
+  [[ $2 == "${FAIL_CONFIRM:-}" ]] || echo "$2" >"$STATE"
+  exit 0
+fi
+[[ $1 == -g ]] && cat "$STATE"
+SH
+chmod +x "$gpu_tmp/bin/timeout" "$gpu_tmp/bin/sleep" "$gpu_tmp/bin/supergfxctl"
+printf 'Hybrid\n' >"$gpu_tmp/state"
+: >"$gpu_tmp/run/omarchy-force-igpu-integrated"
+sed -e "s|/usr/bin/|$gpu_tmp/bin/|g" \
+  -e "s|/etc/supergfxd.conf|$gpu_tmp/etc/supergfxd.conf|g" \
+  -e "s|/run/omarchy-force-igpu-integrated|$gpu_tmp/run/omarchy-force-igpu-integrated|g" \
+  "$ROOT/default/systemd/system-sleep/force-igpu" >"$gpu_tmp/force-igpu"
+PATH="$gpu_tmp/bin:$PATH" LOG="$gpu_tmp/hook.log" STATE="$gpu_tmp/state" FAIL_CONFIRM=Vfio \
+  bash "$gpu_tmp/force-igpu" post hibernate >"$gpu_tmp/hook.out" 2>&1 ||
+  fail "force-igpu continues to Integrated after a failed Vfio switch" "$(cat "$gpu_tmp/hook.out")"
+grep -qx -- '-m Integrated' "$gpu_tmp/hook.log" ||
+  fail "force-igpu requests Integrated after an unconfirmed Vfio switch"
+[[ ! -e "$gpu_tmp/run/omarchy-force-igpu-integrated" ]] ||
+  fail "force-igpu clears its restore marker after restoring Integrated"
+pass "force-igpu restores Integrated when the Vfio transition cannot be confirmed"
+
+printf 'Hybrid\n' >"$gpu_tmp/state"
+: >"$gpu_tmp/run/omarchy-force-igpu-integrated"
+PATH="$gpu_tmp/bin:$PATH" LOG="$gpu_tmp/hook2.log" STATE="$gpu_tmp/state" FAIL_CONFIRM=Integrated \
+  bash "$gpu_tmp/force-igpu" post hibernate >"$gpu_tmp/hook2.out" 2>&1 ||
+  fail "force-igpu falls back to Hybrid when the Integrated restore fails" "$(cat "$gpu_tmp/hook2.out")"
+grep -qx -- '-m Hybrid' "$gpu_tmp/hook2.log" ||
+  fail "force-igpu requests Hybrid when the Integrated restore cannot be confirmed"
+[[ ! -e "$gpu_tmp/run/omarchy-force-igpu-integrated" ]] ||
+  fail "force-igpu clears its restore marker after falling back to Hybrid"
+pass "force-igpu falls back to Hybrid when the Integrated restore cannot be confirmed"
+
+# omarchy-device-gpu-hybrid: Vfio is a recovery state, not an unknown mode.
+cat >"$gpu_tmp/bin/supergfxctl" <<'SH'
+#!/bin/sh
+printf 'supergfxctl %s\n' "$*" >>"$LOG"
+[[ $1 == -g ]] && echo Vfio
+SH
+printf '#!/bin/sh\nprintf "gum %%s\\n" "$*" >>"$LOG"\nexit 0\n' >"$gpu_tmp/bin/gum"
+printf '#!/bin/sh\nprintf "omarchy-system %%s\\n" "$*" >>"$LOG"\n' >"$gpu_tmp/bin/omarchy-system"
+chmod +x "$gpu_tmp/bin/supergfxctl" "$gpu_tmp/bin/gum" "$gpu_tmp/bin/omarchy-system"
+printf '{\n  "mode": "Vfio",\n  "vfio_enable": true\n}\n' >"$gpu_tmp/etc/supergfxd.conf"
+sed -e 's|sudo ||g' \
+  -e "s|/etc/|$gpu_tmp/etc/|g" \
+  -e "s|/usr/lib/systemd/system-sleep|$gpu_tmp/usr/lib/systemd/system-sleep|g" \
+  -e 's| -o root -g root||g' \
+  "$ROOT/bin/omarchy-device-gpu-hybrid" >"$gpu_tmp/toggle"
+PATH="$gpu_tmp/bin:$ROOT/bin:$PATH" LOG="$gpu_tmp/toggle.log" \
+  bash "$gpu_tmp/toggle" >"$gpu_tmp/toggle.out" 2>&1 ||
+  fail "hybrid GPU toggle recovers from Vfio" "$(cat "$gpu_tmp/toggle.out")"
+grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' "$gpu_tmp/etc/supergfxd.conf" ||
+  fail "hybrid GPU toggle saves Integrated mode when recovering from Vfio"
+[[ -x "$gpu_tmp/usr/lib/systemd/system-sleep/force-igpu" ]] ||
+  fail "hybrid GPU toggle installs the force-igpu hook when recovering from Vfio"
+grep -qx 'omarchy-system reboot' "$gpu_tmp/toggle.log" ||
+  fail "hybrid GPU toggle reboots after recovering from Vfio"
+pass "hybrid GPU toggle recovers from Vfio to Integrated"

@@ -55,11 +55,15 @@ case "$1" in
     # small delay so the device is fully re-enumerated
     sleep 4
 
-    # force-bind dGPU to vfio (fully detached from nvidia)
-    switch_mode Vfio
+    # force-bind dGPU to vfio (fully detached from nvidia), but continue to the
+    # Integrated restore even if that step cannot be confirmed
+    switch_mode Vfio || true
 
-    # then go back to Integrated, which powers it off again
-    switch_mode Integrated
+    # then go back to Integrated, which powers it off again. If that cannot be
+    # confirmed, settle in Hybrid rather than leaving the saved mode in Vfio.
+    if ! switch_mode Integrated; then
+      switch_mode Hybrid || exit 1
+    fi
     /usr/bin/rm -f -- "$restore_marker"
     ;;
 esac
