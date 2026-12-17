@@ -11,6 +11,19 @@ restore_marker=/run/omarchy-force-igpu-integrated
 sleep_action=${SYSTEMD_SLEEP_ACTION:-$2}
 [[ -x /usr/bin/supergfxctl ]] || exit 0
 
+# supergfxd reports Hybrid among its supported modes only when it manages a
+# dGPU, even while Integrated mode has detached that GPU from PCI. A daemon
+# that times out or fails is not evidence of a missing dGPU, so keep the
+# restore path rather than skipping hybrid hardware.
+hybrid_supported() {
+  local modes
+
+  if ! modes=$(/usr/bin/timeout --kill-after=1s 2s /usr/bin/supergfxctl -s 2>/dev/null); then
+    return 0
+  fi
+  /usr/bin/grep -qw Hybrid <<<"$modes"
+}
+
 switch_mode() {
   local expected="$1" current
 
@@ -41,6 +54,10 @@ case "$1" in
       /usr/bin/grep -Eq '"mode"[[:space:]]*:[[:space:]]*"Integrated"' /etc/supergfxd.conf 2>/dev/null || exit 0
       /usr/bin/install -m 0600 -o root -g root -T /dev/null "$restore_marker"
     fi
+    if ! hybrid_supported; then
+      /usr/bin/rm -f -- "$restore_marker"
+      exit 0
+    fi
 
     # Before hibernating, switch to Vfio so the nvidia driver is detached from the dGPU.
     # Without this, hibernate resume fails because the nvidia driver can't freeze a
@@ -51,6 +68,10 @@ case "$1" in
     ;;
   post)
     [[ -f $restore_marker && ! -L $restore_marker ]] || exit 0
+    if ! hybrid_supported; then
+      /usr/bin/rm -f -- "$restore_marker"
+      exit 0
+    fi
 
     # small delay so the device is fully re-enumerated
     sleep 4
