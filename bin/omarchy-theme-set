@@ -441,6 +441,14 @@ if [[ ! -f $NEXT_THEME_PATH/colors.toml && -f $NEXT_THEME_PATH/alacritty.toml ]]
   omarchy-theme-colors-from-alacritty "$NEXT_THEME_PATH"
 fi
 
+# Without a palette no templates are rendered, so apps such as foot are left
+# including configs that were never generated. Refuse before swapping.
+if [[ ! -f $NEXT_THEME_PATH/colors.toml ]]; then
+  echo "Theme '$THEME_NAME' has no colors.toml" >&2
+  rm -rf "$NEXT_THEME_PATH"
+  exit 1
+fi
+
 # A theme with no backgrounds, its own or the user's, gets one drawn from its colors.
 if [[ -z $(find -L "$NEXT_THEME_PATH/backgrounds" "$HOME/.config/omarchy/backgrounds/$THEME_NAME" -maxdepth 1 -type f \
   \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' \

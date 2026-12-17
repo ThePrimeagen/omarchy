@@ -29,13 +29,14 @@ A theme installed from a git repo is held to a much shorter list; see [What an i
 
 1. Copy the first-party theme from `themes/<name>/`.
 2. Overlay `~/.config/omarchy/themes/<name>/`, in full when the user wrote it and filtered when it came from a git repo, naming anything it dropped on stderr.
-3. If needed, generate `colors.toml` from `alacritty.toml`.
+3. If needed, generate `colors.toml` from `alacritty.toml`. A theme that still
+   has no `colors.toml` is refused here, leaving the applied theme in place.
 4. Run `omarchy-theme-set-templates` to render templates into the staging
    theme.
 5. Move the staging theme into `~/.local/state/omarchy/current/theme`, write
    `~/.local/state/omarchy/current/theme.name`, and notify the running shell.
 
-Template rendering only happens when the staged theme has `colors.toml`.
+Template rendering only happens when the staged theme has `colors.toml`, so a theme without one is refused before the swap.
 Existing files are never overwritten by a template, so a hand-written
 `themes/<name>/shell.toml` or `hyprland.lua` wins over
 `default/themed/shell.toml.tpl` or `hyprland.lua.tpl`.

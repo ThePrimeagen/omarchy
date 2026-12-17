@@ -160,6 +160,22 @@ assert_no_marker alacritty.toml "a legacy theme's alacritty.toml is not staged"
 
 pass "a theme older than colors.toml keeps its palette and loses its terminal config"
 
+# A theme with no colors.toml and no alacritty.toml to derive one from would
+# render no templates, leaving foot's unconditional include missing.
+set_theme "Tokyo Night" >/dev/null || fail "omarchy-theme-set applies a stock theme before the refusal check"
+colorless="$themes/colorless"
+mkdir -p "$colorless"
+printf 'general {}\n' >"$colorless/hyprland.conf"
+
+if set_theme colorless >/dev/null; then
+  fail "omarchy-theme-set refuses a theme with no colors.toml"
+fi
+grep -q 'colors.toml' "$test_tmp/stderr" || fail "omarchy-theme-set says why the theme was refused"
+[[ $(cat "$state/theme.name") == tokyo-night ]] || fail "a refused theme leaves the applied theme name alone"
+assert_staged foot.ini "a refused theme leaves the applied theme's generated foot.ini intact"
+
+pass "a theme with no palette is refused before it can replace a working terminal config"
+
 # An overlay on a stock theme still repaints it, and still cannot add code.
 mkdir -p "$themes/tokyo-night/.git"
 write_colors "$themes/tokyo-night/colors.toml"
