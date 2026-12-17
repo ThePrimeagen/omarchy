@@ -7,7 +7,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-mkdir -p "$tmp_dir/data/applications" "$tmp_dir/system/applications" "$tmp_dir/bin"
+mkdir -p "$tmp_dir/data/applications" "$tmp_dir/system/applications" "$tmp_dir/bin" "$tmp_dir/home"
 
 write_fake_command() {
   local name="$1"
@@ -22,6 +22,7 @@ SCRIPT
 
 write_fake_command omarchy-webapp-remove web
 write_fake_command omarchy-tui-remove tui
+write_fake_command omarchy-plugin-remove plugin
 write_fake_command omarchy-launch-floating-terminal-with-presentation terminal
 
 cat >"$tmp_dir/bin/omarchy-notification-send" <<'SCRIPT'
@@ -112,6 +113,19 @@ pass "launcher remove deletes user-owned desktop files"
 (( ${#lines[@]} == 3 )) || fail "launcher remove does not notify for user-owned desktop files" "$(printf '%s\n' "${lines[@]}")"
 pass "launcher remove does not notify for user-owned desktop files"
 
+# A desktop launcher whose Exec points into an installed plugin removes the plugin too.
+plugin_dir="$tmp_dir/home/.config/omarchy/plugins/demo.plugin"
+mkdir -p "$plugin_dir"
+cat >"$tmp_dir/data/applications/repro.desktop" <<DESKTOP
+[Desktop Entry]
+Name=Repro
+Exec=$plugin_dir/run.sh
+DESKTOP
+HOME="$tmp_dir/home" "$ROOT/bin/omarchy-remove-launcher-entry" repro.desktop Repro
+grep -qx 'plugin::--yes demo.plugin' "$TEST_LOG" || fail "launcher remove does not delegate plugin launchers to plugin remove"
+[[ ! -e $tmp_dir/data/applications/repro.desktop ]] || fail "launcher remove leaves a removed plugin launcher behind"
+pass "launcher remove delegates plugin launchers to plugin remove"
+
 # Traversal or option-shaped desktop IDs must be rejected before resolving paths.
 cat >"$tmp_dir/data/escaped.desktop" <<'DESKTOP'
 [Desktop Entry]
@@ -119,11 +133,12 @@ Name=Escaped
 Exec=omarchy-launch-webapp https://example.com
 DESKTOP
 
+before_rejected=$(wc -l <"$TEST_LOG")
 for bad_id in "../escaped.desktop" "/etc/passwd" "-rf.desktop" ".."; do
   if "$ROOT/bin/omarchy-remove-launcher-entry" "$bad_id" Bad >/dev/null 2>&1; then
     fail "launcher remove rejects unsafe desktop id: $bad_id"
   fi
 done
 [[ -f $tmp_dir/data/escaped.desktop ]] || fail "launcher remove leaves files outside applications/ untouched"
-(( ${#lines[@]} == $(wc -l <"$TEST_LOG") )) || fail "rejected desktop IDs do not dispatch removal commands"
+(( before_rejected == $(wc -l <"$TEST_LOG") )) || fail "rejected desktop IDs do not dispatch removal commands"
 pass "launcher remove rejects traversal and option-shaped desktop IDs"
