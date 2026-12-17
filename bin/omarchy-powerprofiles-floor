@@ -46,7 +46,7 @@ apply_floor() {
 }
 
 apply_profile_floor() {
-  apply_floor "$(floor_for_profile "$(powerprofilesctl get)")"
+  apply_floor "$(floor_for_profile "$(busctl --json=short get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null | jq -r '.data // empty' 2>/dev/null)")"
 }
 
 monitor() {

@@ -56,7 +56,7 @@ if [[ -z ${profile:-} ]] || ! profile_available "$profile"; then
   fi
 fi
 
-powerprofilesctl set "$profile" || exit
+busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile s "$profile" || exit
 
 if [[ -n $requested_profile ]]; then
   printf '%s\n' "$requested_profile" >"$state_file" || exit

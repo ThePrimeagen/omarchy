@@ -152,7 +152,6 @@ esac'
 stub pkill 'exit 1'
 stub killall 'exit 1'
 stub omarchy-powerprofiles-set 'exit 0'
-stub powerprofilesctl 'exit 0'
 stub_login_shell "$stub_bin"
 
 fail_with_log() {

@@ -9,25 +9,26 @@ trap 'rm -rf "$tmp_dir"' EXIT
 
 mkdir -p "$tmp_dir/bin" "$tmp_dir/state"
 
-cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
+cat >"$tmp_dir/bin/powerprofilesctl" <<EOF
 #!/bin/bash
-
-if [[ $1 == "list" ]]; then
-  printf '  power-saver:\n* balanced:\n  performance:\n'
-elif [[ $1 == "set" ]]; then
-  [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
-  printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
-elif [[ $1 == "get" ]]; then
-  # Each call reports the next profile in the queue
-  head -n 1 "$POWERPROFILES_QUEUE"
-  sed -i 1d "$POWERPROFILES_QUEUE"
-fi
+printf '%s\n' "\$*" >>"$tmp_dir/cli-calls"
+exit 1
 EOF
 chmod +x "$tmp_dir/bin/powerprofilesctl"
 
 cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
+if [[ $* == *" Profiles" ]]; then
+  [[ ${POWERPROFILES_DOWN:-0} == "0" ]] || exit 1
+  [[ ${POWERPROFILES_EMPTY:-0} == "1" ]] || echo '{"type":"aa{sv}","data":[{"Profile":{"type":"s","data":"power-saver"}},{"Profile":{"type":"s","data":"balanced"}},{"Profile":{"type":"s","data":"performance"}}]}'
+  exit 0
+fi
+if [[ $* == *set-property* ]]; then
+  [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
+  printf '%s\n' "${@: -1}" >>"$POWERPROFILES_LOG"
+  exit 0
+fi
 if [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
   echo "b true"
 else
@@ -39,6 +40,10 @@ chmod +x "$tmp_dir/bin/busctl"
 export PATH="$tmp_dir/bin:$ROOT/bin:$PATH"
 export POWERPROFILES_LOG="$tmp_dir/calls"
 export OMARCHY_POWERPROFILES_STATE_DIR="$tmp_dir/state"
+
+if POWERPROFILES_DOWN=1 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced 2>/dev/null; then fail "power profile reports a missing daemon"; fi
+[[ -z $(POWERPROFILES_DOWN=1 "$ROOT/bin/omarchy-powerprofiles-list") && ! -e $tmp_dir/cli-calls ]] || fail "power profiles degrade without spawning powerprofilesctl when the daemon is masked"
+pass "power profiles degrade cleanly when the daemon is masked"
 
 "$ROOT/bin/omarchy-powerprofiles-set" ac balanced
 [[ $(<"$tmp_dir/state/ac") == "balanced" ]] || fail "power profile stores AC preference"
@@ -85,22 +90,16 @@ cat >"$tmp_dir/bin/omarchy-shell" <<'EOF'
 #!/bin/bash
 exit 0
 EOF
-cat >"$tmp_dir/bin/powerprofilesctl" <<'EOF'
+cat >"$tmp_dir/bin/busctl" <<'EOF'
 #!/bin/bash
 
 active=$(<"$POWERPROFILES_ACTIVE")
-if [[ $1 == "list" ]]; then
+if [[ $* == *" Profiles" ]]; then
   if [[ ${POWERPROFILES_EMPTY:-0} == "1" ]]; then
     exit 0
   fi
-  for p in performance balanced power-saver; do
-    if [[ $p == "$active" ]]; then
-      printf '* %s:\n' "$p"
-    else
-      printf '  %s:\n' "$p"
-    fi
-  done
-elif [[ $1 == "set" ]]; then
+  echo '{"type":"aa{sv}","data":[{"Profile":{"type":"s","data":"power-saver"}},{"Profile":{"type":"s","data":"balanced"}},{"Profile":{"type":"s","data":"performance"}}]}'
+elif [[ $* == *set-property* ]]; then
   [[ ${POWERPROFILES_SET_FAIL:-0} == "0" ]] || exit 1
   if [[ -n ${POWERPROFILES_SET_ENTERED:-} && ! -e $POWERPROFILES_SET_ENTERED ]]; then
     touch "$POWERPROFILES_SET_ENTERED"
@@ -108,14 +107,20 @@ elif [[ $1 == "set" ]]; then
       sleep 0.01
     done
   fi
-  printf '%s\n' "$2" >"$POWERPROFILES_ACTIVE"
-  printf '%s\n' "$2" >>"$POWERPROFILES_LOG"
-elif [[ $1 == "get" ]]; then
-  head -n 1 "$POWERPROFILES_QUEUE"
-  sed -i 1d "$POWERPROFILES_QUEUE"
+  printf '%s\n' "${@: -1}" >"$POWERPROFILES_ACTIVE"
+  printf '%s\n' "${@: -1}" >>"$POWERPROFILES_LOG"
+elif [[ $* == *" ActiveProfile" ]]; then
+  p=$(head -n 1 "${POWERPROFILES_QUEUE:-/dev/null}" 2>/dev/null || true)
+  [[ -z $p ]] || sed -i 1d "$POWERPROFILES_QUEUE"
+  [[ -n $p ]] || p=$active
+  [[ -n $p ]] && printf '{"type":"s","data":"%s"}\n' "$p"
+elif [[ ${ON_BATTERY:-0} == "1" || -e $OMARCHY_POWERPROFILES_STATE_DIR/on-battery ]]; then
+  echo "b true"
+else
+  echo "b false"
 fi
 EOF
-chmod +x "$tmp_dir/bin/omarchy-osd" "$tmp_dir/bin/omarchy-shell" "$tmp_dir/bin/powerprofilesctl"
+chmod +x "$tmp_dir/bin/omarchy-osd" "$tmp_dir/bin/omarchy-shell" "$tmp_dir/bin/busctl"
 
 export OMARCHY_PATH="$ROOT"
 export XDG_RUNTIME_DIR="$tmp_dir/runtime"

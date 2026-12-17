@@ -14,7 +14,7 @@ hook=$(readlink -f "$0")
 unit="omarchy-lpmd-wake-boost-end"
 
 restore_lpmd() {
-  case $(timeout 2 powerprofilesctl get 2>/dev/null || true) in
+  case $(timeout 2 busctl --json=short get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null | jq -r '.data // empty' 2>/dev/null || true) in
     balanced | power-saver)
       timeout 2 "$ctl" AUTO >/dev/null 2>&1 || true
       ;;

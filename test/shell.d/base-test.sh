@@ -295,7 +295,7 @@ setup_scratch_shell() {
   done
   # Nor may it change system state over D-Bus: the battery service applies a
   # power profile when UPower reports one.
-  for name in omarchy-powerprofiles-set powerprofilesctl; do
+  for name in omarchy-powerprofiles-set; do
     printf '#!/bin/bash\nexit 0\n' >"$SCRATCH_BIN/$name"
     chmod +x "$SCRATCH_BIN/$name"
   done

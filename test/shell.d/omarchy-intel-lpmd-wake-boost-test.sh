@@ -28,11 +28,11 @@ exit 0
 SH
 chmod +x "$mock_bin/systemctl"
 
-cat >"$mock_bin/powerprofilesctl" <<SH
+cat >"$mock_bin/busctl" <<SH
 #!/bin/bash
-echo "\${POWER_PROFILE-balanced}"
+printf '{"type":"s","data":"%s"}\n' "\${POWER_PROFILE-balanced}"
 SH
-chmod +x "$mock_bin/powerprofilesctl"
+chmod +x "$mock_bin/busctl"
 
 cat >"$mock_bin/systemd-run" <<SH
 #!/bin/bash
@@ -77,7 +77,7 @@ grep -qx 'ctl AUTO' "$calls" || fail "restore sets AUTO in power-saver profile"
 run_hook "$mock_bin/intel_lpmd_control" 1 performance 0 restore
 ! grep -q '^ctl AUTO$' "$calls" || fail "restore must not force AUTO in performance profile"
 run_hook "$mock_bin/intel_lpmd_control" 1 "" 0 restore
-! grep -q '^ctl AUTO$' "$calls" || fail "restore must not force AUTO when powerprofilesctl returns nothing"
+! grep -q '^ctl AUTO$' "$calls" || fail "restore must not force AUTO when busctl returns nothing"
 pass "omarchy-intel-lpmd-wake-boost restore respects active power profile"
 
 # If systemd-run fails on post, the hook restores immediately instead of stranding LPMD off.

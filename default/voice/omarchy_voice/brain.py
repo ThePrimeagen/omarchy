@@ -2410,7 +2410,7 @@ def execute_desktop_tool(
       return msg
     if act in _POWER_PROFILES:
       prof, msg = _POWER_PROFILES[act]
-      return msg if run(["powerprofilesctl", "set", prof]).returncode == 0 else "I couldn't change the power profile."
+      return msg if run(["busctl", "set-property", "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles", "ActiveProfile", "s", prof]).returncode == 0 else "I couldn't change the power profile."
     if act == "battery":
       proc = run(["omarchy-battery-status", "--shell"])
       out = proc.stdout.strip()

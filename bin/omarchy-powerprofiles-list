@@ -8,10 +8,7 @@ if [[ ${1:-} != "" && ${1:-} != "--active-state" ]]; then
   exit 1
 fi
 
-powerprofilesctl list 2>/dev/null |
-  awk -v with_state="${1:+1}" '/^\s*[* ]\s*[a-zA-Z0-9-]+:$/ {
-    active = ($1 == "*") ? 1 : 0
-    gsub(/^[*[:space:]]+|:$/, "")
-    print $0 (with_state ? "\t" active : "")
-  }' |
-  tac
+profiles=$(busctl --json=short get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles Profiles 2>/dev/null) || exit 0
+active=""
+if [[ ${1:-} == "--active-state" ]]; then active=$(busctl --json=short get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>/dev/null | jq -r '.data // empty' 2>/dev/null || true); fi
+jq -r --arg active "$active" --arg state "${1:+1}" '.data[] | .Profile.data | select(.) | . + (if $state == "" then "" elif . == $active then "\t1" else "\t0" end)' <<<"$profiles"
