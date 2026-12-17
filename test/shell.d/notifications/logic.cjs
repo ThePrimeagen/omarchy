@@ -446,6 +446,24 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.equal(at('Notes Desktop'), undefined)
 }
 
+{ // Vendor-prefixed browser classes still match a tab by its title, not just its app.
+  const windows = [
+    ['google-chrome', '(2) Chat | Microsoft Teams Tab23199 - Google Chrome', '0x1', 0],
+    ['microsoft-edge', 'Azure Portal - Microsoft Edge', '0x2', 1],
+    ['msedge-beta', 'GitHub Issues - Microsoft Edge', '0x3', 2],
+    ['signal', 'Teams Tab23199', '0x4', 0],
+  ].map(([c, title, address, focusHistoryID]) => ({
+    lastIpcObject: { class: c, title, address, pid: 0, focusHistoryID } }))
+  const scope = { Hyprland: { toplevels: { values: windows } } }
+  vm.createContext(scope)
+  vm.runInContext(source.slice(source.indexOf('  // Whole words only:'),
+    source.indexOf('  // By address, because a class is not an identity.'))
+    .replace(/^  readonly property var (\w+):/gm, 'var $1 ='), scope)
+  assert.equal((scope.windowForSource('teams.cloud.microsoft') || {}).wmClass, 'google-chrome')
+  assert.equal((scope.windowForSource('azure.microsoft.com') || {}).wmClass, 'microsoft-edge')
+  assert.equal((scope.windowForSource('github.com') || {}).wmClass, 'msedge-beta')
+}
+
 { // After an action the sender's window going urgent is focused, once; another
   // app's is not, and does not spend the sender's turn.
   const windows = ['google-chrome', 'signal']
