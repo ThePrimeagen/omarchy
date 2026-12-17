@@ -220,11 +220,17 @@ case "$action" in
   fronted-sink)
     # The tuning is a virtual sink in front of the real speakers, so both exist in
     # the graph. Selecting the physical one would only bypass the tuning, so
-    # callers keep it out of the output list while the tuning is up. This answers
-    # "is a tuning in place", not "where should volume go" -- for the latter see
-    # omarchy-audio-output-sink, which follows the current default output.
+    # callers keep it out of the output list while the tuning is up. Follow the
+    # tuning's own output stream so a community tuning without a shipped match
+    # still identifies the speakers behind it; while it is unlinked, fall back to
+    # the shipped match and its sink_pattern.
     tuning_present || exit 1
-    tuned_hardware_sink
+    downstream="$(tuning_downstream_sink)"
+    if [[ -n $downstream && $downstream != "$sink_name" ]]; then
+      printf '%s\n' "$downstream"
+    else
+      tuned_hardware_sink
+    fi
     ;;
 
   status)

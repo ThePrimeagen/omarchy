@@ -331,7 +331,7 @@ SH
 
 cat >"$tuning_bin/omarchy-audio-output-sink" <<'SH'
 #!/bin/bash
-printf 'alsa_output.test.speaker\n'
+printf '%s\n' "${DOWNSTREAM_SINK:-alsa_output.test.speaker}"
 SH
 
 cat >"$tuning_bin/systemctl" <<'SH'
@@ -535,3 +535,31 @@ grep -qxF 'Speakers now play through the tuning.' "$tuning_work/out" ||
 [[ $(cat "$tuning_state/get-ticks") == "2" ]] ||
   fail 'audio-tuning stops polling once recovered tuning default is saved' "$(cat "$tuning_state/get-ticks")"
 pass 'audio-tuning recovers when WirePlumber reloads the raw speaker sink from default-nodes'
+
+# --- audio-tuning fronted-sink ---
+
+fronted_sink() {
+  PATH="$tuning_bin:$PATH" \
+    OMARCHY_PATH="$tuning_root" \
+    XDG_CONFIG_HOME="$tuning_work/config" \
+    TUNING_CALLS="$tuning_calls" \
+    TUNING_STATE="$tuning_state" \
+    "$@" "$ROOT/bin/omarchy-audio-tuning" fronted-sink
+}
+
+mkdir -p "$tuning_state"
+: >"$tuning_state/tuning-started"
+
+actual="$(fronted_sink env DOWNSTREAM_SINK=alsa_output.usb.community 2>/dev/null)" ||
+  fail 'audio-tuning fronted-sink follows a community tuning downstream' "$actual"
+[[ $actual == "alsa_output.usb.community" ]] ||
+  fail 'audio-tuning fronted-sink reports the sink a community tuning plays into' "$actual"
+pass 'audio-tuning fronted-sink follows a community tuning downstream'
+
+# While the tuning's output stream is unlinked, fall back to the shipped match.
+: >"$tuning_state/wp-restarted"
+actual="$(fronted_sink env RECOVER_ON_WP_RESTART=1 DOWNSTREAM_SINK=omarchy_speaker_tuning 2>/dev/null)" ||
+  fail 'audio-tuning fronted-sink falls back to the shipped match while unlinked' "$actual"
+[[ $actual == "alsa_output.test.speaker" ]] ||
+  fail 'audio-tuning fronted-sink reports the matched speaker sink while unlinked' "$actual"
+pass 'audio-tuning fronted-sink falls back to the shipped match while unlinked'
