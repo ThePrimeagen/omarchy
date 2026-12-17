@@ -682,6 +682,7 @@ QtObject {
     registryRevision++
     scanning = false
     pluginsChanged()
+    registry.restartWatcher()
     scanFinished()
   }
 
@@ -783,6 +784,19 @@ QtObject {
     watcherStarted = true
     deferredWatcherFallback.stop()
     ensureUserDir()
+  }
+
+  // inotifywait -r only watches directories that exist when it starts, so a
+  // plugin moved into pluginsDir afterwards (clone/add build in a staging
+  // dir and mv it in) never gets watched. A scan is what discovers such a
+  // plugin, so restart the watcher once it finishes and the fresh recursive
+  // watch set includes it. Stopping the watcher lets its onExited restart it
+  // through localPluginWatcherRestart, the same path that recovers it when
+  // inotifywait ends on its own.
+  function restartWatcher() {
+    if (!watcherStarted || destroying) return
+    if (localPluginWatcher.running) localPluginWatcher.running = false
+    else localPluginWatcherRestart.restart()
   }
 
   function rescan() {
