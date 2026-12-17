@@ -49,7 +49,6 @@ linux-t2-headers
 t2fanrd
 facetimehd-dkms
 facetimehd-firmware-fetcher
-macbook12-spi-driver-dkms
 
 # ASUS ROG
 asusctl
