@@ -222,7 +222,16 @@ TEST_SHOW_ENV_FILE="$show_env_file" WAYLAND_DISPLAY=wayland-1 run_session finali
 grep -qxF 'dbus-update --systemd --all' "$sess_log" ||
   fail "finalize updates systemd and D-Bus activation environment" "$(<"$sess_log")"
 
-if TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 run_session finalize 2>/dev/null; then
+printf 'WAYLAND_DISPLAY=wayland-1\n' >"$show_env_file"
+: >"$sess_log"
+TEST_SHOW_ENV_FILE="$show_env_file" WAYLAND_DISPLAY=wayland-99 DISPLAY=:99 \
+  HYPRLAND_INSTANCE_SIGNATURE=nested-99 run_session finalize
+[[ $(<"$show_env_file") == "WAYLAND_DISPLAY=wayland-1" ]] ||
+  fail "finalize keeps the session's published display for a nested Hyprland" "$(<"$show_env_file")"
+! grep -q 'dbus-update' "$sess_log" ||
+  fail "finalize does not export a nested Hyprland's display" "$(<"$sess_log")"
+
+if TEST_FAIL_DBUS=1 TEST_FAIL_IMPORT=1 WAYLAND_DISPLAY=wayland-1 run_session finalize 2>/dev/null; then
   fail "finalize fails when both D-Bus and systemctl import fail"
 fi
 

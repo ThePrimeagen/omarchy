@@ -102,6 +102,12 @@ cmd_start() {
 }
 
 cmd_finalize() {
+  local published
+  published=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^WAYLAND_DISPLAY=//p' || true)
+  # A nested Hyprland has its own Wayland display; keep the session's published one.
+  if [[ -n $published && -n ${WAYLAND_DISPLAY:-} && $published != "$WAYLAND_DISPLAY" ]]; then
+    return 0
+  fi
   if ! dbus-update-activation-environment --systemd --all >/dev/null 2>&1; then
     systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY
   fi

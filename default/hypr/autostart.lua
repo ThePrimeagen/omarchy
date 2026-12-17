@@ -8,13 +8,30 @@ local function regular_file_exists(path)
   return ok
 end
 
+local function session_managed()
+  local file = io.open(os.getenv("OMARCHY_CGROUP_PATH") or "/proc/self/cgroup", "r")
+  if not file then
+    return false
+  end
+  local cgroup = file:read("*a") or ""
+  file:close()
+  return cgroup:find("omarchy-hyprland.service", 1, true) ~= nil
+end
+
 hl.on("hyprland.start", function()
+  local managed = session_managed()
   -- Start the shell first so it brings up the desktop without competing with
   -- session helpers.
-  hl.exec_cmd("omarchy-launch-shell")
+  if managed then
+    hl.exec_cmd("omarchy-launch-shell")
+  end
   -- Export Wayland/Hyprland runtime vars to systemd and D-Bus so
   -- omarchy-system-session wait-ready can release graphical-session.target.
   hl.exec_cmd("omarchy-system-session finalize")
+  if not managed then
+    -- A nested Hyprland must not start a second copy of the session's services.
+    return
+  end
 
   local home = os.getenv("HOME")
   if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then

@@ -367,3 +367,32 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# A nested Hyprland runs neither the session's services nor its own display export.
+autostart_dir="$tmpdir/autostart"
+mkdir -p "$autostart_dir"
+printf '0::/user.slice/user-1000.slice/user@1000.service/app.slice/foot.scope\n' >"$autostart_dir/nested.cgroup"
+printf '0::/user.slice/user-1000.slice/user@1000.service/session.slice/omarchy-hyprland.service\n' >"$autostart_dir/session.cgroup"
+for autostart_case in nested session; do
+  OMARCHY_CGROUP_PATH="$autostart_dir/$autostart_case.cgroup" OMARCHY_PATH="$ROOT" TEST_AUTOSTART_CASE="$autostart_case" lua - <<'LUA' || fail "autostart starts session services only in the session compositor" "$autostart_case"
+local ran, callback = {}, nil
+hl = {
+  on = function(event, fn) if event == "hyprland.start" then callback = fn end end,
+  exec_cmd = function(command) ran[#ran + 1] = command end,
+}
+o = { launch = function(command) return command end }
+dofile(os.getenv("OMARCHY_PATH") .. "/default/hypr/autostart.lua")
+assert(callback, "autostart registers hyprland.start")
+callback()
+local nested = os.getenv("TEST_AUTOSTART_CASE") == "nested"
+local shell, finalized = false, false
+for _, command in ipairs(ran) do
+  if command == "omarchy-launch-shell" then shell = true end
+  if command == "omarchy-system-session finalize" then finalized = true end
+end
+assert(finalized, "autostart always asks the session to finalize")
+assert(shell == not nested, "only the session compositor launches the shell")
+if nested then assert(#ran == 1, "nested autostart starts no session services") end
+LUA
+done
+pass "nested Hyprland autostart skips session services and only asks finalize"
