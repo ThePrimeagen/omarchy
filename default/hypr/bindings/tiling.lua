@@ -103,8 +103,22 @@ o.bind("SUPER + CTRL + RIGHT", "Move grouped window focus right", hl.dsp.group.n
 o.bind("SUPER + ALT + mouse_down", "Next window in group", hl.dsp.group.next())
 o.bind("SUPER + ALT + mouse_up", "Previous window in group", hl.dsp.group.prev())
 
+function o.group_active(index)
+  return function()
+    local window = hl.get_active_window()
+    local group = window and window.group
+    if not group or index > group.size then
+      return
+    end
+
+    hl.dispatch(hl.dsp.group.active({ index = index }))
+  end
+end
+
 for index = 1, 5 do
-  o.bind("SUPER + ALT + code:" .. tostring(index + 9), "Switch to group window " .. index, hl.dsp.group.active({ index = index }))
+  local switch = o.group_active(index)
+  o.bind_expressions[switch] = "o.group_active(" .. index .. ")"
+  o.bind("SUPER + ALT + code:" .. tostring(index + 9), "Switch to group window " .. index, switch)
 end
 
 local slash = keyboard.key("SLASH")

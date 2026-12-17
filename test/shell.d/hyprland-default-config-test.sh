@@ -367,3 +367,48 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# A group window number bind must check the focused window's group first:
+# handing Hyprland an index past the end surfaces a Lua runtime error.
+HOME="$fresh_home" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "group window binds ignore unavailable indices"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+
+local function lazy()
+  return setmetatable({}, { __index = lazy, __call = function() return {} end })
+end
+
+local binds, dispatched = {}, {}
+local dsp = lazy()
+dsp.group = setmetatable({ active = function(spec) return { kind = "group.active", index = spec.index } end }, getmetatable(dsp))
+hl = lazy()
+hl.dsp = dsp
+hl.bind = function(keys, dispatcher) binds[keys] = dispatcher end
+hl.dispatch = function(action)
+  if type(action) == "function" then action() else table.insert(dispatched, action) end
+end
+hl.get_active_window = function() return nil end
+
+require("default.hypr.helpers")
+require("default.hypr.monitor-workspaces")
+require("default.hypr.bindings.tiling")
+
+local switch = assert(binds["SUPER + ALT + code:12"], "group window 3 is bound")
+local replay = assert(load("return " .. assert(o.bind_expressions[switch], "the menu can replay the bind")))
+
+for _, case in ipairs({ { false, 0 }, { 2, 0 }, { 3, 1 } }) do
+  hl.get_active_window = function()
+    if case[1] then return { group = { size = case[1] } } end
+    return nil
+  end
+  dispatched = {}
+  switch()
+  assert(#dispatched == case[2], "bind for group size " .. tostring(case[1]))
+end
+assert(dispatched[1].kind == "group.active" and dispatched[1].index == 3, "selects the group window")
+
+dispatched = {}
+hl.dispatch(replay())
+assert(#dispatched == 1 and dispatched[1].kind == "group.active" and dispatched[1].index == 3,
+  "the menu selects the same group window")
+LUA
+pass "group window binds ignore unavailable indices and replay from the menu"
