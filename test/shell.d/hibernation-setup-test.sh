@@ -183,6 +183,16 @@ for line in 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242
 done
 pass "a rerun renames a kernel-name resume device once"
 
+# A swapfile recreated at a new offset after setup must not leave the old offset.
+machine 'KERNEL_CMDLINE[default]+=" resume=UUID='"$uuid"' resume_offset=1929151"'
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "setup reruns with a stale resume_offset" "$(<"$rtmp/out")"
+[[ $(<"$drop_in") == "$uuid_line" && $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] ||
+  fail "a rerun updates a stale resume_offset and rebuilds the boot image" "$(cat "$drop_in" "$rtmp/rebuilds")"
+builds=$(wc -l <"$rtmp/rebuilds")
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "a second rerun with a fresh offset succeeds" "$(<"$rtmp/out")"
+(( $(wc -l <"$rtmp/rebuilds") == builds )) || fail "a second rerun leaves a fresh resume_offset alone"
+pass "a rerun reconciles a stale resume_offset"
+
 # If a kernel's image is not rebuilt, or the rebuild is interrupted, the drop-in
 # is already renamed; the next run sees the pending rebuild and does it, once.
 for result in skip interrupt; do
