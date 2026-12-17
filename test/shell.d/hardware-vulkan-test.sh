@@ -91,3 +91,7 @@ assert_vulkan "Sandy Bridge plus discrete Arc installs vulkan-intel" "$hybrid" "
 amd="$test_tmp/amd"
 add_pci "$amd" 0000:03:00.0 0x1002 0x744c 0x030000 amdgpu
 assert_vulkan "AMD GPU installs vulkan-radeon" "$amd" "vulkan-radeon"
+
+virtio="$test_tmp/virtio"
+add_pci "$virtio" 0000:00:02.0 0x1af4 0x1050 0x030000 virtio-pci
+assert_vulkan "Virtio GPU installs vulkan-virtio" "$virtio" "vulkan-virtio"

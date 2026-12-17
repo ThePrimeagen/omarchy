@@ -18,6 +18,7 @@ PACKAGES=()
 declare -A VULKAN_DRIVERS=(
   [Intel]=lib32-vulkan-intel
   [AMD]=lib32-vulkan-radeon
+  [Virtio]=lib32-vulkan-virtio
 )
 for vendor in "${!VULKAN_DRIVERS[@]}"; do
   if lspci | grep -iE "(VGA|Display).*$vendor" >/dev/null; then

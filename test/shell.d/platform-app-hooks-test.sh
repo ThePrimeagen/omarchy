@@ -193,6 +193,10 @@ PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >"$tmp/o
 GPU="Advanced Micro Devices, Inc. [AMD/ATI] Navi 31" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
   fail "an AMD GPU installs its 32-bit driver"
 [[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-radeon" ]] || fail "an AMD GPU gets lib32-vulkan-radeon" "$(cat "$tmp/calls")"
+rm -f "$tmp/calls"
+GPU="Red Hat, Inc. Virtio 1.0 GPU" PATH="$gpu_bin:$PATH" bash "$ROOT/bin/omarchy-install-gaming-gpu-lib32" >/dev/null 2>&1 ||
+  fail "a virtio GPU installs its 32-bit driver"
+[[ $(cat "$tmp/calls") == "omarchy-pkg-add lib32-vulkan-virtio" ]] || fail "a virtio GPU gets lib32-vulkan-virtio" "$(cat "$tmp/calls")"
 pass "32-bit drivers: a machine with no supported GPU adds nothing without failing"
 
 # An active NVIDIA GPU adds its 32-bit driver and nvidia-prime for prime-run.

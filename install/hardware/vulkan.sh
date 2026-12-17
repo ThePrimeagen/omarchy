@@ -49,6 +49,9 @@ fi
 if omarchy-hw-pci --class 03 106b:*; then
   PACKAGES+=(vulkan-asahi)
 fi
+if omarchy-hw-pci --class 03 1af4:*; then
+  PACKAGES+=(vulkan-virtio)
+fi
 
 # Adreno GPUs are platform devices, so lspci never sees them.
 if omarchy-hw-aarch64-qualcomm; then

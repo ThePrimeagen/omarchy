@@ -87,6 +87,28 @@ for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-
 done
 pass "editor installers exit non-zero when their package install fails"
 
+# zed depends on vulkan-driver: satisfy it in the same transaction so
+# --noconfirm cannot pick nvidia-utils when no driver is installed yet.
+zed_bin="$test_tmp/zed-bin"
+mkdir -p "$zed_bin"
+cat >"$zed_bin/pacman" <<'SH'
+#!/bin/bash
+[[ $1 == "-T" ]] && exit 1
+exit 0
+SH
+cat >"$zed_bin/omarchy-hw-pci" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$zed_bin"/*
+: >"$OMARCHY_TEST_LOG"
+PATH="$zed_bin:$PATH" bash "$ROOT/bin/omarchy-install-editor-zed"
+grep -Fxq 'pkg:vulkan-virtio zed omazed' "$OMARCHY_TEST_LOG" ||
+  fail "zed installer includes the virtio Vulkan provider in its package transaction" "$(<"$OMARCHY_TEST_LOG")"
+wait_for_launch "launch:omarchy-launch-app -- gtk-launch dev.zed.Zed" ||
+  fail "zed installer launches after installing its Vulkan provider"
+pass "zed installer includes the virtio Vulkan provider in its package transaction"
+
 bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
 

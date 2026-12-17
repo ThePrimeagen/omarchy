@@ -5,7 +5,19 @@
 set -e
 
 echo "Installing Zed Editor..."
-omarchy-pkg-add zed omazed
+
+# Zed depends on the virtual vulkan-driver package. Include a provider in the
+# same transaction so pacman --noconfirm does not pick nvidia-utils on a machine
+# with no Vulkan driver installed yet.
+vulkan_driver=()
+if ! pacman -T vulkan-driver &>/dev/null; then
+  if omarchy-hw-pci --class 03 1af4:*; then
+    vulkan_driver=(vulkan-virtio)
+  else
+    vulkan_driver=(vulkan-swrast)
+  fi
+fi
+omarchy-pkg-add "${vulkan_driver[@]}" zed omazed
 
 # Apply Omarchy theme to Zed
 omazed setup
