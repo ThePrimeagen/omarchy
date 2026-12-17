@@ -46,6 +46,7 @@ from collectors import (  # noqa: E402
 AGENT_ID = "grok"
 AGENT_NAME = "Grok"
 AUTH_HELP = "Start Grok, or run `grok login`, to sign in."
+EXTERNAL_HELP = "Signed in with an external auth provider, which has no xAI plan limits."
 CREDITS_URL = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
 # A unified-billing account counts its usage against a monthly quota, which
 # the same endpoint answers without the credits format.
@@ -247,6 +248,12 @@ def monthly_limit(data):
 def collect_limits(home, key, force):
   result = {"limits": [], "usageStatusText": "", "authHelpText": AUTH_HELP, "live": False, "fetchedAtMs": 0}
   entry = login(home)
+  # A configured external auth provider holds Grok's session with its own
+  # token; xAI's billing endpoint does not accept it, and the credential is
+  # not an xAI login that lapsed.
+  if str(entry.get("auth_mode") or "") == "external":
+    result["authHelpText"] = EXTERNAL_HELP
+    return result
   token = str(entry.get("key") or "")
   if not token:
     result["usageStatusText"] = "Waiting for auth"

@@ -154,6 +154,15 @@ signed_in(grok_home(), expires=iso_in(-31 * 86400), refresh_token="r")
 record = grok()
 expect("a sign-in lapsed past Grok's 30 days asks for a sign-in", record["usageStatusText"], "Sign-in expired", record)
 
+# An external auth provider holds a token xAI's billing endpoint won't accept;
+# it is not a lapsed xAI sign-in, so nothing asks to sign in again.
+sandbox()
+write_json(grok_home() / "auth.json", {"external": {"auth_mode": "external", "key": "ext-tok", "user_id": ""}})
+with FakeHttp(ROUTES, mode=401) as http:
+  record = collect("grok", "--force")
+expect("an external-auth Grok login is not an expired sign-in",
+       [record["usageStatusText"], record["limits"], http.count], ["", [], 0], record)
+
 # ------------------------------------------------------------- the answer
 
 # A percentage that isn't a number is no answer, not a full allowance.

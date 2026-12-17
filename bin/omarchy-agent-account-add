@@ -467,7 +467,20 @@ if [[ -n $reauth ]]; then
     installed=$(omarchy-agent-account-state relogin "$provider" "$(cut -f1 <<<"$found")" "$home" 2>&1) || fail "$installed"
   fi
 
-  omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &
+  # The CLI can exit 0 without a usable sign-in, such as an external-auth
+  # provider Grok kept as it was. Only report success once the account has an
+  # id and the usage probe no longer reads as signed out.
+  signed_in=$(omarchy-agent-account-state list "$provider" | jq -r --arg home "$account_home" '.[0].accounts | any(.home == $home and .signedIn)')
+  [[ $signed_in == "true" ]] || fail "$(omarchy-i18n agents.signInFailed "$name")"
+  omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 || true
+  status=$(jq -r --arg id "$(cut -f1 <<<"$found")" '
+    if (.accounts | type) == "array" and (.accounts | length) > 0 then
+      (.accounts[] | select(.id == $id) | .usageStatusText) // ""
+    else .usageStatusText // "" end' "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage/$provider.json" 2>/dev/null || true)
+  case $status in
+  "Sign-in expired" | "Waiting for auth") fail "$(omarchy-i18n agents.signInFailed "$name")" ;;
+  esac
+
   finish "$(omarchy-i18n agents.signedInAgain "$name")" again "$(cut -f3 <<<"$found")"
   exit 0
 fi
