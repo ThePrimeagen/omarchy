@@ -21,6 +21,8 @@ if [[ $1 == "activeworkspace" && -n $HYPRCTL_BROKEN ]]; then
   printf '{}\n'
 elif [[ $1 == "activeworkspace" ]]; then
   printf '{"id":%s,"tiledLayout":"%s"}\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+elif [[ $1 == "getoption" ]]; then
+  printf '{"str":"%s"}\n' "${HYPRCTL_LAYOUT:-dwindle}"
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 
@@ -144,6 +146,24 @@ toggle
 [[ $(saved_mode) == "scrolling" ]] || fail "cycling on from the default saves the next layout" "saved: $(cat "$layout_file" 2>&1)"
 rm -f "${layout_file%/*}/default.lua"
 pass "a workspace cycled onto the default follows it again"
+
+# A configured global layout outside those three, such as master, is part of
+# the cycle too: cycling through it returns to it and clears the workspace's own
+# rule instead of pinning the workspace away from the global layout.
+rm -f "$layout_file" "${layout_file%/*}/default.lua"
+: >"$log_file"
+for expected in dwindle floating scrolling master; do
+  toggle HYPRCTL_TILED_LAYOUT=master HYPRCTL_LAYOUT=master
+  applied "$expected" || fail "$expected follows in the layout cycle from master" "$(cat "$log_file")"
+  if [[ $expected == master ]]; then
+    [[ ! -e $layout_file ]] ||
+      fail "cycling back to the configured layout clears the workspace's rule" "saved: $(cat "$layout_file")"
+  else
+    [[ $(saved_mode) == "$expected" ]] ||
+      fail "$expected is saved as the workspace's layout" "saved: $(cat "$layout_file" 2>&1)"
+  fi
+done
+pass "a configured layout outside the three modes returns to the cycle and clears its rule"
 
 # Files written before floating existed name a layout rather than a mode.
 : >"$log_file"

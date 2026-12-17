@@ -28,22 +28,36 @@ ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
 MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
 
+DEFAULT_MODE=$(omarchy-hyprland-workspace-layout-default)
+MODES=(dwindle floating scrolling)
+# A configured global layout the three modes do not name, such as master, joins
+# the cycle so cycling through returns to it and drops any per-workspace rule
+# instead of pinning the workspace away from the user's setting.
+case $DEFAULT_MODE in
+  dwindle|floating|scrolling) ;;
+  *) MODES+=("$DEFAULT_MODE") ;;
+esac
+
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
-if [[ $TARGET == "back" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=scrolling ;;
-    scrolling) NEW_MODE=floating ;;
-    *) NEW_MODE=dwindle ;;
-  esac
-elif [[ $TARGET == "next" ]]; then
-  case "$CURRENT_MODE" in
-    dwindle) NEW_MODE=floating ;;
-    floating) NEW_MODE=scrolling ;;
-    *) NEW_MODE=dwindle ;;
-  esac
-else
+if [[ $TARGET != "next" && $TARGET != "back" ]]; then
   NEW_MODE=$TARGET
+else
+  INDEX=-1
+  for i in "${!MODES[@]}"; do
+    if [[ ${MODES[i]} == "$CURRENT_MODE" ]]; then
+      INDEX=$i
+      break
+    fi
+  done
+
+  if (( INDEX < 0 )); then
+    NEW_MODE=dwindle
+  elif [[ $TARGET == "next" ]]; then
+    NEW_MODE=${MODES[$(((INDEX + 1) % ${#MODES[@]}))]}
+  else
+    NEW_MODE=${MODES[$(((INDEX - 1 + ${#MODES[@]}) % ${#MODES[@]}))]}
+  fi
 fi
 
 # A workspace asked for the layout it has is left alone.
@@ -56,17 +70,17 @@ APPLY="o.workspace_mode({ workspace = \"$ACTIVE_WORKSPACE\", mode = \"$NEW_MODE\
 # Dwindle is Hyprland's name for it; the menu and the bar call it tiling.
 # Each layout has whole sentences of its own, so a translation can inflect it.
 case $NEW_MODE in
-  dwindle)
-    SET_MESSAGE=$(omarchy-i18n layout.workspaceTiling)
-    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceTilingUnsaved)
+  floating)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceFloating)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceFloatingUnsaved)
     ;;
   scrolling)
     SET_MESSAGE=$(omarchy-i18n layout.workspaceScrolling)
     UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceScrollingUnsaved)
     ;;
   *)
-    SET_MESSAGE=$(omarchy-i18n layout.workspaceFloating)
-    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceFloatingUnsaved)
+    SET_MESSAGE=$(omarchy-i18n layout.workspaceTiling)
+    UNSAVED_MESSAGE=$(omarchy-i18n layout.workspaceTilingUnsaved)
     ;;
 esac
 
@@ -79,7 +93,7 @@ fi
 
 if (( ! APPLIED )); then
   notify_layout "$(omarchy-i18n layout.needsReload)"
-elif [[ $NEW_MODE == "$(omarchy-hyprland-workspace-layout-default)" ]] && rm -f "$MODE_FILE"; then
+elif [[ $NEW_MODE == "$DEFAULT_MODE" ]] && rm -f "$MODE_FILE"; then
   # Cycled onto the default, a workspace goes back to following it, so a later
   # change of the default reaches it too.
   notify_layout "$SET_MESSAGE"
