@@ -3,13 +3,23 @@
 # omarchy:summary=Remove Tailscale and its bar plugin.
 # omarchy:requires-sudo=true
 
+trap 'exit 130' INT TERM
+
 echo "Removing Tailscale..."
+sudo true || exit 1
+
+status=0
 tailscale down 2>/dev/null || true
 systemctl --user disable --now omarchy-tailscale-receive.service 2>/dev/null || true
-sudo systemctl disable --now tailscaled.service 2>/dev/null || true
-omarchy-plugin-disable omarchy.tailscale
+sudo systemctl disable --now tailscaled.service 2>/dev/null || status=1
+omarchy-plugin-disable omarchy.tailscale || status=1
 omarchy-webapp-remove "Tailscale" 2>/dev/null || true
-omarchy-pkg-drop tailscale
+omarchy-pkg-drop tailscale || status=1
 
-echo ""
-echo "Tailscale has been removed."
+if (( status == 0 )); then
+  echo ""
+  echo "Tailscale has been removed."
+else
+  echo "Tailscale removal failed." >&2
+fi
+exit "$status"

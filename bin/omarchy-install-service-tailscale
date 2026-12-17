@@ -3,7 +3,11 @@
 # omarchy:summary=Install the Tailscale mesh VPN service and a web app for the Tailscale Admin Console.
 # omarchy:requires-sudo=true
 
+set -e
+trap 'exit 130' INT TERM
+
 echo -e "\nInstalling Tailscale..."
+sudo true || exit 1
 omarchy-pkg-add tailscale
 
 echo -e "\nStarting Tailscale..."

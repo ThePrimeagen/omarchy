@@ -4,6 +4,7 @@
 # omarchy:requires-sudo=true
 
 set -e
+trap 'exit 130' INT TERM
 
 TCP_PORTS=(47984 47989 48010)
 UDP_PORTS=(5353 47998 47999 48000 48002 48010)
@@ -60,6 +61,7 @@ disable_hyprland_autostart() {
 }
 
 echo "Removing Sunshine..."
+sudo true || exit 1
 systemctl --user disable --now sunshine 2>/dev/null || true
 omarchy-pkg-drop sunshine
 omarchy-webapp-remove "$SUNSHINE_ADMIN_APP" 2>/dev/null || true
