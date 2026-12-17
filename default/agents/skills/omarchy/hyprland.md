@@ -48,11 +48,11 @@ Launch the user's chosen defaults through `{ omarchy = "browser" }`, `{ omarchy 
 
 Prefer `{ menu = ... }` and `{ panel = ... }` over running `omarchy-menu toggle ...` or `omarchy-shell shell toggle ...` as a command. Routes and panels listed in `$OMARCHY_PATH/default/omarchy/shortcuts` go straight to the running shell as Hyprland global shortcuts, with no process started on each press; any other route or panel still works, through the command.
 
-View current bindings: `omarchy menu keybindings --print`
+View current bindings: `omarchy menu keybindings --print`. Its keys are formatted for reading, not for copying: `o.bind`, `o.rebind` and `hl.unbind` match the default's key text exactly, with a `+` between every part and in the same modifier order. Read that string from the matching line under `$OMARCHY_PATH/default/hypr/bindings/`.
 
 **IMPORTANT: When re-binding an existing key:**
 
-1. First check existing bindings: `omarchy menu keybindings --print`
+1. First check existing bindings: `omarchy menu keybindings --print`, then take the exact key string from the matching line under `$OMARCHY_PATH/default/hypr/bindings/`
 2. If the key is already bound, use `o.rebind(...)` to remove the existing binding and add its replacement. It takes the same arguments as `o.bind(...)`.
 3. Inform the user what the key was previously bound to
 

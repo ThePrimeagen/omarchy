@@ -1,8 +1,12 @@
 -- Keep only your personal keybinding overrides here. Add new bindings with
 -- o.bind or replace defaults with o.rebind.
 
--- See current bindings and descriptions:
---   omarchy menu keybindings --print
+-- Browse current bindings and descriptions from the Omarchy menu.
+--
+-- The menu labels keys for reading, while hl.unbind and o.rebind match the
+-- default's key text exactly: a `+` between every part, in the same modifier
+-- order. Copy that string from the matching line under
+-- /usr/share/omarchy/default/hypr/bindings/ instead of from the menu.
 
 -- To disable every Omarchy default binding, set this in
 -- ~/.config/hypr/hyprland.lua before require("default.hypr.omarchy"), then add
