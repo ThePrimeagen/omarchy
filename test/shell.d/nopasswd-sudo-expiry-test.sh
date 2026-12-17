@@ -346,6 +346,25 @@ reset_grant
 )
 pass "paired policy recovery rejects mismatched or unsafe rules and allows a complete duration change"
 
+reset_grant
+(
+  source "$library"
+  legacy=$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-prime
+  printf 'prime ALL=(ALL) NOPASSWD: ALL\n' >"$legacy"
+  assert_status 2 status_locked 1000
+  assert_status 2 env TEST_EUID=0 SUDO_UID=1000 /usr/bin/bash -p "$test_tmp/omarchy-sudo-passwordless" __status 1000
+  rm "$legacy"
+  printf 'other ALL=(ALL) NOTAFTER=99991231235959Z NOPASSWD: ALL\n' >"$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1001"
+  assert_status 3 status_locked 1000
+  rm "$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1001"
+  enable_locked 1000 15
+  printf 'prime ALL=(ALL) NOPASSWD: ALL\n' >"$legacy"
+  TEST_EXPIRED=1 assert_status 2 status_locked 1000
+  rm "$legacy"
+  assert_status 3 status_locked 1000
+)
+pass "status reports a legacy rule under the reserved prefix instead of inactive"
+
 : >"$test_tmp/commands"
 TEST_POLICY_FAILURE=1 TEST_STATUS=0 /usr/bin/bash -p "$test_tmp/omarchy-sudo-passwordless" --disable >"$test_tmp/public.log" 2>&1
 grep -q '^sudo -n -- .* __disable ' "$test_tmp/commands"
