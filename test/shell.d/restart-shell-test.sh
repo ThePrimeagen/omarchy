@@ -199,7 +199,7 @@ else
     (( checks == 1 )) && echo 'b true' || echo 'b false'
     exit 0
   fi
-  if (( checks == 1 || checks >= 4 )); then
+  if (( checks == 1 || checks >= ${OMARCHY_TEST_NOTIFICATION_READY_AT:-4} )); then
     echo 'b true'
   else
     echo 'b false'
@@ -251,6 +251,30 @@ grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null
 pass "restart replaces duplicate shell instances from the session checkout"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
 pass "restart waits for notification readiness before one-time update hooks"
+
+# A slow CPU can take several seconds after core IPC answers before the
+# notification plugin registers its bus name; restart waits for it.
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+rm -f "$test_tmp/notification-checks"
+: >"$restart_log"
+PATH="$restart_bin:$PATH" \
+  OMARCHY_PATH="$restart_root" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
+  OMARCHY_TEST_QS_STATE="$restart_state" \
+  OMARCHY_TEST_QS_LOG="$restart_log" \
+  OMARCHY_TEST_QS_ENV_LOG="$restart_env_log" \
+  OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" \
+  OMARCHY_TEST_IPC_LOG="$ipc_log" \
+  OMARCHY_TEST_SESSION_PATH="$restart_root" \
+  OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
+  OMARCHY_TEST_NOTIFICATION_READY_AT=25 \
+  timeout 5 "$ROOT/bin/omarchy-restart-shell" || fail "restart waits past two seconds for a slow notification service"
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+[[ $(<"$test_tmp/notification-checks") == 25 ]] || fail "restart waits until the notification service registers"
+pass "restart waits for a notification service slower than two seconds"
 
 : >"$restart_log"
 printf '303\n' >"$restart_state"
@@ -342,7 +366,7 @@ if PATH="$restart_bin:$PATH" \
   OMARCHY_TEST_SESSION_PATH="$restart_root" \
   OMARCHY_TEST_NOTIFICATION_CHECKS="$test_tmp/notification-checks" \
   OMARCHY_TEST_NOTIFICATIONS_DIE=1 \
-  timeout 10 "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/dead-notifications.out" 2>&1; then
+  timeout 20 "$ROOT/bin/omarchy-restart-shell" >"$test_tmp/dead-notifications.out" 2>&1; then
   fail "a restart whose notification service never returns must not report success"
 fi
 wait "$restart_pid_one" 2>/dev/null || true
