@@ -345,3 +345,66 @@ PATH="$xps_bin:$ROOT/bin:$PATH" OMARCHY_I2C_DEVICES_PATH="$test_tmp/i2c-dell" "$
 ! PATH="$non_xps_bin:$ROOT/bin:$PATH" OMARCHY_I2C_DEVICES_PATH="$test_tmp/i2c-dell" "$ROOT/bin/omarchy-hw-dell-xps-haptic-touchpad" ||
   fail "omarchy-hw-dell-xps-haptic-touchpad rejects non-XPS machines"
 pass "omarchy-hw-dell-xps-haptic-touchpad matches x86 and N1x Dell XPS haptic touchpads"
+
+# omarchy-hw-asus-tuf recognises TUF machines from both ASUSTeK and ASUS
+# vendor strings, and the ASUS setup step installs asusctl for TUF machines
+# without matching other machines.
+asus_dmi="$test_tmp/asus-dmi"
+asus_bin="$test_tmp/asus-bin"
+mkdir -p "$asus_dmi" "$asus_bin"
+cat >"$asus_bin/omarchy-hw-asus-rog" <<'SH'
+#!/bin/bash
+exit 1
+SH
+cat >"$asus_bin/omarchy-pkg-add" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$ASUS_INSTALL_LOG"
+SH
+chmod +x "$asus_bin"/*
+
+asus_dmi_case() {
+  local vendor="$1" family="$2"
+  if [[ -n $vendor ]]; then
+    printf '%s\n' "$vendor" >"$asus_dmi/sys_vendor"
+  else
+    rm -f "$asus_dmi/sys_vendor"
+  fi
+  if [[ -n $family ]]; then
+    printf '%s\n' "$family" >"$asus_dmi/product_family"
+  else
+    rm -f "$asus_dmi/product_family"
+  fi
+}
+
+is_asus_tuf() {
+  asus_dmi_case "$1" "$2"
+  OMARCHY_DMI_DIR="$asus_dmi" "$ROOT/bin/omarchy-hw-asus-tuf"
+}
+
+is_asus_tuf "ASUSTeK COMPUTER INC." "TUF Gaming" ||
+  fail "omarchy-hw-asus-tuf detects an ASUSTeK TUF machine"
+is_asus_tuf "ASUS" "TUF Gaming" ||
+  fail "omarchy-hw-asus-tuf detects an ASUS-vendor TUF machine"
+for invalid in "ASUSTeK COMPUTER INC.|ROG Strix" "Intel Corporation|TUF Gaming" "|TUF Gaming" "ASUS|" "|"; do
+  IFS='|' read -r vendor family <<<"$invalid"
+  ! is_asus_tuf "$vendor" "$family" ||
+    fail "omarchy-hw-asus-tuf rejects ${invalid//|/ }"
+done
+pass "omarchy-hw-asus-tuf detects TUF machines and rejects others"
+
+installs_asusctl() {
+  local log="$test_tmp/asus-install.log"
+  : >"$log"
+  asus_dmi_case "$1" "$2"
+  OMARCHY_DMI_DIR="$asus_dmi" ASUS_INSTALL_LOG="$log" PATH="$asus_bin:$ROOT/bin:$PATH" \
+    bash "$ROOT/install/hardware/asus-rog.sh"
+  cat "$log"
+}
+
+[[ $(installs_asusctl "ASUSTeK COMPUTER INC." "TUF Gaming") == "asusctl" ]] ||
+  fail "the ASUS setup step installs asusctl on an ASUSTeK TUF machine"
+[[ $(installs_asusctl "ASUS" "TUF Gaming") == "asusctl" ]] ||
+  fail "the ASUS setup step installs asusctl on an ASUS-vendor TUF machine"
+[[ -z $(installs_asusctl "Intel Corporation" "TUF Gaming") ]] ||
+  fail "the ASUS setup step skips other TUF-named machines"
+pass "the ASUS setup step installs asusctl only on ASUS TUF machines"

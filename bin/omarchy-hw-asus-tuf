@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# omarchy:summary=Detect whether the computer is an Asus TUF machine.
+
+dmi_dir="${OMARCHY_DMI_DIR:-/sys/class/dmi/id}"
+
+[[ $(cat "$dmi_dir/sys_vendor" 2>/dev/null) == ASUS* ]] &&
+   grep -q "TUF" "$dmi_dir/product_family" 2>/dev/null
