@@ -15,8 +15,19 @@ MODE="$1"
 shift
 
 if [[ $MODE == "clipboard" ]]; then
-  TEMP_FILE=$(mktemp --suffix=.txt)
-  wl-paste >"$TEMP_FILE"
+  types=$(wl-paste --list-types)
+  mime=$(grep -m1 '^text/plain' <<<"$types" || grep -m1 '^image/' <<<"$types" || head -n1 <<<"$types")
+  if [[ $mime == image/* ]]; then
+    ext=${mime#image/}
+    ext=${ext%%+*}
+  else
+    ext=txt
+  fi
+  TEMP_FILE=$(mktemp --suffix=".$ext")
+  if ! wl-paste --type "$mime" >"$TEMP_FILE" || [[ ! -s $TEMP_FILE ]]; then
+    rm -f "$TEMP_FILE"
+    exit 1
+  fi
   FILE_ARRAY=("$TEMP_FILE")
 elif (($# > 0)); then
   FILE_ARRAY=("$@")
