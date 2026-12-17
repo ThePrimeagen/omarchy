@@ -169,6 +169,16 @@ SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "setup after the lookup r
 [[ $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] || fail "the retry rebuilds with the resume parameters" "$(<"$rtmp/rebuilds")"
 pass "a failed offset or device lookup warns non-fatally and leaves setup retryable"
 
+# A machine set up before resume parameters were written has the hook but no
+# parameters in the boot cmdline; a rerun writes them and rebuilds.
+machine
+mkdir -p "$rtmp/mkinitcpio.conf.d"
+printf 'HOOKS+=(resume)\n' >"$rtmp/mkinitcpio.conf.d/omarchy_resume.conf"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "setup fills in missing resume parameters" "$(<"$rtmp/out")"
+[[ $(<"$drop_in") == "$uuid_line" && $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] ||
+  fail "a rerun writes missing resume parameters and rebuilds the boot image" "$(cat "$rtmp/out" "$rtmp/rebuilds" 2>/dev/null)"
+pass "a rerun writes missing resume parameters into the boot cmdline"
+
 # A machine set up before: a rerun renames the device and rebuilds from the
 # renamed drop-in, once. An empty offset is filled in first.
 for line in 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"' \

@@ -158,15 +158,28 @@ rebuild_renamed_resume_device() {
 
 # Check if hibernation is already configured
 if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; then
-  # Fix empty resume_offset if btrfs map-swapfile failed during initial setup
   RESUME_PARAMS=$(omarchy-boot-cmdline get resume)
-  if [[ $RESUME_PARAMS == *resume_offset= && -f $SWAP_FILE ]]; then
+  # Earlier setups wrote only the resume hook, and a failed lookup can leave
+  # resume_offset empty. Fill in whichever parameters are missing.
+  if [[ $RESUME_PARAMS != *resume=* && -f $SWAP_FILE ]]; then
+    RESUME_DEVICE=$(resume_device)
+    RESUME_OFFSET=$(sudo btrfs inspect-internal map-swapfile -r "$SWAP_FILE" 2>/dev/null)
+    if [[ -n $RESUME_DEVICE && -n $RESUME_OFFSET ]]; then
+      echo "Adding resume kernel parameters"
+      sudo omarchy-boot-cmdline set resume "resume=$RESUME_DEVICE" "resume_offset=$RESUME_OFFSET" || exit 1
+      if ! $NO_REBUILD; then
+        sudo omarchy-boot-rebuild || exit 1
+      fi
+    else
+      echo "Warning: Could not determine resume parameters for $SWAP_FILE; run omarchy-hibernation-setup again once that is fixed" >&2
+    fi
+  elif [[ $RESUME_PARAMS == *resume_offset= && -f $SWAP_FILE ]]; then
     RESUME_OFFSET=$(sudo btrfs inspect-internal map-swapfile -r "$SWAP_FILE" 2>/dev/null)
     if [[ -n $RESUME_OFFSET ]]; then
       echo "Fixing empty resume_offset ($RESUME_OFFSET)"
-      sudo omarchy-boot-cmdline set resume "$RESUME_PARAMS$RESUME_OFFSET"
+      sudo omarchy-boot-cmdline set resume "$RESUME_PARAMS$RESUME_OFFSET" || exit 1
       if ! $NO_REBUILD; then
-        sudo omarchy-boot-rebuild
+        sudo omarchy-boot-rebuild || exit 1
       fi
     fi
   fi
