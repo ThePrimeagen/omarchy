@@ -267,6 +267,12 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     fi
   fi
 
+  # A failed AUR build can leave its make dependencies installed as orphans.
+  # Clean them up now, without failing the update or skipping boot verification.
+  if (( aur_updated == 0 )); then
+    omarchy-update-orphan-pkgs -y || true
+  fi
+
   # A hidden browser would otherwise run the version it started with until logout.
   # Optional too: a browser slow to close must not skip boot verification.
   omarchy-restart-browser --quiet || true

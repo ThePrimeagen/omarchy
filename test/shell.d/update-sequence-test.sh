@@ -195,10 +195,10 @@ grep -q "omarchy update mise" "$test_tmp/err" || fail "the tool update failure h
 pass "a mise failure still finishes the update, offers a reboot and explains how to retry"
 
 FAILING_STEP=omarchy-update-aur-pkgs run_update -y || fail "a failed AUR update prevents system update completion"
-diff <(expected_steps) <(steps_run) >"$test_tmp/order" ||
-  fail "a failed AUR update skips later update steps" "$(cat "$test_tmp/order")"
+diff <(expected_steps | sed '/omarchy-update-aur-pkgs$/a omarchy-update-orphan-pkgs') <(steps_run) >"$test_tmp/order" ||
+  fail "a failed AUR update or its orphan cleanup skips later update steps" "$(cat "$test_tmp/order")"
 grep -q "omarchy update aur pkgs" "$test_tmp/err" || fail "the AUR update failure has no retry guidance"
-pass "an AUR failure still finishes the update, offers a reboot and explains how to retry"
+pass "an AUR failure cleans up orphaned make dependencies, finishes the update, offers a reboot and explains how to retry"
 
 # Multiple Hyprland PIDs must not break the deleted-executable reboot check.
 restart_bin="$test_tmp/restart-bin"
