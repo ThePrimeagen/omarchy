@@ -19,26 +19,30 @@ while IFS= read -r mouse; do
 done <<<"$mice"
 shopt -u nocasematch
 
-is_udev_touchpad() {
-  local event="$1" dev_id data line
+is_udev_property() {
+  local event="$1" property="$2" dev_id data line
   if [[ -r $event/dev ]] && read -r dev_id <"$event/dev"; then
     data="$udev_data_path/c$dev_id"
     if [[ -r $data ]]; then
       while IFS= read -r line; do
-        [[ $line == "E:ID_INPUT_TOUCHPAD=1" ]] && return 0
+        [[ $line == "E:$property" ]] && return 0
       done <"$data"
       return 1
     fi
   fi
-  udevadm info --query=property "$event" 2>/dev/null | grep -Fxq 'ID_INPUT_TOUCHPAD=1'
+  udevadm info --query=property "$event" 2>/dev/null | grep -Fxq "$property"
 }
 
 # Some touchpads carry neither word (Apple Silicon's is "apple-mtp-multi-touch"),
 # so ask udev which mouse is one. The name alone can't say: some touchscreens'
-# mouse interfaces are called multi-touch too.
-if [[ -z $device ]]; then
+# mouse interfaces are called multi-touch too. When several touchpads are
+# connected, prefer the single one udev marks as integrated; the name match is
+# the fallback when integration data is missing or ambiguous.
+if [[ $device != iptsd-virtual-touchpad* ]]; then
   input_class="${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"
   udev_data_path="${OMARCHY_UDEV_DATA_PATH:-/run/udev/data}"
+  internal=""
+  ambiguous=""
   for event in "$input_class"/event*; do
     [[ -r $event/device/name ]] || continue
     # Hyprland's name for a device: the kernel's, lowercased, with spaces,
@@ -57,10 +61,17 @@ if [[ -z $device ]]; then
       fi
     done <<<"$mice"
     [[ -n $match ]] || continue
-    is_udev_touchpad "$event" || continue
-    device=$match
-    break
+    is_udev_property "$event" ID_INPUT_TOUCHPAD=1 || continue
+    [[ -z $device ]] && device=$match
+    is_udev_property "$event" ID_INPUT_TOUCHPAD_INTEGRATION=internal || continue
+    if [[ -n $internal && $internal != "$match" ]]; then
+      ambiguous=1
+    fi
+    internal=$match
   done
+  if [[ -n $internal && -z $ambiguous ]]; then
+    device=$internal
+  fi
 fi
 
 [[ -n $device ]] && echo "$device"
