@@ -138,3 +138,46 @@ grep -Fq 'must be http or https' "$tmpdir/err" ||
   fail "interactive webapp install refuses before fetching the URL" "$(cat "$tmpdir/curl-log")"
 [[ ! -e $(desktop_for Evil) ]] || fail "interactive webapp install writes no desktop file"
 pass "interactive webapp install refuses a bad URL before fetching it"
+
+# A relative apple-touch-icon on a page under a subpath resolves against the
+# page's directory after redirects, not against the origin root.
+icon_stubs="$tmpdir/icon-stubs"
+mkdir -p "$icon_stubs"
+cat >"$icon_stubs/curl" <<'CURL'
+#!/bin/bash
+out="" format="" url=""
+while (( $# )); do
+  case $1 in
+    -o) out=$2; shift 2 ;;
+    -w) format=$2; shift 2 ;;
+    --max-time) shift 2 ;;
+    -*) shift ;;
+    *) url=$1; shift ;;
+  esac
+done
+printf '%s\n' "$url" >>"$ICON_FETCH_LOG"
+if [[ -n $format ]]; then
+  printf '%s' '<link rel="apple-touch-icon" href="icon.png">' >"$out"
+  printf '%s' "http://127.0.0.1:18765/app/"
+else
+  printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' | base64 -d >"$out"
+fi
+CURL
+printf '#!/bin/bash\n:\n' >"$icon_stubs/gtk-update-icon-cache"
+chmod +x "$icon_stubs/curl" "$icon_stubs/gtk-update-icon-cache"
+: >"$tmpdir/icon-log"
+
+if ICON_FETCH_LOG="$tmpdir/icon-log" PATH="$icon_stubs:$PATH" HOME="$home" \
+  "$ROOT/bin/omarchy-webapp-install" "Subpath" "http://127.0.0.1:18765/" "" \
+  >"$tmpdir/out" 2>"$tmpdir/err"; then
+  :
+else
+  fail "webapp install fetches a relative icon under a subpath" "$(cat "$tmpdir/err")"
+fi
+grep -Fxq 'http://127.0.0.1:18765/app/icon.png' "$tmpdir/icon-log" ||
+  fail "webapp install resolves a relative icon against the redirected page directory" "$(cat "$tmpdir/icon-log")"
+grep -Fxq 'http://127.0.0.1:18765/icon.png' "$tmpdir/icon-log" &&
+  fail "webapp install does not request a relative icon at the origin root" "$(cat "$tmpdir/icon-log")"
+[[ -f $home/.local/share/icons/hicolor/256x256/apps/subpath.png ]] ||
+  fail "webapp install stores the fetched site icon"
+pass "webapp install resolves a relative icon against the redirected page directory"

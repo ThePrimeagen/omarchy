@@ -84,20 +84,32 @@ require_http_url() {
 
 fetch_site_icon() {
   local site_url="$1" dest="$2"
-  local origin page icon_url
-  origin=$(sed -E 's|^(https?://[^/]+).*|\1|' <<<"$site_url")
+  local page_file page_url page origin page_base dir rel_path scheme icon_url
+  page_file=$(mktemp) || return 1
+  page_url=$(curl -fsSL --max-time 5 -o "$page_file" -w '%{url_effective}' "$site_url" 2>/dev/null) ||
+    page_url="$site_url"
+  page=$(head -c 100000 "$page_file" 2>/dev/null | tr '\n' ' ')
+  rm -f "$page_file"
+
+  origin=$(sed -E 's|^(https?://[^/]+).*|\1|' <<<"$page_url")
+  scheme=${page_url%%:*}
+  page_url=${page_url%%#*}
+  page_base=${page_url%%\?*}
+  rel_path=${page_base#"$origin"}
+  dir="$origin${rel_path%/*}/"
 
   # Prefer the site's own high-res icon (apple-touch-icon is typically 180px+),
   # then the well-known path, then Google's favicon service as a last resort.
-  page=$(curl -fsSL --max-time 5 "$site_url" 2>/dev/null | head -c 100000 | tr '\n' ' ')
   icon_url=$(grep -oiE "<link[^>]*rel=[\"'][^\"']*apple-touch-icon[^\"']*[\"'][^>]*>" <<<"$page" |
     grep -oiE "href=[\"'][^\"']+" | head -1 | sed -E "s/^href=[\"']//")
 
   case $icon_url in
   http://* | https://*) ;;
-  //*) icon_url="https:$icon_url" ;;
+  //*) icon_url="$scheme:$icon_url" ;;
   /*) icon_url="$origin$icon_url" ;;
-  ?*) icon_url="$origin/$icon_url" ;;
+  \#*) icon_url="$page_url$icon_url" ;;
+  \?*) icon_url="$page_base$icon_url" ;;
+  ?*) icon_url="$dir$icon_url" ;;
   esac
 
   { [[ -n $icon_url ]] && download_icon "$icon_url" "$dest"; } ||
