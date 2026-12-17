@@ -187,7 +187,7 @@ Item {
     repeat: true
     running: true
     triggeredOnStart: true
-    onTriggered: root.refresh()
+    onTriggered: root.refresh(!root.panelOpen)
   }
 
   Timer {
@@ -203,7 +203,7 @@ Item {
     onTriggered: {
       ticks += 1
       if (root.running || ticks >= 15) startupRamp.running = false
-      else root.refresh()
+      else root.refresh(!root.panelOpen)
     }
   }
 
@@ -211,7 +211,7 @@ Item {
     id: delayedRefresh
     interval: 1000
     repeat: false
-    onTriggered: root.refresh()
+    onTriggered: root.refresh(!root.panelOpen)
   }
 
   Timer {
@@ -232,7 +232,7 @@ Item {
     running: false
     onTriggered: {
       settleTimer.ticks += 1
-      root.refresh()
+      root.refresh(!root.panelOpen)
       if (settleTimer.ticks >= 4) {
         settleTimer.ticks = 0
         settleTimer.running = false
