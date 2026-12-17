@@ -168,7 +168,18 @@ INSTALL_STATUS=1 run_setup
 if grep -qx enroll "$CALL_LOG"; then
   fail "a failed package transaction prevents enrollment"
 fi
-pass "a failed installation stops before enrollment"
+grep -q 'Could not install libfprint-git fprintd usbutils' "$scratch/output" ||
+  fail "a failed package install says which packages could not be installed" "$(cat "$scratch/output")"
+grep -q 'run omarchy update' "$scratch/output" ||
+  fail "a failed package install says to run omarchy update and try again" "$(cat "$scratch/output")"
+pass "a failed installation stops before enrollment and explains how to retry"
+
+: > "$CALL_LOG"
+cancel_status=0
+OMARCHY_PATH="$scratch" INSTALL_STATUS=130 "$setup_script" --terminal > "$scratch/output" 2>&1 || cancel_status=$?
+(( cancel_status == 130 )) || fail "a cancelled package install keeps pacman's 130 status" "$cancel_status"
+! grep -q 'Could not install' "$scratch/output" || fail "a cancel is not reported as a package failure"
+pass "a cancelled package install exits 130 without a failure message"
 
 HARDWARE_STATUS=1 run_setup
 [[ ! -s $CALL_LOG ]] || fail "missing hardware stops before package operations"
