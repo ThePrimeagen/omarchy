@@ -34,14 +34,6 @@ ShellRoot {
     throw new Error("Missing resume watch")
   }
 
-  function wakeProcess(service) {
-    var objects = service.data || []
-    for (var i = 0; i < objects.length; i++) {
-      if (String(objects[i].command || "").indexOf("omarchy-system-wake") !== -1) return objects[i]
-    }
-    throw new Error("Missing wake process")
-  }
-
   function run() {
     var component = Qt.createComponent("file://" + rootPath + "/shell/plugins/lock/Service.qml", Component.PreferSynchronous)
     if (component.status !== Component.Ready) throw new Error(component.errorString())
@@ -222,9 +214,9 @@ ShellRoot {
       }
       check(!resumeTimer.running && service.fingerprintPaused && !retry.running, "a repeated lock with no sleep, as the idle service makes, leaves the reader paused")
 
-      // Likewise the wake, stood in for by a command that touches nothing.
-      var wake = wakeProcess(service)
-      wake.command = ["true"]
+      // The wake command is stubbed out through PATH; its coalescing timer
+      // shows whether a wake was issued.
+      var wake = timer(service, 200, false)
       service.noteSleepRequested()
       resumeTimer.lastTickMs = Date.now() - 60000
       resumeTimer.triggered()

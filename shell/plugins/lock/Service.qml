@@ -254,7 +254,7 @@ Item {
     sessionLock.locked = false
     syncSessionLocked()
     logEvent("unlocked")
-    runWake()
+    runWake(0, true)
   }
 
   function armBlankTimer(delayMs) {
@@ -270,14 +270,17 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function runWake(delayMs) {
+  function runWake(delayMs, force) {
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
-    if (!wakeProcess.running) wakeProcess.running = true
+    if (force || !wakeCoalesceTimer.running) {
+      wakeCoalesceTimer.restart()
+      Quickshell.execDetached(["bash", "-c", "omarchy-system-wake"])
+    }
     if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
@@ -372,7 +375,8 @@ Item {
 
   function runBlank() {
     pauseFingerprint()
-    if (!blankProcess.running) blankProcess.running = true
+    logEvent("blank-requested")
+    Quickshell.execDetached(["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"])
   }
 
   function submitPassword(value) {
@@ -519,7 +523,7 @@ Item {
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.resetAuthenticationState()
-        root.runWake()
+        root.runWake(0, true)
       }
     }
 
@@ -841,14 +845,13 @@ Item {
     }
   }
 
-  Process {
-    id: wakeProcess
-    command: ["bash", "-c", "omarchy-system-wake"]
-  }
-
-  Process {
-    id: blankProcess
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+  // Pointer motion on the lock surface calls runWake at motion rate, so allow
+  // one wake command per interval. Unlock and a lost session lock pass force
+  // because the lock surface is gone and no later input can ask again.
+  Timer {
+    id: wakeCoalesceTimer
+    interval: 200
+    repeat: false
   }
 
   Timer {
