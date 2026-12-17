@@ -734,6 +734,27 @@ if status "$legacy_runtime"; then fail "--status reports nothing when no recorde
 [[ ! -e $OMARCHY_TEST_NOTIFICATION_ARGS ]] || fail "--status never notifies, even without a recordings directory" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
 pass "--status answers what stop would act on, without a recordings directory, notifications or signals"
 
+# A request that meets a lock held by a finalizing recording returns with a
+# notice instead of waiting for the lock and queueing a later recording.
+busy_runtime="$tmp_dir/busy-runtime"
+mkdir -p "$busy_runtime"
+ready="$tmp_dir/busy-lock-ready"
+(exec 9>"$busy_runtime/omarchy-screenrecord.lock"; flock 9; touch "$ready"; exec sleep 30) &
+holder=$!
+while [[ ! -e $ready ]]; do sleep 0.05; done
+: >"$helper_calls"
+rm -f "$OMARCHY_TEST_NOTIFICATION_ARGS"
+status=0
+XDG_RUNTIME_DIR="$busy_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" OMARCHY_TEST_RECORDING="$recording_flag" \
+  OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --fullscreen >/dev/null 2>&1 || status=$?
+kill "$holder" 2>/dev/null
+wait "$holder" 2>/dev/null || true
+(( status == 1 )) || fail "a request during finalization returns instead of queueing" "$status"
+grep -Fq "$(omarchy-i18n capture.recordingProcessing)" "$OMARCHY_TEST_NOTIFICATION_ARGS" ||
+  fail "a request during finalization explains it must wait" "$(<"$OMARCHY_TEST_NOTIFICATION_ARGS")"
+pass "a request during finalization returns with a wait notice instead of queueing"
+
 # A recording that ended without a stop leaves its audio loopbacks and sink
 # loaded. Status and stop unload them, newest first, once the saved recorder is
 # gone; while it records, or before it saves its pid, the mix stays.

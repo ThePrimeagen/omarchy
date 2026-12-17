@@ -619,6 +619,7 @@ finalize_recording() {
     args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,loudnorm=I=-14:TP=-1.5:LRA=11")
   fi
 
+  omarchy-notification-send "$(omarchy-i18n capture.recordingProcessing)" "$(omarchy-i18n capture.recordingProcessingWait)"
   local processed="${latest%.mp4}-processed.mp4"
   if ffmpeg "${args[@]}" "$processed" -loglevel quiet 2>/dev/null; then
     mv "$processed" "$latest"
@@ -657,9 +658,13 @@ fi
       if [[ $starter =~ ^[0-9]+$ ]] && kill -0 "$starter" 2>/dev/null; then
         exit 0
       fi
-      flock 9 || exit 1
-      [[ -e $CANCEL_FILE ]] || exit 0
-      rm -f "$CANCEL_FILE"
+      if flock -n 9; then
+        [[ -e $CANCEL_FILE ]] || exit 0
+        rm -f "$CANCEL_FILE"
+      else
+        omarchy-notification-send "$(omarchy-i18n capture.recordingProcessing)" "$(omarchy-i18n capture.recordingProcessingWait)"
+        exit 1
+      fi
     fi
     if screenrecording_active; then
       stop_screenrecording
