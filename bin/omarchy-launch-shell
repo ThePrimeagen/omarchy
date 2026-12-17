@@ -31,9 +31,24 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+# Flatpak's export dirs may not be in a shell restarted before the next login.
+# Add them for Quickshell's desktop-entry scan, and create the user applications
+# dir so its watcher sees apps installed after the shell starts.
+add_flatpak_data_dirs() {
+  local system_flatpak=/var/lib/flatpak/exports/share
+  local user_flatpak="${XDG_DATA_HOME:-$HOME/.local/share}/flatpak/exports/share"
+  local data_dirs=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}
+
+  [[ ":$data_dirs:" == *":$system_flatpak:"* ]] || data_dirs="$system_flatpak:$data_dirs"
+  [[ ":$data_dirs:" == *":$user_flatpak:"* ]] || data_dirs="$user_flatpak:$data_dirs"
+  export XDG_DATA_DIRS=$data_dirs
+  mkdir -p "$user_flatpak/applications"
+}
+
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  add_flatpak_data_dirs
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video

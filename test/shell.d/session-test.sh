@@ -214,6 +214,10 @@ grep -qxF 'TEST_INHERITED' "$cleanup_file" || fail "cleanup list includes overri
 ! grep -qxF 'PATH' "$cleanup_file" || fail "cleanup list does not unset PATH"
 ! grep -qxF 'HOME' "$cleanup_file" || fail "cleanup list does not unset HOME"
 
+flatpak_data_dirs=$(HOME="$sess_home" XDG_DATA_DIRS=/usr/local/share:/usr/share bash -c '. "$1"; printf "%s" "$XDG_DATA_DIRS"' bash "$ROOT/default/uwsm/env.d/10-omarchy")
+[[ $flatpak_data_dirs == "$sess_home/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share" ]] ||
+  fail "session env prepends the Flatpak export dirs to XDG_DATA_DIRS" "$flatpak_data_dirs"
+
 # finalize updates D-Bus + systemd activation env, and fails if both importers fail
 show_env_file="$test_tmp/show-env"
 : >"$show_env_file"

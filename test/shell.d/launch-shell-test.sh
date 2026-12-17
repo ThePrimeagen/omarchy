@@ -48,11 +48,11 @@ if [[ $* == *"/startup-cover.qml" ]]; then
 fi
 
 printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
-printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s image=%s\n' \
+printf 'watcher=%s popup=%s crash-handler-off=%s theme=%s portal=%s background=%s data-dirs=%s image=%s\n' \
   "${QS_DISABLE_FILE_WATCHER:-unset}" "${QS_NO_RELOAD_POPUP:-unset}" \
   "${QS_DISABLE_CRASH_HANDLER:-unset}" "${QT_QPA_PLATFORMTHEME-unset}" \
   "${QT_NO_XDG_DESKTOP_PORTAL:-unset}" "${OMARCHY_STARTUP_BACKGROUND:-unset}" \
-  "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
+  "${XDG_DATA_DIRS-}" "${OMARCHY_STARTUP_COVER_IMAGE-unset}" >>"$OMARCHY_TEST_QS_ENV_LOG"
 
 launches=$(wc -l <"$OMARCHY_TEST_QS_LOG")
 status=$(awk -v n="$launches" 'NR == n { print; found = 1 } END { if (!found) print "0" }' <<<"$OMARCHY_TEST_QS_STATUSES")
@@ -118,6 +118,7 @@ launch_shell() {
 
   PATH="$fake_bin:$PATH" \
   HOME="$launch_home" \
+  XDG_DATA_DIRS="$test_tmp/system" \
   XDG_RUNTIME_DIR="$launch_runtime" \
   OMARCHY_PATH="$shell_root" \
   OMARCHY_SESSION_ID=test-session \
@@ -150,6 +151,13 @@ pass "a shell that exits cleanly is left alone"
 pass "the shell launches with Quickshell's config watcher, reload popup, crash handler, and portal stall off"
 [[ $(<"$qs_env_log") == *"background=$startup_wallpaper "* ]] || fail "the shell receives the resolved wallpaper path before startup" "$(<"$qs_env_log")"
 pass "the selected wallpaper can decode as soon as Quickshell starts"
+
+flatpak_user="$launch_home/.local/share/flatpak/exports/share"
+[[ $(<"$qs_env_log") == *"data-dirs=$flatpak_user:/var/lib/flatpak/exports/share:$test_tmp/system"* ]] ||
+  fail "the shell sees the Flatpak export dirs in XDG_DATA_DIRS" "$(<"$qs_env_log")"
+[[ -d $flatpak_user/applications ]] ||
+  fail "the user Flatpak applications dir exists before Quickshell starts"
+pass "the shell sees the Flatpak export dirs and watches an existing user applications dir"
 
 # The startup cover runs in-process inside omarchy-shell rather than spawning
 # a second Quickshell instance.
