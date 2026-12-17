@@ -49,17 +49,31 @@ function batteryFraction(device) {
   return device && device.isPresent ? Math.max(0, Math.min(1, device.percentage)) : 0
 }
 
+// "75-80%" holds from 75%; "80%" holds from 80%. No active limit reads as 0.
+function chargeThresholdStart(threshold) {
+  var match = /^(\d+)(?:-(\d+))?/.exec(String(threshold || ""))
+  if (!match) return 0
+  var start = Number(match[1])
+  var end = match[2] === undefined ? start : Number(match[2])
+  if (end <= 0 || end >= 100) return 0
+  if (start <= 0 || start >= end) start = end
+  return start / 100
+}
+
 // rateFresh is false while the charge rate still dates from before external
 // power arrived. A battery that reports its rate every half minute reads
 // "charging at 0 W" until then, which is not a threshold holding it.
-function chargeThresholdActive(device, onBattery, states, rateFresh, limitState) {
+function chargeThresholdActive(device, onBattery, states, rateFresh, limitState, threshold) {
   var d = device || {}
   var s = states || {}
   if (!(d && d.isPresent && !onBattery)) return false
 
   var fraction = batteryFraction(d)
   if (d.state === s.Discharging) return false
-  if (d.state === s.PendingCharge) return true
+  if (d.state === s.PendingCharge) {
+    var thresholdStart = chargeThresholdStart(threshold)
+    return thresholdStart > 0 && fraction >= thresholdStart
+  }
   if (d.state === s.FullyCharged && fraction < 0.99) return true
   if (d.state !== s.Charging || fraction >= 0.99) return false
   if (rateFresh === false) return false
@@ -68,28 +82,28 @@ function chargeThresholdActive(device, onBattery, states, rateFresh, limitState)
   return Number(d.changeRate || 0) <= 0.2 || Number(d.timeToFull || 0) >= 8 * 60 * 60
 }
 
-function batteryIcon(device, onBattery, states, rateFresh, limitState) {
+function batteryIcon(device, onBattery, states, rateFresh, limitState, threshold) {
   var d = device || {}
   if (!d.isPresent) return ""
 
   var chargingIcons = ["󰢜", "󰂆", "󰂇", "󰂈", "󰢝", "󰂉", "󰢞", "󰂊", "󰂋", "󰂅"]
   var defaultIcons = ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
   var index = Math.max(0, Math.min(9, Math.floor(d.percentage * 10)))
-  var threshold = chargeThresholdActive(d, onBattery, states, rateFresh, limitState)
+  var holding = chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)
 
-  if (threshold) return defaultIcons[index]
+  if (holding) return defaultIcons[index]
   if (d.state === states.FullyCharged) return "󰂅"
   if (!onBattery) return chargingIcons[index]
   return defaultIcons[index]
 }
 
-function modeLabel(device, onBattery, states, tr, rateFresh, limitState) {
+function modeLabel(device, onBattery, states, tr, rateFresh, limitState, threshold) {
   var t = typeof tr === "function" ? tr : function(key, english) { return english }
   var d = device || {}
   if (!d.isPresent) return ""
 
   var percentage = d.isPresent ? d.percentage : 0
-  if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState)) return t("power.threshold", "Threshold")
+  if (chargeThresholdActive(d, onBattery, states, rateFresh, limitState, threshold)) return t("power.threshold", "Threshold")
   if (onBattery) return t("power.onBattery", "On battery")
   if (!onBattery && percentage >= 1) return t("power.fullyCharged", "Fully charged")
   return t("power.charging", "Charging")

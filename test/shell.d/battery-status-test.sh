@@ -147,6 +147,15 @@ hold_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$P
 grep -Fx $'state\tcharging' <<<"$hold_output" >/dev/null || fail "a hold below its threshold is still charging"
 pass "battery status doesn't trip a hold early"
 
+# A pending-charge battery below the start threshold is not being held.
+printf '75\n' >"$hold_dir/power/BAT0/charge_control_start_threshold"
+sed -i 's/state:                charging/state:                pending-charge/; s/percentage:           79.5%/percentage:           68%/' "$hold_dir/bin/upower"
+pending_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'state\tpending-charge' <<<"$pending_output" >/dev/null || fail "pending charge below the start threshold is not holding" "$pending_output"
+rm "$hold_dir/power/BAT0/charge_control_start_threshold"
+sed -i 's/state:                pending-charge/state:                charging/; s/percentage:           68%/percentage:           79.5%/' "$hold_dir/bin/upower"
+pass "battery status reports pending charge below the limit as not holding"
+
 # Once the battery reaches the threshold, idle charging is holding.
 sed -i 's/percentage:           79.5%/percentage:           80.0%/' "$hold_dir/bin/upower"
 held_output=$(OMARCHY_POWER_SUPPLY_PATH="$hold_dir/power" PATH="$hold_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
