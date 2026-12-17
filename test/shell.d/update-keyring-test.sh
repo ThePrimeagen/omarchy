@@ -33,6 +33,16 @@ mkdir -p "$gnupg_dir" "$keyrings_dir"
 cat >"$stub_bin/sudo" <<'SH'
 #!/bin/bash
 
+if [[ $1 == "env" ]]; then
+  shift
+  while (( $# > 0 )); do
+    case $1 in
+      *=*) export "$1"; shift ;;
+      *) break ;;
+    esac
+  done
+fi
+
 printf 'sudo' >>"$KEYRING_TEST_LOG"
 for arg in "$@"; do
   printf '\t%s' "$arg" >>"$KEYRING_TEST_LOG"

@@ -184,7 +184,7 @@ if (( ${#platform[@]} )); then
   done
 fi
 echo -e "\e[32m\n$(omarchy-i18n update.signingKeys)\e[0m"
-sudo pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
+sudo env LC_ALL=C pacman "$sync_flag" --needed --noconfirm "${keyrings[@]}" >/dev/null 2> >(grep -vE '^warning: [a-z0-9@._+-]+-keyring-[^ ]+ is up to date -- skipping$' >&2)
 
 if omarchy-hw-aarch64 && ! key_trusted "$alarm_key"; then
   echo "Arch Linux ARM's signing key $alarm_key is still not trusted" >&2
