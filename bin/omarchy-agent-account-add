@@ -367,26 +367,44 @@ key_login() {
   # The provider has to answer for the key: a refusal returns 2, and a check
   # that couldn't reach it returns 3, so it can be tried again rather than
   # saving a key nobody has vouched for.
-  local status check_home check_args=(--force)
+  local status check_home check_status region=""
+  local check_args=(--force)
+  local -a regions=("") check_env=()
   # Fireworks answers for a key in a second, but its full usage takes about
   # twenty, so it only checks the key.
   [[ $provider == "fireworks" ]] && check_args=(--check-key)
-  check_home=$(mktemp -d) || return 3
-  status=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
-    XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
-    "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
-  local check_status=$?
-  rm -rf "$check_home"
-  (( check_status == 0 )) || return 3
-  # A key the provider answered for is fine even when the account is empty,
-  # and OpenRouter says its balance is unavailable only after the key itself
-  # was accepted; any other status means the provider wasn't reached.
-  case $status in
-  "" | "Out of credits") ;;
-  "Sign-in expired") return 2 ;;
-  "Balance unavailable") [[ $provider == "openrouter" ]] || return 3 ;;
-  *) return 3 ;;
-  esac
+  # A MiniMax key belongs to its global or China edition: a key the global host
+  # rejects is tried on the China host, and saved under OpenCode's China id.
+  [[ $provider == "minimax" ]] && regions=("" "cn")
+  for region in "${regions[@]}"; do
+    check_env=()
+    [[ $region == "cn" ]] && check_env+=("MINIMAX_REGION=cn")
+    check_home=$(mktemp -d) || return 3
+    status=$(env HOME="$check_home" XDG_CONFIG_HOME="$check_home/.config" XDG_DATA_HOME="$check_home/.local/share" \
+      XDG_STATE_HOME="$check_home/.local/state" XDG_CACHE_HOME="$check_home/.cache" "${provider^^}_API_KEY=$key" \
+      "${check_env[@]}" "omarchy-agent-usage-$provider" "${check_args[@]}" | jq -r '.usageStatusText // "unreadable"')
+    check_status=$?
+    rm -rf "$check_home"
+    (( check_status == 0 )) || return 3
+    # A key the provider answered for is fine even when the account is empty,
+    # and OpenRouter says its balance is unavailable only after the key itself
+    # was accepted; any other status means the provider wasn't reached.
+    case $status in
+    "" | "Out of credits") break ;;
+    "Sign-in expired")
+      [[ $provider == "minimax" && -z $region ]] && continue
+      return 2
+      ;;
+    "Balance unavailable")
+      [[ $provider == "openrouter" ]] && break
+      return 3
+      ;;
+    *) return 3 ;;
+    esac
+  done
+  if [[ $provider == "minimax" && $region == "cn" ]]; then
+    opencode_provider="minimax-cn-coding-plan"
+  fi
 
   # OpenCode imports a credential as inactive when it already has one.
   id="omarchy-$EPOCHSECONDS"

@@ -383,12 +383,15 @@ fi
 # it knows it by ("accounts/fireworks/models/deepseek-v4p1-flash"). An agent
 # that lists no models for the provider opens as it was.
 if [[ -n $provider ]]; then
-  provider_id=$provider
-  [[ $provider == "fireworks" ]] && provider_id="fireworks-ai"
-  provider_models=$(opencode models 2>/dev/null | sed -n "s|^$provider_id/||p")
+  provider_ids=("$provider")
+  [[ $provider == "fireworks" ]] && provider_ids=("fireworks-ai")
+  # A MiniMax key lives under its own region's id, and either API or Token Plan.
+  [[ $provider == "minimax" ]] && provider_ids=(minimax minimax-cn minimax-coding-plan minimax-cn-coding-plan)
+  provider_pattern=$(IFS='|'; printf '%s' "${provider_ids[*]}")
+  provider_models=$(opencode models 2>/dev/null | grep -E "^($provider_pattern)/")
   # OpenCode keeps the models it used, latest first.
-  provider_last=$(jq -r --arg provider "$provider_id" 'first(.recent[]? | select(.providerID == $provider) | .modelID) // empty' \
-    "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null)
+  provider_last=$(jq -r '.recent[]? | "\(.providerID)/\(.modelID)"' \
+    "${XDG_STATE_HOME:-$HOME/.local/state}/opencode/model.json" 2>/dev/null | grep -E "^($provider_pattern)/" | head -n 1)
 
   provider_record="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/agents/usage/$provider.json"
   provider_model=$(awk -v last="$provider_last" '
@@ -412,7 +415,7 @@ if [[ -n $provider ]]; then
 
   if [[ -n $provider_model ]]; then
     # The shared background service never sees the choice, so run a private one.
-    model=$(jq -nc --arg model "$provider_id/$provider_model" '{model: $model}')
+    model=$(jq -nc --arg model "$provider_model" '{model: $model}')
     command=(env "OPENCODE_CONFIG_CONTENT=$model" "${command[@]}" --standalone)
   fi
 fi
