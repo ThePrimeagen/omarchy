@@ -20,7 +20,9 @@ cat >"$stub_dir/hyprctl" <<'EOF'
 if [[ $1 == "activeworkspace" && -n $HYPRCTL_BROKEN ]]; then
   printf '{}\n'
 elif [[ $1 == "activeworkspace" ]]; then
-  printf '{"id":%s,"tiledLayout":"%s"}\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+  printf '{"id":%s,"name":"%s","tiledLayout":"%s"}\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_WS_NAME:-${HYPRCTL_WS_ID:-3}}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+elif [[ $1 == "workspaces" ]]; then
+  printf '[{"id":%s,"name":"%s","tiledLayout":"%s"}]\n' "${HYPRCTL_WS_ID:-3}" "${HYPRCTL_WS_NAME:-${HYPRCTL_WS_ID:-3}}" "${HYPRCTL_TILED_LAYOUT:-dwindle}"
 else
   printf '%s\n' "$*" >>"$HYPRCTL_LOG"
 
@@ -70,7 +72,12 @@ saved_mode() {
 }
 
 applied() {
-  grep -Fx "eval o.workspace_mode({ workspace = \"3\", mode = \"$1\" })" "$log_file" >/dev/null
+  local workspace=${2:-3}
+  grep -Fx "eval o.workspace_mode({ workspace = \"$workspace\", mode = \"$1\" })" "$log_file" >/dev/null
+}
+
+current_layout() {
+  env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" PATH="$stub_dir:$ROOT/bin:$PATH" "$@" "$ROOT/bin/omarchy-hyprland-workspace-layout-current"
 }
 
 # Nothing saved yet, so the cycle starts from the layout Hyprland reports.
@@ -182,20 +189,20 @@ grep -q "could not be saved" "$notification_log" ||
   fail "a mode that could not be saved says so" "$(cat "$notification_log")"
 pass "a mode that applied but could not be saved says so"
 
-# A named workspace reports a negative id, and Hyprland reads a leading "-" as a
-# selector relative to the current workspace: acting on one reconfigures
-# workspace 1 rather than the workspace the user is looking at.
+# Named workspaces report a negative or missing id; address them by name and stay tiled.
 : >"$log_file"
-if toggle HYPRCTL_WS_ID=-1337 2>/dev/null; then
-  fail "workspace layout toggle exits nonzero on a named workspace"
-fi
-if grep -q "workspace_mode" "$log_file"; then
-  fail "workspace layout toggle applies nothing for a named workspace" "$(cat "$log_file")"
-fi
-if [[ -f $home_dir/.local/state/omarchy/workspace-layouts/-1337.lua ]]; then
-  fail "workspace layout toggle does not persist a mode for a named workspace"
-fi
-pass "workspace layout toggle leaves a named workspace alone"
+toggle HYPRCTL_WS_ID=-1337 HYPRCTL_WS_NAME=foo
+named_file="$home_dir/.local/state/omarchy/workspace-layouts/name:foo.lua"
+[[ -f $named_file ]] || fail "workspace layout toggle saves a named workspace mode"
+applied scrolling name:foo || fail "a named workspace applies scrolling by name" "$(cat "$log_file")"
+[[ $(current_layout HYPRCTL_WS_ID=-1337 HYPRCTL_WS_NAME=foo) == "scrolling" ]] ||
+  fail "a named workspace reports its saved mode"
+[[ $(env HOME="$home_dir" XDG_STATE_HOME="$home_dir/.local/state" HYPRCTL_LOG="$log_file" HYPRCTL_WS_ID=-1337 HYPRCTL_WS_NAME=foo PATH="$stub_dir:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-workspace-layout-current" name:foo) == "scrolling" ]] ||
+  fail "a named workspace selector looks up its saved mode"
+toggle HYPRCTL_WS_ID=null HYPRCTL_WS_NAME=foo
+[[ ! -e $named_file ]] || fail "a named workspace cycles back to tiling" "$(cat "$named_file" 2>&1)"
+applied dwindle name:foo || fail "a named workspace applies dwindle by name" "$(cat "$log_file")"
+pass "workspace layout toggle cycles a named workspace by name"
 
 if toggle HYPRCTL_BROKEN=1 2>/dev/null; then
   fail "workspace layout toggle exits nonzero without a workspace id"

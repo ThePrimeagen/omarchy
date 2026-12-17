@@ -1,13 +1,14 @@
 #!/bin/bash
 
 # omarchy:summary=Print the layout of a workspace: dwindle, floating, or scrolling
-# omarchy:args=[workspace-id]
+# omarchy:args=[workspace-id|name:<name>]
 
 if [[ -n $1 ]]; then
-  WORKSPACE_ID=$1
-  TILED_LAYOUT=$(hyprctl workspaces -j | jq -r --arg id "$WORKSPACE_ID" 'first(.[] | select((.id | tostring) == $id) | .tiledLayout) // empty')
+  IFS=$'\t' read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl workspaces -j | jq -r --arg w "$1" '
+    (first(.[] | select(if ($w | startswith("name:")) then "name:\(.name // "")" == $w else (.id | tostring) == $w end)) // null) as $m |
+    if $m then "\(if (($m.id // 0) >= 1) then ($m.id | tostring) elif (($m.name // "") != "") then "name:\($m.name)" else "null" end)\t\($m.tiledLayout // "")" else "\($w)\t" end')
 else
-  read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl activeworkspace -j | jq -r '"\(.id) \(.tiledLayout // "")"')
+  IFS=$'\t' read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl activeworkspace -j | jq -r '(if ((.id // 0) >= 1) then (.id | tostring) elif ((.name // "") != "") then "name:\(.name)" else "null" end) as $w | "\($w)\t\(.tiledLayout // "")"')
 fi
 
 MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
@@ -16,10 +17,12 @@ MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
 # read back from the file omarchy-hyprland-workspace-layout-toggle wrote. Files
 # saved before floating existed name no mode, and a workspace without a mode of
 # its own follows the default layout.
-if [[ $WORKSPACE_ID =~ ^[0-9]+$ ]] && (( WORKSPACE_ID >= 1 )); then
-  MODE=$(sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$MODES_DIR/$WORKSPACE_ID.lua" 2>/dev/null)
+if [[ ( $WORKSPACE_ID == name:* || $WORKSPACE_ID =~ ^[1-9][0-9]*$ ) && $WORKSPACE_ID != */* && $WORKSPACE_ID != *[[:cntrl:]]* ]]; then
+  MODE_KEY=${WORKSPACE_ID//%/%25}
+  MODE_KEY=${MODE_KEY//./%2E}
+  MODE=$(sed -n 's/.*mode = "\([a-z]*\)".*/\1/p' "$MODES_DIR/$MODE_KEY.lua" 2>/dev/null)
 
-  if [[ -z $MODE && -f $MODES_DIR/default.lua ]]; then
+  if [[ -z $MODE && $WORKSPACE_ID != name:* && -f $MODES_DIR/default.lua ]]; then
     MODE=$(omarchy-hyprland-workspace-layout-default)
   fi
 fi

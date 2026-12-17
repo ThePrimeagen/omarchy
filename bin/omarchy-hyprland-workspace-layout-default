@@ -54,13 +54,13 @@ busy_workspace_ids() {
     .[0] as $workspaces | .[1] as $clients |
     if ($workspaces | type == "array") and ($clients | type == "array") then
       (
-        [$workspaces[] | select(.id >= 1 and (.windows // 0) > 0) | .id] +
+        [$workspaces[] | select((.windows // 0) > 0) | if ((.id // 0) >= 1) then (.id | tostring)
+          elif ((.name // "") | test("^$|^special(:|$)|/|[\\x00-\\x1f\\x7f]")) then empty else "name:\(.name)" end] +
         [$clients[]
           | select(.workspace.name == "special:minimized")
           | (.tags // [])[]
           | select(test("^omarchy-minimized-from-[1-9][0-9]*$"))
-          | sub("^omarchy-minimized-from-"; "")
-          | tonumber]
+          | sub("^omarchy-minimized-from-"; "")]
       ) | unique | .[]
     else
       error("not a workspace list")
@@ -74,16 +74,21 @@ if ! busy=$(busy_workspace_ids); then
 fi
 
 while read -r workspace; do
-  [[ -n $workspace && ! -f $MODES_DIR/$workspace.lua ]] || continue
+  key=${workspace//%/%25}
+  key=${key//./%2E}
+  [[ -n $workspace && ! -f $MODES_DIR/$key.lua ]] || continue
   current=$(omarchy-hyprland-workspace-layout-current "$workspace")
   if [[ $current != "$1" ]]; then
-    printf 'o.workspace_mode({ workspace = "%s", mode = "%s" })\n' "$workspace" "$current" >"$MODES_DIR/$workspace.lua"
+    jq -rn --arg workspace "$workspace" --arg mode "$current" '"o.workspace_mode({ workspace = \($workspace | @json), mode = \($mode | @json) })"' >"$MODES_DIR/$key.lua"
   fi
 done <<<"$busy"
 
-for mode_file in "$MODES_DIR"/[0-9]*.lua; do
+for mode_file in "$MODES_DIR"/*.lua; do
   [[ -f $mode_file ]] || continue
   workspace=$(basename "$mode_file" .lua)
+  [[ $workspace == "default" ]] && continue
+  workspace=${workspace//%2E/.}
+  workspace=${workspace//%25/%}
   grep -qx -- "$workspace" <<<"$busy" || rm -f "$mode_file"
 done
 

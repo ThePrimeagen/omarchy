@@ -20,13 +20,13 @@ if [[ ! $TARGET =~ ^(next|back|dwindle|floating|scrolling)$ ]]; then
   exit 1
 fi
 
-ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r '.id')
-# Named workspaces report a negative id, and Hyprland reads a leading "-" as a
-# selector relative to the current workspace: targeting one lands on workspace 1
-# and reconfigures that instead.
-[[ $ACTIVE_WORKSPACE =~ ^[0-9]+$ ]] || exit 1
+# Named workspaces get a negative id that changes each session, and Hyprland reads a leading "-" as a relative selector.
+ACTIVE_WORKSPACE=$(hyprctl activeworkspace -j | jq -r 'if ((.id // 0) >= 1) then (.id | tostring) elif ((.name // "") != "") then "name:\(.name)" else "null" end')
+[[ -n $ACTIVE_WORKSPACE && $ACTIVE_WORKSPACE != "null" && $ACTIVE_WORKSPACE != */* && $ACTIVE_WORKSPACE != *[[:cntrl:]]* ]] || exit 1
 MODES_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layouts"
-MODE_FILE="$MODES_DIR/$ACTIVE_WORKSPACE.lua"
+MODE_KEY=${ACTIVE_WORKSPACE//%/%25} # Dots become module separators when saved files are required.
+MODE_KEY=${MODE_KEY//./%2E}
+MODE_FILE="$MODES_DIR/$MODE_KEY.lua"
 
 CURRENT_MODE=$(omarchy-hyprland-workspace-layout-current)
 
@@ -46,12 +46,23 @@ else
   NEW_MODE=$TARGET
 fi
 
+if [[ $ACTIVE_WORKSPACE == name:* && $NEW_MODE == "floating" ]]; then # Named workspaces alternate tiled layouts.
+  if [[ $TARGET == "floating" ]]; then
+    echo "omarchy-hyprland-workspace-layout-toggle: named workspaces only support tiled layouts" >&2
+    exit 1
+  elif [[ $CURRENT_MODE == "dwindle" ]]; then
+    NEW_MODE=scrolling
+  else
+    NEW_MODE=dwindle
+  fi
+fi
+
 # A workspace asked for the layout it has is left alone.
 if [[ $NEW_MODE == "$CURRENT_MODE" ]]; then
   exit 0
 fi
 
-APPLY="o.workspace_mode({ workspace = \"$ACTIVE_WORKSPACE\", mode = \"$NEW_MODE\" })"
+APPLY=$(jq -rn --arg workspace "$ACTIVE_WORKSPACE" --arg mode "$NEW_MODE" '"o.workspace_mode({ workspace = \($workspace | @json), mode = \($mode | @json) })"')
 
 # Dwindle is Hyprland's name for it; the menu and the bar call it tiling.
 # Each layout has whole sentences of its own, so a translation can inflect it.

@@ -365,7 +365,7 @@ Item {
   }
 
   function readMode(workspaceId) {
-    if (!(workspaceId >= 1) || root.readModes[workspaceId]) return
+    if (workspaceId === -1 || root.readModes[workspaceId]) return
     root.readModes[workspaceId] = true
     root.pendingModes.push(workspaceId)
     root.readNextMode()
