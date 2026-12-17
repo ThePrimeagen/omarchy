@@ -147,6 +147,7 @@ pass "declining Remove Preinstalls changes nothing"
 pass "Remove Preinstalls records the opt-out"
 
 # The real launcher refresh, with only the desktop database stubbed.
+rm -f "$mock_bin/omarchy-refresh-applications"
 refresh_bin="$test_tmp/refresh-bin"
 mkdir -p "$refresh_bin"
 printf '#!/bin/bash\nexit 0\n' >"$refresh_bin/update-desktop-database"
@@ -167,6 +168,29 @@ for missing in X "Google Maps" Spotify HEY; do
 done
 [[ -f "$launchers/YouTube.desktop" ]] || fail "a region refresh keeps launchers an existing home already has"
 pass "a region installs exactly the launchers on its list"
+
+mkdir -p "$region_home/.local/state/omarchy"
+touch "$region_home/.local/state/omarchy/preinstalls-removed"
+rm -f "$launchers/"*.desktop
+refresh_region
+[[ -z $(ls -A "$launchers") ]] || fail "a refresh respects the preinstalls opt-out" "$(ls -A "$launchers")"
+refresh_region --restore
+[[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "restore brings the launchers back"
+pass "a refresh respects the preinstalls opt-out unless restoring"
+
+# A failed package transaction must leave the launchers removed and the marker set.
+rm -f "$launchers/"*.desktop
+restore_region() {
+  HOME="$region_home" PATH="$refresh_bin:$PATH" OMARCHY_PATH="$ROOT" OMARCHY_REGION_FILE="$test_tmp/region" "$ROOT/bin/omarchy-install-preinstalls" >/dev/null
+}
+OMARCHY_TEST_PKG_ADD_STATUS=1 restore_region && status=0 || status=$?
+((status == 1)) || fail "a failed restore reports the package error" "exit status was $status"
+[[ -z $(ls -A "$launchers") ]] || fail "a failed restore leaves the launchers removed" "$(ls -A "$launchers")"
+[[ -f $region_home/.local/state/omarchy/preinstalls-removed ]] || fail "a failed restore keeps the opt-out marker"
+restore_region
+[[ -f "$launchers/Bilibili.desktop" && -f "$launchers/Zoom.desktop" ]] || fail "a successful restore brings the launchers back"
+[[ ! -e $region_home/.local/state/omarchy/preinstalls-removed ]] || fail "a successful restore clears the opt-out marker"
+pass "a restore keeps the launchers removed until the packages land"
 
 # Every shipped launcher is on some region's list, and every list names only
 # shipped launchers, so a new launcher can't silently never install.

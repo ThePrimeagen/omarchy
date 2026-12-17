@@ -335,3 +335,24 @@ keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM when greetd's co
 login_calls=$(exercise_login no 0)
 keeps_sddm "$login_calls" || fail "Omarchy 4 upgrade keeps SDDM on a channel without greetd" "$login_calls"
 pass "Omarchy 4 upgrade switches to greetd only once its configuration is written"
+
+# The upgrade copies the shipped launchers itself, so it must honor the opt-out too.
+launchers_body=$(function_body install_shipped_launchers)
+[[ -n $launchers_body ]] || fail "Omarchy 4 upgrade has a launcher install step"
+eval "install_shipped_launchers() { $launchers_body; }"
+launchers_root="$pin_root/launchers"
+launchers_home="$launchers_root/home"
+launchers_dir="$launchers_home/.local/share/applications"
+mkdir -p "$launchers_root/root/applications" "$launchers_root/root/default/alacritty" "$launchers_dir" "$launchers_home/.local/state/omarchy"
+cp "$ROOT/applications/Discord.desktop" "$launchers_root/root/applications/"
+cp "$ROOT/default/alacritty/Alacritty.desktop" "$launchers_root/root/default/alacritty/"
+root="$launchers_root/root" HOME="$launchers_home" state_dir="$launchers_home/.local/state/omarchy"
+install_shipped_launchers
+[[ -f "$launchers_dir/Discord.desktop" && -f "$launchers_dir/Alacritty.desktop" ]] ||
+  fail "Omarchy 4 upgrade installs the shipped launchers"
+touch "$launchers_home/.local/state/omarchy/preinstalls-removed"
+rm -f "$launchers_dir/"*.desktop
+install_shipped_launchers
+[[ -z $(ls -A "$launchers_dir") ]] ||
+  fail "Omarchy 4 upgrade respects the preinstalls opt-out" "$(ls -A "$launchers_dir")"
+pass "Omarchy 4 upgrade respects the preinstalls opt-out"

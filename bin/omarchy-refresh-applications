@@ -1,6 +1,13 @@
 #!/bin/bash
 
 # omarchy:summary=Ensure default application launchers are installed.
+# omarchy:args=[--restore]
+
+# Remove Preinstalls records the opt-out; updates must not put its launchers back.
+# Install Preinstalls passes --restore because it clears the marker only at the end.
+if [[ -f ~/.local/state/omarchy/preinstalls-removed && ${1:-} != "--restore" ]]; then
+  exit 0
+fi
 
 # The region's list names the launchers it installs (docs/regions.md).
 mkdir -p ~/.local/share/applications
