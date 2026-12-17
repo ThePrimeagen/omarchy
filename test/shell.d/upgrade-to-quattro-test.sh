@@ -87,6 +87,45 @@ if exercise_post_upgrade_migrations 0 2 >/dev/null 2>&1; then
 fi
 pass "Omarchy 4 upgrade cannot finish with pending migrations"
 
+# Copy packaged launchers before clearing legacy icons, keep any PNG a surviving
+# launcher still references, and never copy Alacritty without its executable.
+applications_body=$(sed -n '/^legacy_icons_dir=/,/^if command -v update-desktop-database/p' "$upgrade_to_quattro" | head -n -1)
+[[ -n $applications_body ]] || fail "Omarchy 4 upgrade has the application launcher transition block"
+applications_home=$(mktemp -d)
+applications_bin=$applications_home/bin
+applications_dir=$applications_home/.local/share/applications
+mkdir -p "$applications_dir/icons" \
+  "$applications_home/root/applications" \
+  "$applications_home/root/default/alacritty" \
+  "$applications_bin"
+for cmd in mkdir find cp grep mv rmdir cmp rm; do
+  ln -s "$(command -v "$cmd")" "$applications_bin/$cmd"
+done
+touch "$applications_dir/icons/GitHub.png" "$applications_dir/icons/ChatGPT.png"
+printf '[Desktop Entry]\nName=GitHub\nIcon=%s/icons/GitHub.png\n' "$applications_dir" >"$applications_dir/GitHub.desktop"
+printf '[Desktop Entry]\nName=ChatGPT\nIcon=%s/icons/ChatGPT.png\n' "$applications_dir" >"$applications_dir/ChatGPT.desktop"
+printf '[Desktop Entry]\nName=ChatGPT\nIcon=chatgpt\n' >"$applications_home/root/applications/ChatGPT.desktop"
+printf '[Desktop Entry]\nName=Alacritty\nTryExec=alacritty\n' >"$applications_home/root/default/alacritty/Alacritty.desktop"
+(
+  export HOME="$applications_home" root="$applications_home/root" BACKUP_SUFFIX=t PATH="$applications_bin"
+  eval "$applications_body"
+)
+[[ -f $applications_dir/icons/GitHub.png ]] || fail "Omarchy 4 upgrade keeps a legacy icon a surviving launcher references"
+[[ -f $applications_dir/icons.omarchy-upgrade-to-quattro.t.bak/ChatGPT.png ]] || fail "Omarchy 4 upgrade moves a legacy icon replaced by a packaged launcher"
+[[ ! -e $applications_dir/Alacritty.desktop ]] || fail "Omarchy 4 upgrade does not copy Alacritty.desktop without alacritty"
+pass "Omarchy 4 upgrade preserves referenced legacy icons and skips a missing Alacritty"
+
+# Repair a home that already ran the broken upgrade.
+mv "$applications_dir/icons/GitHub.png" "$applications_dir/icons.omarchy-upgrade-to-quattro.t.bak/"
+rm -rf "$applications_dir/icons"
+cp "$ROOT/default/alacritty/Alacritty.desktop" "$applications_dir/Alacritty.desktop"
+HOME="$applications_home" OMARCHY_PATH="$ROOT" PATH="$applications_bin" \
+  "$ROOT/bin/omarchy-refresh-applications" --repair-legacy
+[[ -f $applications_dir/icons/GitHub.png ]] || fail "legacy launcher repair restores a referenced icon"
+[[ ! -e $applications_dir/icons/ChatGPT.png ]] || fail "legacy launcher repair leaves unreferenced icons"
+[[ ! -e $applications_dir/Alacritty.desktop ]] || fail "legacy launcher repair removes a ghost Alacritty entry"
+rm -rf "$applications_home"
+
 # Run the pin check against fixture config layers. A false positive skips the
 # pin and the next boot has no root=; a false negative appends a second pin.
 eval "$(sed -n '/^kernel_cmdline_root_pinned() {$/,/^}$/p' "$upgrade_to_quattro")"

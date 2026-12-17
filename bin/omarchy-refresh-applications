@@ -2,6 +2,37 @@
 
 # omarchy:summary=Ensure default application launchers are installed.
 
+# Repair homes that already ran the broken Quattro upgrade.
+repair_legacy_applications() {
+  local dir="$HOME/.local/share/applications" icons="$HOME/.local/share/applications/icons" backup icon name changed=0
+  for backup in "$dir"/icons.omarchy-upgrade-to-quattro.*.bak; do
+    [[ -d $backup ]] || continue
+    for icon in "$backup"/*.png; do
+      [[ -f $icon ]] || continue
+      name=${icon##*/}
+      if [[ ! -e $icons/$name ]] &&
+        { grep -Fxq -- "Icon=$icons/$name" "$dir"/*.desktop 2>/dev/null ||
+          grep -Fxq -- "Icon=${icons// /\\ }/${name// /\\ }" "$dir"/*.desktop 2>/dev/null; }; then
+        mkdir -p "$icons" || return 1
+        cp -p "$icon" "$icons/$name" || return 1
+        changed=1
+      fi
+    done
+  done
+  if ! command -v alacritty >/dev/null 2>&1 &&
+    [[ -f $dir/Alacritty.desktop && -f $OMARCHY_PATH/default/alacritty/Alacritty.desktop ]] &&
+    cmp -s "$dir/Alacritty.desktop" "$OMARCHY_PATH/default/alacritty/Alacritty.desktop"; then
+    rm -f "$dir/Alacritty.desktop" || return 1
+    changed=1
+  fi
+  (( changed )) && command -v update-desktop-database >/dev/null 2>&1 &&
+    update-desktop-database "$dir" >/dev/null 2>&1 || true
+}
+if [[ ${1:-} == "--repair-legacy" ]]; then
+  repair_legacy_applications || exit 1
+  exit
+fi
+
 # The region's list names the launchers it installs (docs/regions.md).
 mkdir -p ~/.local/share/applications
 launchers=()
@@ -17,4 +48,5 @@ if (( ${#launchers[@]} > 0 )); then
   cp -t ~/.local/share/applications -- "${launchers[@]}"
 fi
 
+repair_legacy_applications
 update-desktop-database ~/.local/share/applications
