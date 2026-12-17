@@ -1062,6 +1062,20 @@ for (const holding of [false, true]) { // Silencing closes a muted update; only 
   assert.equal(s.toasts.count, 1)
 }
 
+{ // A critical toast honours a finite timeout, capped at 30s; without one it waits.
+  const s = newCapacityScope()
+  assert.equal(s.durationFor(2, 0), 0)
+  assert.equal(s.durationFor(2, 3000), 3000)
+  assert.equal(s.durationFor(2, 60000), 30000)
+  const timed = s.fakeNotification(1, 'Timed critical', 2)
+  timed.expireTimeout = 3000
+  s.admit(timed)
+  assert.equal(s.toasts.get(0).duration, 3000)
+  const untimed = s.fakeNotification(2, 'Untimed critical', 2)
+  s.admit(untimed)
+  assert.equal(s.toasts.get(0).duration, 0)
+}
+
 const storedRows = count => Array.from({ length: count }, (_, i) => ({ key: 'stored-' + i, summary: 'Stored ' + i }))
 for (const replay of [false, true]) { // Replay and startup restore share held reservations.
   const s = newCapacityScope()
@@ -1404,6 +1418,26 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   assert.ok(s.toasts.rows.filter(r => r.restored).every(r => r.duration === Store.RESTORE_GRACE))
   s.loadLive('[]')
   assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
+}
+
+{ // A persisted timed critical toast that ran out is archived, not restored;
+  // one still within its timeout gets only the time it has left.
+  const s = newCapacityScope()
+  const now = Date.now() / 1000
+  const rows = [
+    Store.persistable({ key: 'stale', summary: 'Stale critical', urgency: 2, expireTimeout: 3000, duration: 3000, ts: now - 5 }),
+    Store.persistable({ key: 'live', summary: 'Live critical', urgency: 2, expireTimeout: 30000, duration: 30000, ts: now - 5 }),
+    Store.persistable({ key: 'forever', summary: 'Untimed critical', urgency: 2, expireTimeout: 0, duration: 0, ts: now - 5 }),
+  ]
+  s.loadLive(Store.serialise(rows))
+  s.drainCallLater()
+  assert.deepEqual(summaries(s.toasts.rows).sort(), ['Live critical', 'Untimed critical'])
+  const live = s.toasts.rows.find(r => r.key === 'live')
+  assert.ok(live.duration > 0 && live.duration < 30000)
+  assert.equal(s.toasts.rows.find(r => r.key === 'forever').duration, 0)
+  assert.equal(s.liveEntries.some(e => e.key === 'stale'), false)
+  assert.equal(s.historyEntries.find(e => e.key === 'stale').closed_reason, 'expired')
+  assert.equal(Store.restored(rows[0]), null)
 }
 
 { // Dynamic card widths: a collapsed deck shares its front card's width, an

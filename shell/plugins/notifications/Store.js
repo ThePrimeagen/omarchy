@@ -101,8 +101,22 @@ function isDuplicate(row, shown) {
 }
 
 // A restored row has no live sender, and its original timeout has long run
-// out. It gets a short grace instead; critical still waits for you.
+// out. It gets a short grace instead; critical still waits for you unless it
+// asked for a timeout.
 var RESTORE_GRACE = 20000
+
+// A timed critical row's lifetime: the stored display duration, or for rows
+// from before critical timeouts were honoured, the sender's timeout.
+function criticalLifetime(row) {
+  return row.duration > 0 ? row.duration : row.expireTimeout
+}
+
+// A timed critical row whose lifetime has run out must not come back.
+function expired(row, now) {
+  if (!row || row.urgency !== 2 || row.sticky || !(Number(row.expireTimeout) > 0)) return false
+  var started = Number(row.ts) || 0
+  return started > 0 && now >= started + criticalLifetime(row) / 1000
+}
 
 // Every field a row can have, with its default. A ListModel fixes its roles
 // from the first row it sees and silently drops keys that row lacked, so every
@@ -150,7 +164,7 @@ function normalise(row) {
   return out
 }
 
-function restored(entry) {
+function restored(entry, replay) {
   if (!entry || !entry.key) return null
   var row = normalise(entry)
   // persistable() drops the link so a stored entry cannot
@@ -158,8 +172,16 @@ function restored(entry) {
   // are not recomputed: a redacted entry has nothing left to find.
   row.link = row.plainBody ? "" : Detect.scan(row.summary, row.body).link
   row = normalise(row)
-  // A critical card, or a sticky one, still waits for whoever comes back.
-  row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
+  var now = Date.now() / 1000
+  if (!replay && expired(row, now)) return null
+  // A critical card, or a sticky one, still waits for whoever comes back; a
+  // timed critical card gets only the time it has left.
+  if (!replay && row.urgency === 2 && !row.sticky && row.expireTimeout > 0) {
+    var left = criticalLifetime(row) / 1000 - (now - row.ts)
+    row.duration = row.ts > 0 ? Math.max(1, Math.round(left * 1000)) : criticalLifetime(row)
+  } else {
+    row.duration = row.urgency === 2 || row.sticky ? 0 : RESTORE_GRACE
+  }
   row.restored = true
   return row
 }

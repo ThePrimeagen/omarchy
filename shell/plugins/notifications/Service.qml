@@ -162,10 +162,12 @@ Item {
   readonly property int normalDuration: 8000
   readonly property int maxDuration: 30000
 
-  // Critical waits for you. Everything else gets at least its urgency's
-  // minimum, stretched up to 30s when the sender asks for longer.
+  // Critical waits for you unless the sender asks for a timeout, capped at
+  // 30s. Everything else gets at least its urgency's minimum, stretched up to
+  // 30s when the sender asks for longer.
   function durationFor(urgency, requested) {
-    if (urgency === NotificationUrgency.Critical) return 0
+    if (urgency === NotificationUrgency.Critical)
+      return requested > 0 ? Math.min(maxDuration, requested) : 0
     var base = urgency === NotificationUrgency.Low ? lowDuration : normalDuration
     return Math.min(maxDuration, Math.max(base, requested > 0 ? requested : 0))
   }
@@ -1513,8 +1515,11 @@ Item {
     // Restore is oldest first; history is newest first. Both insert at zero.
     for (var i = replay ? rows.length - 1 : 0;
          replay ? i >= 0 : i < rows.length; i += replay ? -1 : 1) {
-      var row = Store.restored(rows[i])
-      if (!row) continue
+      var row = Store.restored(rows[i], replay)
+      if (!row) {
+        if (!replay && Store.expired(rows[i], Date.now() / 1000)) storeRecord(rows[i], "expired")
+        continue
+      }
       if (liveKeys[row.key]) {
         // Startup must not overwrite a newer live arrival. Replaying the same
         // entry deliberately creates a separate card.
