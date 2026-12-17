@@ -565,6 +565,7 @@ if stripped[:2] == ["connection", "show"]:
                 "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": (" kajal kushwaha ", ""),
             }
             ssid_val, iface_val = mapping.get(uid, ("", ""))
             print(ssid_val)
@@ -606,6 +607,8 @@ if stripped[:2] == ["connection", "show"]:
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:yes")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
+    if os.environ.get("TEST_SAVED_EDGE") == "1":
+        print("t21849-space:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:yes")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
     print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
     raise SystemExit(0)
@@ -799,6 +802,15 @@ import json, sys
 assert {p["ssid"] for p in json.loads(sys.argv[1])} == {"Quattro", "Cafe:2\\4"}
 PY
 pass "wifi CLI list/scan deduplicates bands, unescapes SSIDs, and lists known profiles"
+
+# 4b. Known profiles preserve leading and trailing whitespace in SSIDs
+out=$(TEST_SAVED_EDGE=1 wifi_cli list --known --json)
+python3 - "$out" <<'PY'
+import json, sys
+ssids = {p["ssid"] for p in json.loads(sys.argv[1])}
+assert " kajal kushwaha " in ssids, ssids
+PY
+pass "wifi CLI list --known preserves edge whitespace in saved SSIDs"
 
 # 5. Wi-Fi PSK connect: secret stays off argv, WPA3 selects sae, upgrades saved wpa-psk -> sae
 : >"$NET_STATE_DIR/nmcli.log"
