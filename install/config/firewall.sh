@@ -1,5 +1,7 @@
-FIREWALL_RULES_VERSION="1"
+FIREWALL_RULES_VERSION="2"
 FIREWALL_STAMP="${OMARCHY_FIREWALL_STAMP:-/var/lib/omarchy/firewall-rules-version}"
+UFW_CONF="${OMARCHY_UFW_CONF:-/etc/default/ufw}"
+IPV6_SYSCTL="${OMARCHY_IPV6_SYSCTL:-/proc/sys/net/ipv6}"
 
 # Turn on Docker protections. ufw-docker refuses to install its after.rules
 # block unless UFW is already active, but during ISO finalization the target
@@ -42,9 +44,24 @@ if [[ ! -f $FIREWALL_STAMP || $(<"$FIREWALL_STAMP") != "$FIREWALL_RULES_VERSION"
   ufw default deny incoming
   ufw default allow outgoing
 
-  # Allow ports for LocalSend.
-  ufw allow 53317/udp
-  ufw allow 53317/tcp
+  # Drop the old LocalSend rules that allowed any source, including public IPv6.
+  ufw --force delete allow 53317/udp >/dev/null 2>&1 || true
+  ufw --force delete allow 53317/tcp >/dev/null 2>&1 || true
+
+  # Allow LocalSend from private IPv4 networks.
+  for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16; do
+    ufw allow from "$net" to any port 53317 proto udp
+    ufw allow from "$net" to any port 53317 proto tcp
+  done
+
+  # Allow LocalSend from IPv6 ULA and link-local networks when IPv6 is enabled.
+  if [[ -f $UFW_CONF ]] && grep -Eq '^IPV6=yes' "$UFW_CONF" &&
+    [[ -d $IPV6_SYSCTL ]]; then
+    for net in fc00::/7 fe80::/10; do
+      ufw allow from "$net" to any port 53317 proto udp
+      ufw allow from "$net" to any port 53317 proto tcp
+    done
+  fi
 
   # Allow Docker containers to use DNS on host.
   ufw allow in proto udp from 172.16.0.0/12 to 172.17.0.1 port 53 comment 'allow-docker-dns'

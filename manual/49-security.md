@@ -67,7 +67,7 @@ The firewall is on by default and blocks all incoming traffic, with a few except
 
 | Allowed in | Why |
 | --- | --- |
-| Port 53317 | [LocalSend](https://localsend.org/) file sharing |
+| Port 53317, from private networks | [LocalSend](https://localsend.org/) file sharing |
 | Multicast DNS (port 5353) | Lets printers and other devices on your network find each other. It also announces your computer's name there. |
 | Ping, DHCP, and UPnP discovery | UFW's standard allowances, including getting an address from your router |
 | DNS queries from Docker containers | Accepted only at the Docker bridge address (172.17.0.1), the computer's own resolver, from the private address ranges Docker gives its containers |
