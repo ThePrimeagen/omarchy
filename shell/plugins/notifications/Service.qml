@@ -330,6 +330,12 @@ Item {
   function startKeyboard(key) {
     var order = keyboardOrder()
     if (!order.length) return false
+    // Already holding the keyboard with no card asked for: stay put, and
+    // give the idle timer a fresh ten seconds.
+    if (keyboardMode && order.indexOf(keyboardKey) >= 0 && order.indexOf(key) < 0) {
+      keyboardIdle.restart()
+      return true
+    }
     keyboardMode = true
     keyboardRejected = ({})
     selectCard(order.indexOf(key) >= 0 ? key : order[0])
@@ -1625,7 +1631,6 @@ Item {
 
     // Hand the keyboard to the notifications until Escape or a choice.
     function keyboard(): string {
-      if (service.keyboardMode) { service.stopKeyboard(); return "off" }
       return service.startKeyboard() ? "on" : "none"
     }
 
