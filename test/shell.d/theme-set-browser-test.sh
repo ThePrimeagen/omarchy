@@ -95,7 +95,7 @@ fi
 pass "setter invokes the privileged writer when no managed dirs exist"
 
 # Refreshes go to exactly the running browsers. ps is stubbed with a process
-# table; each browser command logs its refresh.
+# table; each handoff logs the browser it refreshes.
 browser_bin="$TMPDIR/browser-bin"
 mkdir -p "$browser_bin"
 cat >"$browser_bin/ps" <<'FAKE'
@@ -107,8 +107,12 @@ printf '%s\n' \
   'bash bash -c pgrep -f brave'
 FAKE
 for command in chromium google-chrome microsoft-edge-stable brave brave-origin; do
-  printf '#!/bin/bash\nprintf "%%s\\n" "%s" >>"$REFRESH_LOG"\n' "$command" >"$browser_bin/$command"
+  printf '#!/bin/bash\nexit 99\n' >"$browser_bin/$command"
 done
+cat >"$browser_bin/omarchy-cmd-browser-handoff" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$*" >>"$REFRESH_LOG"
+FAKE
 # Only the stubs count as installed, so a real browser on the host, such as
 # google-chrome-stable, is neither preferred nor launched.
 cat >"$browser_bin/omarchy-cmd-present" <<'FAKE'
@@ -127,6 +131,6 @@ refreshed=$(sort "$refresh_log" | tr '\n' ' ')
 # Chrome running as plain google-chrome is refreshed through that name; Edge is
 # installed but not running; brave-origin matches on its binary path, and the
 # running "brave" process refreshes plain brave too.
-[[ $refreshed == "brave brave-origin chromium google-chrome " ]] ||
+[[ $refreshed == "brave --refresh-platform-policy brave-origin --refresh-platform-policy chromium --refresh-platform-policy google-chrome --refresh-platform-policy " ]] ||
   fail "setter refreshes exactly the running browsers (got: $refreshed)"
 pass "setter refreshes exactly the running browsers"
