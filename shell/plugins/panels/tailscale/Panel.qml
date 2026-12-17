@@ -540,7 +540,7 @@ Panel {
           color: root.barIconColor
           badgeColor: root.urgent
           crossed: !tailscale.active && !tailscale.needsLogin
-          warning: tailscale.needsLogin
+          warning: tailscale.needsLogin || tailscale.exitNodeOffline
         }
       }
     }
@@ -622,7 +622,7 @@ Panel {
                 color: root.iconColor
                 badgeColor: root.urgent
                 crossed: !tailscale.active && !tailscale.needsLogin
-                warning: tailscale.needsLogin
+                warning: tailscale.needsLogin || tailscale.exitNodeOffline
               }
             }
 
@@ -659,6 +659,34 @@ Panel {
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
           wrapMode: Text.WordWrap
+        }
+
+        CursorSurface {
+          visible: tailscale.exitNodeOffline
+          Layout.fillWidth: true
+          implicitHeight: exitOfflineText.implicitHeight + Style.spacing.rowPaddingX
+          foreground: root.foreground
+
+          Text {
+            id: exitOfflineText
+            textFormat: Text.PlainText
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(12)
+            anchors.rightMargin: Style.space(12)
+            text: Commons.I18n.t("tailscale.exitNodeOffline").arg(tailscale.exitNodeName)
+            color: root.urgent
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.bodySmall
+            wrapMode: Text.WordWrap
+          }
+
+          MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: tailscale.clearExitNode()
+          }
         }
 
         CursorSurface {
@@ -1486,6 +1514,7 @@ Panel {
     property var peer: null
     property int rowIndex: 0
     readonly property bool addMullvad: peer && peer.AddMullvad === true
+    readonly property bool offline: peer && !addMullvad && peer.Online === false
     readonly property bool activeExitNode: peer && peer.ExitNode === true
     readonly property bool settingExitNode: peer && tailscale.settingExitNodeId === String(peer.id || "")
     readonly property string peerName: peer ? String(peer.DisplayName || peer.HostName || Commons.I18n.t("tailscale.unknown")) : Commons.I18n.t("tailscale.unknown")
@@ -1532,8 +1561,8 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
-        text: exitNodeRow.peerName
-        color: root.foreground
+        text: exitNodeRow.peerName + (exitNodeRow.offline ? "  · " + Commons.I18n.t("tailscale.offline") : "")
+        color: exitNodeRow.offline ? root.urgent : root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
         font.bold: exitNodeRow.activeExitNode

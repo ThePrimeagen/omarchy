@@ -282,16 +282,24 @@ function parseStatus(raw, tr) {
     var peers = []
     var exitNodes = []
     var rawPeers = data.Peer || {}
+    // Tailscale fails closed when the selected exit node is offline, so surface it.
+    var exitStatus = data.ExitNodeStatus || null
+    var exitNodeId = exitStatus ? String(exitStatus.ID || "") : ""
+    var exitNodeOffline = exitStatus !== null && exitStatus.Online !== true
+    var exitNodeName = ""
 
     for (var id in rawPeers) {
       var peer = rawPeers[id] || {}
       var normalized = peerFromStatus(id, peer, tr)
       if (normalized.Mullvad) continue
-      if (normalized.Online) {
-        peers.push(normalized)
-        if (normalized.ExitNodeOption) exitNodes.push(normalized)
+      if (exitNodeId !== "" && String(peer.ID || "") === exitNodeId) {
+        normalized.ExitNode = true
+        exitNodeName = normalized.DisplayName
       }
+      if (normalized.Online) peers.push(normalized)
+      if (normalized.ExitNodeOption && (normalized.Online || normalized.ExitNode)) exitNodes.push(normalized)
     }
+    if (exitNodeName === "") exitNodeName = exitStatus && exitStatus.TailscaleIPs && exitStatus.TailscaleIPs.length > 0 ? String(exitStatus.TailscaleIPs[0]).split("/")[0] : exitNodeId
 
     peers.sort(function(a, b) {
       return String(a.HostName).localeCompare(String(b.HostName))
@@ -313,7 +321,9 @@ function parseStatus(raw, tr) {
       selfUserId: String(self.UserID || ""),
       fileSharing: hasFileSharing(self),
       peers: peers,
-      exitNodes: exitNodes
+      exitNodes: exitNodes,
+      exitNodeOffline: exitNodeOffline,
+      exitNodeName: exitNodeName
     }
   } catch (e) {
     return { ok: false, unavailable: true, message: "Status error", error: "Failed to parse tailscale status" }

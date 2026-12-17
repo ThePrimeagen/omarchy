@@ -32,6 +32,7 @@ const status = tailscale.parseStatus(JSON.stringify({
     UserID: 1001,
     CapMap: { 'https://tailscale.com/cap/file-sharing': null }
   },
+  ExitNodeStatus: { ID: 'offline-exit', Online: false, TailscaleIPs: ['100.125.28.77/32'] },
   Peer: {
     onlineB: {
       HostName: 'zed',
@@ -52,6 +53,7 @@ const status = tailscale.parseStatus(JSON.stringify({
       OS: 'linux'
     },
     offlineExit: {
+      ID: 'offline-exit',
       HostName: 'mbu-ser9',
       DNSName: 'mbu-ser9.tail32f559.ts.net.',
       TailscaleIPs: ['100.125.28.77', 'fd7a:115c:a1e0::1037:1c4d'],
@@ -86,8 +88,17 @@ assertEqual(status.selfIp, '100.74.97.73', 'tailscale parses self IP')
 assertDeepEqual(status.peers.map(peer => peer.HostName), ['alpha', 'zed'], 'tailscale filters offline and Mullvad peers and sorts online peers')
 assertDeepEqual(status.peers[0].TailscaleIPv6, ['fd7a:115c:a1e0::1901:334b'], 'tailscale preserves peer IPv6 addresses for copy menu')
 assert(status.peers[1].ExitNodeOption && status.peers[1].ExitNode, 'tailscale preserves exit node flags')
-assertDeepEqual(status.exitNodes.map(peer => peer.HostName), ['zed'], 'tailscale lists only online tailnet exit nodes')
+assertDeepEqual(status.exitNodes.map(peer => peer.HostName), ['mbu-ser9', 'zed'], 'tailscale lists only online tailnet exit nodes plus the selected offline one')
+assert(status.exitNodeOffline && status.exitNodeName === 'mbu-ser9', 'tailscale flags the selected exit node as offline')
 assert(tailscale.isMullvadPeer({ HostName: 'al-tia-wg-003', DNSName: 'al-tia-wg-003.mullvad.ts.net.' }), 'tailscale detects Mullvad status peers')
+
+const missingExit = tailscale.parseStatus(JSON.stringify({
+  BackendState: 'Running',
+  ExitNodeStatus: { ID: 'gone', Online: false, TailscaleIPs: ['100.64.0.9/32'] },
+  Peer: {}
+}))
+assert(missingExit.exitNodeOffline && missingExit.exitNodeName === '100.64.0.9', 'tailscale flags an offline exit node when its peer row is missing')
+assertDeepEqual(missingExit.exitNodes, [], 'tailscale lists no exit node row when its peer is missing')
 
 assert(status.fileSharing, 'tailscale reads Taildrop capability from the status capability map')
 assertEqual(status.selfUserId, '1001', 'tailscale records the owning user of this machine')

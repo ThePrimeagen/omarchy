@@ -39,6 +39,8 @@ Item {
   property string switchingAccountId: ""
   property string renamingAccountId: ""
   property string settingExitNodeId: ""
+  property bool exitNodeOffline: false
+  property string exitNodeName: ""
   property bool accountsAccessDenied: false
   property string actionStatus: ""
   property string lastError: ""
@@ -281,6 +283,8 @@ Item {
     switchingAccountId = ""
     renamingAccountId = ""
     settingExitNodeId = ""
+    exitNodeOffline = false
+    exitNodeName = ""
     accountsAccessDenied = false
   }
 
@@ -309,6 +313,8 @@ Item {
     selfIp = parsed.selfIp
     selfUserId = parsed.selfUserId
     fileSharing = parsed.fileSharing
+    exitNodeOffline = parsed.running && parsed.exitNodeOffline
+    exitNodeName = parsed.exitNodeName
     // A light poll carries no peer data — keep the last full machine list
     // while running, and only clear it when tailscale actually went down.
     if (_statusFullPeers) {
@@ -464,6 +470,14 @@ Item {
       if (mullvadIps.length > 0) return mullvadIps[0]
     }
     return peerAddress(peer)
+  }
+
+  function clearExitNode() {
+    if (!installed || !running || loginStarting || exitNodeProcess.running || renameProcess.running || switchProcess.running) return
+    _exitNodeOutput = ""
+    _exitNodeError = ""
+    exitNodeProcess.command = ["tailscale", "set", "--exit-node="]
+    exitNodeProcess.running = true
   }
 
   function setExitNode(peer) {
