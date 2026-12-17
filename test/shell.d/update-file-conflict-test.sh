@@ -52,6 +52,8 @@ STUB
 chmod +x "$stub_bin/sudo" "$stub_bin/systemd-run" "$stub_bin/pacman"
 
 replaced="$test_tmp/replaced"
+modules_root="$test_tmp/modules"
+kernel_tree="$modules_root/$(uname -r)"
 
 # Every case says which platform it runs on (x86 unless it sets PLATFORM), and
 # which boot package entrypoints are installed (none unless it sets
@@ -77,6 +79,7 @@ run_update() {
     CONFLICT_REPORT="$test_tmp/report" \
     OWNED_PATHS="${OWNED_PATHS:-}" \
     OMARCHY_PROC_ROOT="$test_tmp/$platform/proc" \
+    OMARCHY_KERNEL_MODULES_DIR="$modules_root" \
     OMARCHY_LIFECYCLE_ROOT="${LIFECYCLE_ROOT:-$test_tmp/no-boot-package}" \
     PATH="$stub_bin:$test_tmp/$platform/bin:$ROOT/bin:$PATH" \
     bash "$ROOT/bin/omarchy-update-system-pkgs"
@@ -102,7 +105,7 @@ write_raw_report() {
 
 work="$test_tmp/work"
 fresh_work() {
-  rm -rf "$work" "$replaced"
+  rm -rf "$work" "$replaced" "$modules_root"
   mkdir -p "$work"
 }
 
@@ -214,6 +217,67 @@ fi
 grep -qx "tree" "$dtb" ||
   fail "a failed retry strands the device tree in the quarantine"
 pass "a failed retry puts the device tree back"
+
+# kernel-modules-hook restores the running kernel's modules after a downgrade,
+# and the next upgrade collides with its unowned files even when the directory
+# is owned. Only the conflicting files move, leaving the rest of the tree alone.
+fresh_work
+mkdir -p "$kernel_tree/kernel"
+echo module >"$kernel_tree/modules.builtin"
+echo module >"$kernel_tree/kernel/test.ko"
+echo keep >"$kernel_tree/keep"
+write_raw_report \
+  "linux: $kernel_tree/modules.builtin exists in filesystem" \
+  "linux: $kernel_tree/kernel/test.ko exists in filesystem"
+OWNED_PATHS="$kernel_tree" run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
+  fail "unowned files in the running kernel modules tree are not resolved"
+[[ ! -e $kernel_tree/modules.builtin && ! -e $kernel_tree/kernel/test.ko ]] ||
+  fail "unowned running kernel modules are left in pacman's way"
+grep -qx module "$replaced$kernel_tree/kernel/test.ko" ||
+  fail "the kernel modules are destroyed rather than kept out of the way"
+[[ $(cat "$kernel_tree/keep") == keep && ! -e $replaced$kernel_tree/keep ]] ||
+  fail "a file that was not conflicting is swept into quarantine"
+pass "unowned running kernel modules are moved without disturbing the tree"
+
+# The running kernel needs its modules if the retry does not install them.
+fresh_work
+mkdir -p "$kernel_tree"
+echo module >"$kernel_tree/modules.builtin"
+write_report linux "$kernel_tree/modules.builtin"
+if RETRY_FAILS=1 run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "a failed retry reports success"
+fi
+[[ $(cat "$test_tmp/attempts") == 2 ]] ||
+  fail "the kernel modules are never taken over, so nothing is retried"
+grep -qx module "$kernel_tree/modules.builtin" ||
+  fail "a failed retry strands the running kernel modules in the quarantine"
+pass "a failed retry puts the running kernel modules back"
+
+# Kernel module conflicts clear alongside other unowned conflicts in one report.
+fresh_work
+mkdir -p "$kernel_tree"
+echo module >"$kernel_tree/modules.builtin"
+echo ours >"$stray"
+write_raw_report \
+  "linux: $kernel_tree/modules.builtin exists in filesystem" \
+  "omarchy-settings-dev: $stray exists in filesystem"
+run_update >"$test_tmp/out" 2>"$test_tmp/err" ||
+  fail "kernel module conflicts beside other unowned conflicts are not resolved"
+[[ ! -e $kernel_tree/modules.builtin && ! -e $stray ]] ||
+  fail "a conflict in a mixed report is left in pacman's way"
+pass "kernel module conflicts clear alongside other unowned conflicts"
+
+# A conflict file a package still owns is not kernel-modules-hook's leftover.
+fresh_work
+mkdir -p "$kernel_tree"
+echo module >"$kernel_tree/modules.builtin"
+write_report linux "$kernel_tree/modules.builtin"
+if OWNED_PATHS="$kernel_tree/modules.builtin" run_update >"$test_tmp/out" 2>"$test_tmp/err"; then
+  fail "an owned kernel module is quarantined"
+fi
+[[ -e $kernel_tree/modules.builtin && ! -e $replaced$kernel_tree ]] ||
+  fail "an owned kernel module is moved"
+pass "an owned kernel module is left alone"
 
 # The path is used literally, so glob characters in a name mean nothing.
 fresh_work

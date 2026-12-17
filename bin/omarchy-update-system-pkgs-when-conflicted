@@ -91,12 +91,25 @@ fi
 # upgrade aborts on files the rolled-back package doesn't own. The same takeover
 # clears them and lets the upgrade reinstall them.
 #
+# kernel-modules-hook restores the running kernel's modules tree after a
+# downgrade so the live system keeps its modules, leaving its files unowned.
+# When that kernel version is offered again, pacman refuses the conflicts under
+# /usr/lib/modules/$(uname -r), however the directory itself is owned.
+#
 # "pkg: /path exists in filesystem" is unowned; the same line plus "(owned by
 # x)" is not, so the end anchor takes only ours. -Qo re-checks the live database
 # before anything moves.
+kernel_tree=${OMARCHY_KERNEL_MODULES_DIR:-/usr/lib/modules}/$(uname -r)
 mapfile -t leftovers < <(
-  grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" |
-    while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
+  {
+    grep -oP '^(omarchy(-dev|-settings|-settings-dev)?|linux-omarchy-dtbs): \K.+(?= exists in filesystem$)' "$errors" || true
+    grep -oP '^linux: \K.+(?= exists in filesystem$)' "$errors" |
+      while IFS= read -r path; do
+        if [[ $path == "$kernel_tree/"* ]]; then
+          echo "$path"
+        fi
+      done
+  } | while IFS= read -r path; do pacman -Qo "$path" &>/dev/null || echo "$path"; done
 )
 ((${#leftovers[@]})) || exit 1
 
