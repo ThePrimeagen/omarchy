@@ -71,6 +71,13 @@ cat > "$scratch/bin/fprintd-verify" <<'STUB'
 echo verify >> "$CALL_LOG"
 exit "${VERIFY_STATUS:-1}"
 STUB
+# NO_DEVICES is what fprintd-list reports when libfprint has no driver.
+cat > "$scratch/bin/fprintd-list" <<'STUB'
+#!/bin/bash
+[[ ${NO_DEVICES:-0} == 1 ]] || exit 0
+echo "No devices available"
+exit 1
+STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
 # its name; with SCAN_TYPE unset, fprintd doesn't answer. Never the host's own fprintd.
 cat > "$scratch/bin/busctl" <<'STUB'
@@ -173,6 +180,15 @@ pass "a failed installation stops before enrollment"
 HARDWARE_STATUS=1 run_setup
 [[ ! -s $CALL_LOG ]] || fail "missing hardware stops before package operations"
 pass "missing hardware performs no package operations"
+
+# A reader libfprint has no driver for is present in sysfs, but fprintd lists no
+# device. Setup stops before enrollment instead of retrying forever.
+NO_DEVICES=1 INSTALLED=$'libfprint-git\nfprintd\nusbutils' run_setup
+! grep -qx enroll "$CALL_LOG" || fail "setup does not enroll when fprintd lists no device"
+grep -q 'not supported by libfprint' "$scratch/output" &&
+  ! grep -q 'Please try again' "$scratch/output" ||
+  fail "a reader libfprint can't drive is reported without retry advice" "$(cat "$scratch/output")"
+pass "an unsupported reader stops before enrollment without retry advice"
 
 # Successful setup must reuse the same lock/recovery installer as updates.
 : > "$CALL_LOG"

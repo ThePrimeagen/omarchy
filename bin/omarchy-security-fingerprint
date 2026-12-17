@@ -167,6 +167,16 @@ setup_fingerprint() {
     authenticate "Confirm it's you again."
   fi
 
+  # Detection proves a reader is there, not that libfprint can drive it. When
+  # fprintd lists no device, enrollment can never succeed, so stop before asking
+  # for a finger instead of offering a retry afterwards.
+  list_output=$(fprintd-list "$USER" 2>&1 || true)
+  if [[ $list_output == *"No devices available"* ]]; then
+    echo -e "\e[31mFingerprint reader detected, but it is not supported by libfprint.\e[0m"
+    echo "No fingerprint device is available to enroll against."
+    exit 1
+  fi
+
   echo -e "\e[32m\nLet's set up your right index finger as the first fingerprint.\e[0m"
   # A press sensor needs a touch for each sample; a swipe sensor a moving finger.
   # When fprintd can't say which, the prompts name neither. Each line stays short,
