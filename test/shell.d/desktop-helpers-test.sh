@@ -121,12 +121,24 @@ cat >"$tmp/bin/wtype" <<SH
 #!/bin/bash
 printf '%s\n' "\$*" >"$tmp/wtype-out"
 SH
-chmod +x "$tmp/bin/wl-copy" "$tmp/bin/wtype"
+cat >"$tmp/bin/hyprctl" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >"$tmp/hyprctl-out"
+SH
+chmod +x "$tmp/bin/wl-copy" "$tmp/bin/wtype" "$tmp/bin/hyprctl"
 
 HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" "-leading-dash"
 [[ $(<"$tmp/wtype-out") == "-- -leading-dash" ]] ||
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
+
+rm -f "$tmp/wtype-out" "$tmp/hyprctl-out" "$tmp/wl-copy-out"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-menu-emoji-insert" "😀"
+[[ $(<"$tmp/wl-copy-out") == "😀" ]] || fail "omarchy-menu-emoji-insert copies the emoji" "$(<"$tmp/wl-copy-out")"
+[[ $(<"$tmp/hyprctl-out") == "dispatch o.universal_paste" ]] ||
+  fail "omarchy-menu-emoji-insert pastes through Hyprland instead of wtype" "$(<"$tmp/hyprctl-out")"
+[[ ! -e "$tmp/wtype-out" ]] || fail "omarchy-menu-emoji-insert avoids wtype Insert keycode"
+pass "omarchy-menu-emoji-insert pastes through Hyprland"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
