@@ -44,16 +44,43 @@ fi
 
 CURRENT_THEME_NAME=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null || true)
 
+# If removing the active theme, pick a fallback before deleting anything.
+# An overlay falls back to its bundled theme; otherwise select the next available theme.
+FALLBACK_THEME=""
+if [[ $CURRENT_THEME_NAME == "$THEME_NAME" ]]; then
+  if [[ -d $OMARCHY_PATH/themes/$THEME_NAME ]] && { [[ ! -f $OMARCHY_PATH/themes/$THEME_NAME/hardware ]] || omarchy-theme-available "$THEME_NAME"; }; then
+    FALLBACK_THEME="$THEME_NAME"
+  else
+    mapfile -t available_themes < <(omarchy-theme-list --folders)
+    start=0
+    for i in "${!available_themes[@]}"; do
+      if [[ ${available_themes[$i]} == "$THEME_NAME" ]]; then
+        start=$((i + 1))
+        break
+      fi
+    done
+
+    for ((i = 0; i < ${#available_themes[@]}; i++)); do
+      candidate="${available_themes[$(((start + i) % ${#available_themes[@]}))]}"
+      if [[ -n $candidate && $candidate != "$THEME_NAME" && (-d $THEMES_DIR/$candidate || -d $OMARCHY_PATH/themes/$candidate) ]]; then
+        FALLBACK_THEME="$candidate"
+        break
+      fi
+    done
+
+    if [[ -z $FALLBACK_THEME ]]; then
+      echo "Error: You cannot delete the current theme. You have no other themes to fall back to."
+      omarchy-notification-send "Cannot remove theme" "You cannot delete the current theme. You have no other themes to fall back to." || true
+      exit 1
+    fi
+  fi
+fi
+
 # Remove the folder before switching, so an overlay being removed is not staged over its bundled theme again.
 rm -rf "$THEME_PATH" || exit $?
 
-# A removed overlay leaves the bundled theme of that name to go back to; anything else leaves the default.
-if [[ $CURRENT_THEME_NAME == "$THEME_NAME" ]]; then
-  if [[ -d $OMARCHY_PATH/themes/$THEME_NAME ]]; then
-    omarchy-theme-set "$THEME_NAME"
-  else
-    omarchy-theme-set "tokyo-night"
-  fi
+if [[ -n $FALLBACK_THEME ]]; then
+  omarchy-theme-set "$FALLBACK_THEME"
 fi
 
 omarchy-notification-send "$(omarchy-i18n theme.removed)" "$THEME_NAME" || true

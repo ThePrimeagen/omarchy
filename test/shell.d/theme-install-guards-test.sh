@@ -194,7 +194,7 @@ pass "an ordinary theme URL still clones and applies"
 remove_theme() {
   : >"$theme_calls"
 
-  HOME="$test_tmp/home" OMARCHY_PATH="$ROOT" PATH="$mock_bin:$PATH" OMARCHY_TEST_THEME_CALLS="$theme_calls" \
+  HOME="$test_tmp/home" OMARCHY_PATH="${2-$ROOT}" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_THEME_CALLS="$theme_calls" \
     bash "$ROOT/bin/omarchy-theme-remove" "$1" >"$test_tmp/out" 2>&1 || return $?
 }
 
@@ -226,18 +226,41 @@ grep -Fq "comes with Omarchy" "$test_tmp/out" || fail "omarchy-theme-remove says
 
 pass "a theme is removed by the name omarchy-theme-list shows"
 
-# Removing the theme in use switches to the default, or to the bundled theme of the same name
-# when the folder was an overlay on one. Removing any other theme leaves the current one alone.
+# Removing the theme in use switches to the next available theme (never a hardcoded
+# default), wrapping around to the first available theme when the last one is removed,
+# or to the bundled theme of the same name when the folder was an overlay.
+# Removing any other theme leaves the current one alone.
 themes="$test_tmp/home/.config/omarchy/themes"
 state="$test_tmp/home/.local/state/omarchy/current"
-mkdir -p "$themes/other-theme" "$themes/my-theme" "$themes/gruvbox" "$state"
+empty_omarchy="$test_tmp/empty-omarchy"
+rm -rf "$themes"
+mkdir -p "$themes/alpha-theme" "$themes/my-theme" "$themes/other-theme" "$themes/zeta-theme" "$state" "$empty_omarchy/themes"
 printf 'my-theme\n' >"$state/theme.name"
 
-remove_theme "Other Theme" || fail "omarchy-theme-remove removes a theme that is not in use" "$(cat "$test_tmp/out")"
-! grep -Fxq "tokyo-night" "$theme_calls" || fail "removing a theme that is not in use does not switch themes" "$(cat "$theme_calls")"
+remove_theme "Other Theme" "$empty_omarchy" || fail "omarchy-theme-remove removes a theme that is not in use" "$(cat "$test_tmp/out")"
+! grep -Fxq "alpha-theme" "$theme_calls" && ! grep -Fxq "zeta-theme" "$theme_calls" ||
+  fail "removing a theme that is not in use does not switch themes" "$(cat "$theme_calls")"
 
-remove_theme "My Theme" || fail "omarchy-theme-remove removes the theme in use" "$(cat "$test_tmp/out")"
-grep -Fxq "tokyo-night" "$theme_calls" || fail "removing the theme in use switches to the default" "$(cat "$theme_calls")"
+# Available themes are alpha-theme, my-theme, zeta-theme -> next after my-theme is zeta-theme.
+remove_theme "My Theme" "$empty_omarchy" || fail "omarchy-theme-remove removes the theme in use" "$(cat "$test_tmp/out")"
+grep -Fxq "zeta-theme" "$theme_calls" || fail "removing the theme in use switches to the next available theme" "$(cat "$theme_calls")"
+
+# Available themes are now alpha-theme, zeta-theme -> removing last theme wraps around to alpha-theme.
+printf 'zeta-theme\n' >"$state/theme.name"
+remove_theme "Zeta Theme" "$empty_omarchy" || fail "omarchy-theme-remove wraps around from the last theme" "$(cat "$test_tmp/out")"
+grep -Fxq "alpha-theme" "$theme_calls" || fail "removing the last available theme wraps to the first" "$(cat "$theme_calls")"
+
+# Only alpha-theme remains -> removing the current theme is refused without deleting it.
+printf 'alpha-theme\n' >"$state/theme.name"
+if remove_theme "Alpha Theme" "$empty_omarchy"; then
+  fail "omarchy-theme-remove refuses deleting the current theme when no fallback exists" "$(cat "$test_tmp/out")"
+fi
+[[ -d $themes/alpha-theme ]] || fail "refused removal keeps the only remaining theme intact"
+grep -Fq "You cannot delete the current theme. You have no other themes to fall back to." "$test_tmp/out" ||
+  fail "refused removal explains there is no fallback theme" "$(cat "$test_tmp/out")"
+! grep -Fxq "alpha-theme" "$theme_calls" || fail "refused removal does not call omarchy-theme-set" "$(cat "$theme_calls")"
+
+pass "removing the active theme picks the next available theme and refuses when none remain"
 
 # Only the real omarchy-theme-set shows whether the overlay was gone before the bundled theme was staged.
 notify_stub="$test_tmp/notify-bin"
@@ -252,6 +275,7 @@ run_real() {
     PATH="$notify_stub:$ROOT/bin:$PATH" bash "$ROOT/bin/$1" gruvbox >"$test_tmp/out" 2>&1
 }
 
+mkdir -p "$themes/gruvbox"
 printf 'background = "#333333"\nforeground = "#cccccc"\naccent = "#654321"\n' >"$themes/gruvbox/colors.toml"
 run_real omarchy-theme-set || fail "omarchy-theme-set applies an overlay on gruvbox" "$(cat "$test_tmp/out")"
 grep -Fq "#654321" "$state/theme/colors.toml" || fail "an overlay on gruvbox customizes the staged theme"
@@ -260,7 +284,7 @@ run_real omarchy-theme-remove || fail "omarchy-theme-remove removes the overlay 
   fail "removing an overlay in use keeps the bundled theme of that name" "$(cat "$state/theme.name")"
 cmp -s "$ROOT/themes/gruvbox/colors.toml" "$state/theme/colors.toml" || fail "removing an overlay in use stages the bundled theme without it"
 
-pass "removing the theme in use switches to the default, or to the bundled theme it overlaid"
+pass "removing an overlay in use falls back to the bundled theme it overlaid"
 
 mkdir -p "$themes/blocked-theme"
 printf 'blocked-theme\n' >"$state/theme.name"
