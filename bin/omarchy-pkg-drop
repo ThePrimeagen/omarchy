@@ -4,6 +4,8 @@
 # omarchy:args=<packages...>
 # omarchy:requires-sudo=true
 
+source "$OMARCHY_PATH/install/helpers/package-processes.sh"
+
 installed=()
 declare -A installed_exact=()
 declare -A selected=()
@@ -23,6 +25,13 @@ for pkg in "$@"; do
   if [[ -n ${installed_exact[$pkg]} && -z ${selected[$pkg]} ]]; then
     installed+=("$pkg")
     selected[$pkg]=1
+  fi
+done
+
+for pkg in "${installed[@]}"; do
+  if [[ -n $(package_processes "$pkg") ]]; then
+    echo "$pkg is still running. Close it, then try again." >&2
+    exit 1
   fi
 done
 

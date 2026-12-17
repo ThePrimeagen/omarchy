@@ -4,6 +4,7 @@
 # omarchy:args=<chrome|chromium|brave|brave-origin|edge|firefox|zen|ladybird>
 # omarchy:examples=omarchy remove browser firefox | omarchy remove browser brave
 # omarchy:requires-sudo=true
+source "$OMARCHY_PATH/install/helpers/package-processes.sh"
 
 set_fallback_default_browser() {
   local current_browser
@@ -21,6 +22,35 @@ set_fallback_default_browser() {
   fi
 }
 
+prewarm_stopped=0
+package="" desktop="" name=""
+case $1 in
+chrome) package=google-chrome desktop=google-chrome.desktop name=Chrome ;;
+chromium) package=chromium desktop=chromium.desktop name=Chromium ;;
+edge) package=microsoft-edge-stable-bin desktop=microsoft-edge.desktop name=Edge ;;
+brave) package=brave-bin desktop=brave-browser.desktop name=Brave ;;
+brave-origin) package=brave-origin-bin desktop=brave-origin.desktop name="Brave Origin" ;;
+firefox) package=firefox desktop=firefox.desktop name=Firefox ;;
+zen) package=zen-browser-bin desktop=zen.desktop name=Zen ;;
+ladybird) package=ladybird-bin desktop=org.ladybird.Ladybird.desktop name=Ladybird ;;
+esac
+if [[ -n $package ]]; then
+  pids=$(package_processes "$package")
+  if [[ -n $pids && $(omarchy-cmd-default-browser) == $desktop ]] &&
+    systemctl --user is-active --quiet omarchy-browser-prewarm.service &&
+    ! package_has_window "$pids"; then
+    systemctl --user stop omarchy-browser-prewarm.service 2>/dev/null || true
+    prewarm_stopped=1
+    trap 'systemctl --user start omarchy-browser-prewarm.service 2>/dev/null || true' EXIT
+    pids=$(package_processes "$package")
+  fi
+  if [[ -n $pids ]]; then
+    (( prewarm_stopped )) && systemctl --user start omarchy-browser-prewarm.service 2>/dev/null || true
+    trap - EXIT
+    echo "$name is still running. Close it, then try again." >&2
+    exit 1
+  fi
+fi
 case $1 in
 chrome)
   echo "Removing Chrome..."
