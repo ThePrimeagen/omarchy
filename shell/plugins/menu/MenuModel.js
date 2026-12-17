@@ -1,7 +1,47 @@
+// Strings pass through untouched so `//` and `, }` inside them stay data.
+// A trailing comma may be followed by whitespace and comments before its close.
 function stripJsonc(raw) {
-  return String(raw || "")
-    .replace(/^\s*\/\/[^\n]*(\n|$)/gm, "")
-    .replace(/,(\s*[}\]])/g, "$1")
+  var text = String(raw || "")
+  var out = ""
+  var inString = false
+
+  for (var i = 0; i < text.length; i++) {
+    var ch = text.charAt(i)
+
+    if (inString) {
+      out += ch
+      if (ch === "\\") {
+        i += 1
+        if (i < text.length) out += text.charAt(i)
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+
+    if (ch === '"') {
+      inString = true
+      out += ch
+    } else if (ch === "/" && text.charAt(i + 1) === "/") {
+      while (i < text.length && text.charAt(i) !== "\n") i += 1
+      if (i < text.length) out += "\n"
+    } else if (ch === ",") {
+      var next = i + 1
+      for (;;) {
+        while (next < text.length && /\s/.test(text.charAt(next))) next += 1
+        if (text.charAt(next) === "/" && text.charAt(next + 1) === "/") {
+          while (next < text.length && text.charAt(next) !== "\n") next += 1
+          continue
+        }
+        break
+      }
+      if (text.charAt(next) !== "}" && text.charAt(next) !== "]") out += ch
+    } else {
+      out += ch
+    }
+  }
+
+  return out
 }
 
 function normalizeAliases(value) {

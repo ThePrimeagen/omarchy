@@ -64,6 +64,16 @@ const parsed = menu.parseMenuJsonc(`
 
 assertEqual(parsed.length, 3, 'menu parses JSONC with comments and trailing commas')
 assertDeepEqual(
+  menu.parseMenuJsonc('{\n  "a": {"label": "A"}, // note\n  // "b": {"label": "B"},\n}').map(item => item.label),
+  ['A'],
+  'menu parses inline comments and trailing commas before comment lines'
+)
+assertDeepEqual(
+  menu.parseMenuJsonc('{"a": {"label": "A // B, }"}} // note').map(item => item.label),
+  ['A // B, }'],
+  'menu keeps comment and trailing-comma text inside strings'
+)
+assertDeepEqual(
   parsed.find(item => item.id === 'style.theme'),
   {
     id: 'style.theme',
