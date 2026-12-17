@@ -197,16 +197,17 @@ await_reloads() {
   return 1
 }
 
-# The watcher reloads until the monitor reports a mode, then stops. It has to
-# stop on its own: powering the monitor on fires no event to stop it.
+# The watcher reloads until the monitor reports a mode, then reloads once more
+# so clients that saw the 0x0 output get the real xdg-output size, and stops.
+# It has to stop on its own: powering the monitor on fires no event to stop it.
 printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitors_file"
 printf '%s' '[{"name":"DP-1","width":2560,"height":1440,"disabled":false}]' >"$recovered"
 start_watcher
 
-await_reloads 1 || fail "a monitor with no mode is reloaded at startup"
+await_reloads 2 || fail "a monitor with no mode is reloaded at startup and once after recovery"
 sleep 0.6
-(( $(reloads) == 1 )) || fail "recovery stops once the monitor reports a mode" "$(<"$reload_log")"
-pass "recovery reloads until the monitor comes back, then stops on its own"
+(( $(reloads) == 2 )) || fail "recovery stops after one post-recovery reload" "$(<"$reload_log")"
+pass "recovery reloads once more after the monitor comes back, then stops on its own"
 
 # A reload lands a monitor at 0x0 the same way a boot does, and no hotplug
 # follows. The watcher's own recovery reload comes back through this event too,
@@ -215,7 +216,7 @@ printf '%s' '[{"name":"DP-1","width":0,"height":0,"disabled":false}]' >"$monitor
 rm -f "$recovered"
 printf 'configreloaded>>\n' >&"$events_fd"
 
-await_reloads 2 || fail "a monitor left at 0x0 by a reload is recovered"
+await_reloads 3 || fail "a monitor left at 0x0 by a reload is recovered"
 pass "a monitor left at 0x0 by a reload is recovered"
 
 before=$(reloads)

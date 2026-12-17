@@ -95,7 +95,7 @@ recover_modeless() {
     close_fds
     flock -w 1 9 || exit 0
 
-    local delay=3 state reloaded unanswered=0
+    local delay=3 state reloaded unanswered=0 recovered=0
 
     while true; do
       omarchy-hyprland-monitor-modeless 9>&-
@@ -105,16 +105,26 @@ recover_modeless() {
       # for is not an answer, and nothing else will ask again -- but a compositor
       # that stays silent has gone, taking the session and this loop's reason
       # with it.
-      (( state == 1 )) && break
-      (( state == 2 )) && (( ++unanswered > 20 )) && break
-      (( state == 0 )) && unanswered=0
+      if (( state == 1 )); then
+        (( recovered )) || break
+        # Hyprland only resends xdg-output sizes on a layout change or reload,
+        # so clients that saw the 0x0 output keep that size until one more
+        # reload after the mode arrives.
+      elif (( state == 0 )); then
+        recovered=1
+        unanswered=0
+      elif (( ++unanswered > 20 )); then
+        break
+      fi
 
       reloaded=0
       # Reloading into half-replaced package config is what the guard prevents.
-      if (( state == 0 )) && ! omarchy-hyprland-reload-guard paused 9>&-; then
+      if (( state != 2 )) && ! omarchy-hyprland-reload-guard paused 9>&-; then
         omarchy-restart-hyprctl 9>&-
         reloaded=1
       fi
+
+      (( state == 1 && reloaded )) && break
 
       sleep "$delay" 9>&-
       (( reloaded )) && (( delay = delay * 2 > 60 ? 60 : delay * 2 ))
