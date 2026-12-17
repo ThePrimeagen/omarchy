@@ -83,7 +83,7 @@ wait "$policy_pid" || failed=1
 # serialize the rest.
 refresh_pids=()
 for command in "${browsers_to_refresh[@]}"; do
-  "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
+  timeout -k 2s 10s "$command" --refresh-platform-policy --no-startup-window &>/dev/null &
   refresh_pids+=("$!")
 done
 

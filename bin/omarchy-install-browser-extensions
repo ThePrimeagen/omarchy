@@ -145,7 +145,7 @@ else
       if pgrep -x chrome >/dev/null; then
         chrome_command=google-chrome-stable
         omarchy-cmd-present "$chrome_command" || chrome_command=google-chrome
-        "$chrome_command" --refresh-platform-policy --no-startup-window &>/dev/null || true
+        timeout -k 2s 10s "$chrome_command" --refresh-platform-policy --no-startup-window &>/dev/null || true
       fi
     fi
   else
