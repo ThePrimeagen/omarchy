@@ -200,6 +200,13 @@ function o.rebind(keys, description, dispatcher, options)
 end
 
 function o.launch(command)
+  -- Keep Hyprland exec rules like [workspace 4 silent] in front of the launcher,
+  -- where the exec dispatcher applies them instead of handing them to the app.
+  local rules, rest = command:match("^(%b[])%s*(.*)$")
+  if rules then
+    return rules .. " omarchy-launch-app -- " .. rest
+  end
+
   return "omarchy-launch-app -- " .. command
 end
 

@@ -367,3 +367,14 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# Hyprland's exec dispatcher applies a leading [rules] prefix, so o.launch keeps
+# it outside the app launcher rather than passing it to the launcher's argv.
+OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "o.launch keeps exec rules in front of the app launcher"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+require("default.hypr.helpers")
+assert(o.launch("[workspace 4 silent] foot") == "[workspace 4 silent] omarchy-launch-app -- foot")
+assert(o.launch("[float] foot") == "[float] omarchy-launch-app -- foot")
+assert(o.launch("foot") == "omarchy-launch-app -- foot")
+LUA
+pass "o.launch keeps exec rules in front of the app launcher"
