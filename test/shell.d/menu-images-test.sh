@@ -238,6 +238,7 @@ pass "background switcher --print-rows prints the current theme's backgrounds"
 cat >"$stub_bin/omarchy-shell" <<'EOF'
 #!/bin/bash
 if [[ ${1:-} == "image-selector" && ${2:-} == "open" ]]; then
+  [[ -f $4 ]] && cp "$4" "$ROWS_ARG_FILE"
   : >"$7"
   printf 'ok\n'
   exit 0
@@ -247,10 +248,12 @@ EOF
 chmod +x "$stub_bin/omarchy-shell"
 
 status=0
-output=$(PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+output=$(ROWS_ARG_FILE="$tmp/opened-rows" PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$cache_home" \
   "$ROOT/bin/omarchy-menu-images" "$images") || status=$?
 (( status == 1 )) || fail "cancelled image menu exits 1" "got status $status"
 [[ -z $output ]] || fail "cancelled image menu prints nothing" "got: $output"
+grep -q "$images/one.png"$'\t' "$tmp/opened-rows" ||
+  fail "image menu hands the picker a rows file instead of one IPC argument"
 pass "cancelled image menu exits 1 with no output"
 
 # Block converters behind a gate: printing lazy rows must neither await them

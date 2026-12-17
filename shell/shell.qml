@@ -1966,11 +1966,25 @@ ShellRoot {
     return loader && loader.item ? loader.item : null
   }
 
+  FileView {
+    id: pickerRowsFile
+    printErrors: false
+    preload: false
+    blockAllReads: true
+  }
+
+  function readPickerRows(path) {
+    if (!path) return ""
+    pickerRowsFile.path = path
+    pickerRowsFile.reload()
+    return pickerRowsFile.text()
+  }
+
   ShellIpc {
     target: "image-selector"
 
     function open(imageDirs: string,
-                  imageRowsB64: string,
+                  imageRowsFile: string,
                   selectedImage: string,
                   selectionFile: string,
                   doneFile: string,
@@ -1978,7 +1992,7 @@ ShellRoot {
                   filterable: string): string {
       var payload = JSON.stringify({
         imageDirs: imageDirs,
-        imageRows: Util.decodeBase64(imageRowsB64),
+        imageRows: readPickerRows(imageRowsFile),
         selectedImage: selectedImage,
         selectionFile: selectionFile,
         doneFile: doneFile,
@@ -1988,13 +2002,13 @@ ShellRoot {
       return shell.summon("omarchy.image-picker", payload) ? "ok" : "unknown"
     }
 
-    function preload(imageRowsB64: string,
+    function preload(imageRowsFile: string,
                      selectedImage: string,
                      showLabels: string,
                      filterable: string): string {
       var picker = shell.imagePickerItem()
       if (picker && typeof picker.preloadRows === "function") {
-        picker.preloadRows(Util.decodeBase64(imageRowsB64), selectedImage,
+        picker.preloadRows(readPickerRows(imageRowsFile), selectedImage,
                            showLabels, filterable)
       }
       return "ok"

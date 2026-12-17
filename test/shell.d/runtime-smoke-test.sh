@@ -501,13 +501,14 @@ sed "s/$victim_service_id/$late_plugin_id/; s/Victim Service/Late Plugin/" "$vic
   >"$SCRATCH_HOME/.config/omarchy/plugins/$late_plugin_id/manifest.json"
 cp "$victim_service_dir/Service.qml" "$SCRATCH_HOME/.config/omarchy/plugins/$late_plugin_id/"
 scratch_ipc_quiet shell rescanPlugins >/dev/null
-selector_rows_b64=$(printf '%s\t%s' "$SCRATCH_DIR/selector.png" "$SCRATCH_DIR/selector.png" | base64 -w 0)
+selector_rows_file=$(mktemp "$SCRATCH_DIR/selector-rows.XXXXXX")
+printf '%s\t%s' "$SCRATCH_DIR/selector.png" "$SCRATCH_DIR/selector.png" >"$selector_rows_file"
 selector_selection_file=$(mktemp "$SCRATCH_DIR/selector-selection.XXXXXX")
 selector_done_file=$(mktemp "$SCRATCH_DIR/selector-done.XXXXXX")
 rm -f "$selector_done_file"
 selector_open=""
 for _ in {1..80}; do
-  selector_open=$(scratch_ipc image-selector open "" "$selector_rows_b64" "" "$selector_selection_file" "$selector_done_file" false false 2>/dev/null || true)
+  selector_open=$(scratch_ipc image-selector open "" "$selector_rows_file" "" "$selector_selection_file" "$selector_done_file" false false 2>/dev/null || true)
   if [[ $selector_open == "ok" ]]; then
     break
   fi
@@ -518,7 +519,7 @@ for _ in {1..80}; do
 done
 [[ $selector_open == "ok" ]] || fail_with_log "image selector IPC survives plugin rescan"
 scratch_ipc_quiet image-selector cancel "$selector_done_file" >/dev/null
-rm -f "$selector_selection_file" "$selector_done_file"
+rm -f "$selector_rows_file" "$selector_selection_file" "$selector_done_file"
 pass "image selector IPC survives plugin rescan"
 
 lock_status_after=$(scratch_ipc lock status) || fail_with_log "lock IPC answers after plugin rescan"
