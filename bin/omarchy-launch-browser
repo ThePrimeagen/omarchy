@@ -34,6 +34,18 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
+# The fallback systemd-run unit starts in $HOME, where a relative file path
+# names no file and the browser reads it as a hostname. Give every launch path
+# an absolute file URL for an existing local file.
+arguments=()
+for argument in "$@"; do
+  if [[ $argument != -* && $argument != *://* && -e $argument ]]; then
+    argument="file://$(jq -rn --arg path "$(realpath -- "$argument")" '$path | split("/") | map(@uri) | join("/")')"
+  fi
+  arguments+=("$argument")
+done
+set -- "${arguments[@]}"
+
 # Only a private launch needs the browser's flag, and probing a Firefox-family
 # browser's --help starts the whole binary, so ordinary launches skip it and
 # leave their arguments as they are.

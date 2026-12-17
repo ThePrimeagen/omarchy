@@ -157,6 +157,15 @@ launch "https://example.test/a--private-b"
 grep -F 'https://example.test/a--private-b' "$launch_log" >/dev/null || fail "an ordinary launch leaves its arguments alone"
 pass "an ordinary launch doesn't probe the browser's flags"
 
+# The fallback unit runs in $HOME, so a relative file path has to become a
+# file URL while the caller's directory still resolves it.
+printf '<h1>local</h1>\n' >"$test_tmp/local page.html"
+rm -f "$launch_log"
+(cd "$test_tmp" && launch "local page.html")
+grep -F -- "file://$test_tmp/local%20page.html" "$launch_log" >/dev/null ||
+  fail "browser launcher opens a relative file path as a file URL" "$(cat "$launch_log")"
+pass "browser launcher opens a relative file path as a file URL"
+
 launch --private
 [[ -s $help_log ]] || fail "a private launch probes the browser's private flag"
 grep -F -- 'chromium --incognito' "$launch_log" >/dev/null || fail "a private launch passes the browser's private flag"
