@@ -3,5 +3,9 @@
 # omarchy:summary=Reload opencode configuration (used by the Omarchy theme switching).
 
 # pkill exits 1 when no opencode is running: nothing to reload, not a failure.
-pkill -SIGUSR2 -x opencode
-(( $? <= 1 ))
+# mise installs the binary as opencode.exe, and only the TUI installs a
+# SIGUSR2 handler; --require-handler spares the serve process and one-shots.
+pkill -SIGUSR2 --require-handler -x opencode
+status=$?
+pkill -SIGUSR2 --require-handler -x opencode.exe
+(( status <= 1 && $? <= 1 ))
