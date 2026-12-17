@@ -138,7 +138,11 @@ EOF
 offscreen=false
 hyprctl monitors -j | jq -e 'any(.[]; .dpmsStatus)' >/dev/null || offscreen=true
 if [[ $offscreen == "true" ]]; then
-  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+  # Quickshell registers itself under XDG_RUNTIME_DIR; a private writable one
+  # keeps it from crashing when the caller's runtime dir is unusable.
+  mkdir -p "$work/run"
+  chmod 700 "$work/run"
+  XDG_RUNTIME_DIR="$work/run" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
     timeout 20 quickshell -p "$work/config" --no-color >"$work/log" 2>&1 </dev/null &
 else
   command="export HOME=${HOME@Q} OMARCHY_PATH=${OMARCHY_PATH@Q} QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=; exec timeout 20 quickshell -p ${work@Q}/config --no-color >${work@Q}/log 2>&1"
