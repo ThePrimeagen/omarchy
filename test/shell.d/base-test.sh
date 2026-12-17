@@ -69,6 +69,22 @@ require_command() {
   command -v "$command" >/dev/null || fail "required command is available: $command"
 }
 
+require_command rg
+rg --version >/dev/null 2>&1 || fail "required command is available: rg"
+
+# A failed search is not the same as no match: rg exits 1 when a pattern is
+# absent and 2 when it could not read its input or run.
+has_match() {
+  local status=0
+
+  rg "$@" || status=$?
+  case $status in
+    0) return 0 ;;
+    1) return 1 ;;
+    *) fail "ripgrep search failed" "$*" ;;
+  esac
+}
+
 # WAYLAND_DISPLAY proves the variable was inherited, not that the compositor
 # answers. Sandboxes pass the environment through while blocking
 # $XDG_RUNTIME_DIR, so Quickshell clears a bare variable check and then aborts

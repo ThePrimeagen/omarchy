@@ -34,6 +34,15 @@ fail() {
   exit 1
 }
 
+require_command() {
+  local command="$1"
+
+  command -v "$command" >/dev/null || fail "required command is available: $command"
+}
+
+require_command rg
+rg --version >/dev/null 2>&1 || fail "required command is available: rg"
+
 assert_output_contains() {
   local description="$1"
   local output="$2"
@@ -557,9 +566,9 @@ grep -Fq 'dark_bg = "#111111"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy t
 grep -Fq 'lighter_bg = "#131313"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy theme preserves lighter_bg in generated editor theme"
 grep -Fq 'dark_fg = "#d0d0d0"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy theme preserves dark_fg in generated editor theme"
 grep -Fq 'bright_fg = "#ffffff"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy theme preserves bright_fg in generated editor theme"
-if rg -q '\{\{[^}]+\}\}' "$LEGACY_NEXT_THEME"; then
-  fail "legacy theme renders every template placeholder"
-fi
+rg_status=0
+rg -q '\{\{[^}]+\}\}' "$LEGACY_NEXT_THEME" || rg_status=$?
+(( rg_status == 1 )) || fail "legacy theme renders every template placeholder"
 pass "legacy short palette renders the complete generated theme"
 
 touch "$PI_TMPDIR/1-my-background.jpg"
@@ -592,9 +601,9 @@ tokyo_bright_fg=$(awk -F'"' '/^bright_foreground =/ { print $2; exit }' "$ROOT/t
 [[ $tokyo_fg == "#a9b1d6" && $tokyo_light_fg == "#b4bee6" && $tokyo_bright_fg == "#c0caf5" ]] || fail "tokyo night foreground ramp stays ordered"
 pass "tokyo night foreground ramp stays ordered"
 
-if rg -q '^cursor\s*=' "$ROOT/themes" -g'colors.toml'; then
-  fail "built-in colors.toml files omit cursor token"
-fi
+rg_status=0
+rg -q '^cursor\s*=' "$ROOT/themes" -g'colors.toml' || rg_status=$?
+(( rg_status == 1 )) || fail "built-in colors.toml files omit cursor token"
 pass "built-in colors.toml files omit cursor token"
 
 grep -qx 'hypr={ colors = { "rgba(010203ee)", "rgba(040506ee)" }, angle = 45 }' "$NEXT_THEME/gradient-test.txt" || fail "theme template hypr_gradient helper works"

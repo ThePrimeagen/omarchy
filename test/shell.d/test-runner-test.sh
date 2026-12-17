@@ -123,9 +123,38 @@ run_suite
   fail "the idle-spawn file prints in file order" "$output"
 pass "the exclusive idle-spawn file runs after the pool and is reported in order"
 
+# Missing or broken ripgrep must fail a shell test rather than turn a negative
+# guard into an ok, and a search error (exit 2) must not read as no match.
+rg_fixture="$test_dir/rg"
+mkdir -p "$rg_fixture/test/shell.d" "$rg_fixture/bin-127" "$rg_fixture/bin-2"
+cp "$ROOT/test/"{shell,headless} "$rg_fixture/test/"
+cp "$SHELL_TEST_DIR/base-test.sh" "$rg_fixture/test/shell.d/"
+printf '#!/bin/bash\nexit 127\n' >"$rg_fixture/bin-127/rg"
+printf '#!/bin/bash\n[[ $1 == "--version" ]] && exit 0\necho "search failed" >&2\nexit 2\n' >"$rg_fixture/bin-2/rg"
+chmod +x "$rg_fixture/bin-127/rg" "$rg_fixture/bin-2/rg"
+cat >"$rg_fixture/test/shell.d/rg-guard-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+if has_match -q needle /dev/null; then
+  fail "a match fails the negative guard"
+fi
+pass "negative guard passes without a match"
+SH
+rg_status=0
+rg_out=$(PATH="$rg_fixture/bin-127:$PATH" WAYLAND_DISPLAY="" bash "$rg_fixture/test/shell" 2>&1) || rg_status=$?
+(( rg_status == 1 )) && [[ $rg_out == *"required command is available: rg"* ]] ||
+  fail "a missing rg fails the file instead of passing negative guards" "$rg_out"
+rg_status=0
+rg_out=$(PATH="$rg_fixture/bin-2:$PATH" WAYLAND_DISPLAY="" bash "$rg_fixture/test/shell" 2>&1) || rg_status=$?
+(( rg_status == 1 )) && [[ $rg_out == *"ripgrep search failed"* && $rg_out != *"negative guard passes"* ]] ||
+  fail "a failing ripgrep search fails the negative guard" "$rg_out"
+pass "missing and failing ripgrep fail shell tests instead of passing negative guards"
+
 # lua with no script argument runs stdin but ignores its error and exits 0, so
 # assertions in a bare heredoc cannot fail their test. lua - treats it as a script.
-stdin_lua=$(rg -l -P '\blua[[:space:]]*<<' "$SHELL_TEST_DIR" || true)
+lua_status=0
+stdin_lua=$(rg -l -P '\blua[[:space:]]*<<' "$SHELL_TEST_DIR") || lua_status=$?
+(( lua_status <= 1 )) || fail "shell tests run Lua heredocs as scripts" "ripgrep could not search $SHELL_TEST_DIR"
 [[ -z $stdin_lua ]] || fail "shell tests run Lua heredocs as scripts" "$stdin_lua"
 pass "shell tests run Lua heredocs as scripts"
 

@@ -60,7 +60,8 @@ Assertions are TAP-flavored and blunt:
   counting or continuing within a file: the first failed assertion ends it,
   which keeps later assertions from reporting against state the failure
   already invalidated.
-- `require_command <cmd>` fails the file when a needed tool is absent.
+- `require_command <cmd>` fails the file when a needed tool is absent. `rg` is required for every file and is checked when `base-test.sh` is sourced; `test/cli` performs the same check.
+- `has_match <rg args...>` runs `rg` and returns success on a match and failure on no match, but fails the file with `ripgrep search failed` on any other exit status, so a search error never reads as a clean negative guard.
 
 The runner compensates for that early exit: `./test/shell` continues past a failing file and summarizes the failures at the end. Aborting the whole run at the first bad file once let a single packaging failure mask 114 of 134 files. Failure granularity is therefore per file inside a run, per assertion inside a file.
 

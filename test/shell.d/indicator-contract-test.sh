@@ -8,7 +8,7 @@ require_quickshell "QML contract test"
 
 run_qml_fixture indicator-contract "QML indicator contract checks pass" Ui Commons
 
-if rg -q 'Indicators.qml.*Binding loop detected for property "implicitWidth"' "$QML_FIXTURE_LOG"; then
+if has_match -q 'Indicators.qml.*Binding loop detected for property "implicitWidth"' "$QML_FIXTURE_LOG"; then
   sed -n '1,200p' "$QML_FIXTURE_LOG" >&2
   fail "indicator tray avoids implicit-width binding loops"
 fi

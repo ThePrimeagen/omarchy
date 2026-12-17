@@ -42,8 +42,11 @@ pass "first-boot user_groups keeps deliberate input-group opt-ins"
 
 # Docker group membership is granted in one place, the opt-in setup command.
 # Nothing else that ships may add a user to the group.
+grants_status=0
 grants=$(rg -n --no-heading -e '(usermod|gpasswd|groupmems|adduser)\b.*\bdocker\b' \
-  "$ROOT/bin" "$ROOT/install" "$ROOT/migrations" "$ROOT/default" "$ROOT/config" |
+  "$ROOT/bin" "$ROOT/install" "$ROOT/migrations" "$ROOT/default" "$ROOT/config") || grants_status=$?
+(( grants_status <= 1 )) || fail "only the sudoless Docker setup adds a user to the docker group" "$grants"
+grants=$(printf '%s\n' "$grants" |
   grep -vE '^[^:]+:[0-9]+:\s*#' |
   grep -vE 'gpasswd (-d|--delete)' |
   grep -vF "$ROOT/bin/omarchy-security-sudoless-docker:" || true)

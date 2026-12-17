@@ -173,7 +173,7 @@ config_switch_line=$(rg -n '^    sudo sed -i \\' "$ROOT/bin/omarchy-device-gpu-h
 grep -Fq '/usr/bin/grep -Eq' "$ROOT/default/systemd/system-sleep/force-igpu" ||
   fail "force-igpu does not guard execution with the configured GPU mode"
 
-if rg -n 'cp -p.*(system-sleep|supergfxd\.service\.d)' "$ROOT/bin/omarchy-hibernation-setup" "$ROOT/bin/omarchy-device-gpu-hybrid"; then
+if has_match -n 'cp -p.*(system-sleep|supergfxd\.service\.d)' "$ROOT/bin/omarchy-hibernation-setup" "$ROOT/bin/omarchy-device-gpu-hybrid"; then
   fail "privileged sleep and hybrid GPU files are never copied with source ownership"
 fi
 
