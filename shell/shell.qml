@@ -430,7 +430,7 @@ ShellRoot {
 
   function pluginCloneMaySummon(manifest, requestedId) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
-    var sourceId = metadata ? String(metadata.clonedFrom || "") : ""
+    var sourceId = metadata && metadata.clonedFrom ? String(metadata.clonedFrom) : String((manifest && manifest.id) || "")
     var allowed = {
       "omarchy.audio": ["omarchy.osd"],
       "omarchy.media": ["omarchy.osd"],
