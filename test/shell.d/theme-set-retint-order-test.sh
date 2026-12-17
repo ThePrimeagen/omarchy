@@ -145,9 +145,15 @@ wait_for_detached_work() {
 }
 
 set_theme beta
-for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-restart-btop; do
+for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-restart-herdr omarchy-restart-btop; do
   grep -qx "$command" "$log" || fail "$command retints before the switch returns, while the intro plays" "$(cat "$log")"
 done
+awk '
+  /^omarchy-(restart-terminal|theme-set-foot|theme-set-tmux)$/ { palette = NR }
+  /^omarchy-restart-herdr$/ { herdr = NR }
+  /^omarchy-restart-opencode$/ { apps = NR }
+  END { exit !(herdr > palette && apps > herdr) }
+' "$log" || fail "herdr re-queries the terminal palette after the terminals retint and before apps are signalled" "$(cat "$log")"
 ! grep -qx 'omarchy-theme-set-gnome' "$log" || fail "other apps wait for the intro to finish its reveal"
 ! grep -qx 'omarchy-theme-bg-cache' "$log" || fail "thumbnail warmup waits for the intro to finish its reveal"
 ! grep -qx 'omarchy-hook' "$log" || fail "the theme-set hook waits for the other retints"
@@ -310,3 +316,12 @@ wait_logged '^omarchy-theme-set-gnome$' "other apps retint when the switch token
 wait_for_detached_work
 rmdir "$state/theme.generation"
 pass "a switch whose token cannot be written still retints the other apps"
+
+# Headless theme application (ISO chroot finalization, offline provisioning)
+# has no session bus and must skip the desktop retints.
+OMARCHY_THEME_HEADLESS=1 set_theme beta
+grep -qx 'omarchy-theme-set-icons' "$log" || fail "a headless switch still colors app icons" "$(cat "$log")"
+for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-restart-herdr omarchy-restart-opencode; do
+  ! grep -qx "$command" "$log" || fail "a headless switch skips $command" "$(cat "$log")"
+done
+pass "a headless switch only colors app icons and skips desktop retints"
