@@ -29,6 +29,7 @@ calls="$test_tmp/qs-calls"
 cat >"$stub_bin/qs" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >>"$QS_CALLS"
+printf '%s\n' "${LC_ALL:-}" >"${QS_CALLS}.locale"
 [[ -z ${QS_PATHS:-} ]] || printf '%s|%s\n' "$4" "$5" >>"$QS_PATHS"
 if [[ -n ${QS_FAIL_PATH:-} && " $* " == *" -p $QS_FAIL_PATH "* ]]; then
   printf 'No running instances for "%s/shell.qml"\n' "$QS_FAIL_PATH"
@@ -78,6 +79,8 @@ pass "quiet best-effort IPC calls tolerate a starting shell"
 shell_call shell ping >/dev/null
 [[ $(<"$calls") == "ipc -n -p $root_dir/shell call -- shell ping" ]] ||
   fail "shell IPC targets the newest live Quickshell instance of this config" "$(<"$calls")"
+[[ $(<"$calls.locale") == "C.UTF-8" ]] ||
+  fail "shell IPC runs qs in a UTF-8 locale so Qt warnings stay off stdout" "$(<"$calls.locale")"
 pass "shell IPC targets the newest live Quickshell instance of this config"
 
 # Display recovery: qs matches instances by display.

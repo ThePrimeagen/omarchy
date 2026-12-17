@@ -94,6 +94,7 @@ strays=${OMARCHY_TEST_QS_STRAYS:-/nonexistent}
 
 case " $* " in
   *' list '*)
+    printf '%s\n' "${LC_ALL:-}" >"$OMARCHY_TEST_QS_LOG.locale"
     # Like Quickshell, list only instances still running.
     [[ -f $strays ]] && while read -r dir pid _; do
       [[ $(awk '{ print $3 }' "/proc/$pid/stat" 2>/dev/null) =~ ^[RSDT]$ ]] && printf '%s %s\n' "$dir" "$pid"
@@ -248,6 +249,7 @@ grep -F "kill -p $restart_root/shell --any-display" "$restart_log" >/dev/null ||
 [[ $(<"$restart_env_log") == "unset" ]] || fail "restart uses the Hyprland session environment for the fresh shell"
 grep -F 'hl.dsp.exec_cmd("omarchy-launch-shell")' "$dispatch_log" >/dev/null || fail "restart launches the fresh shell through Hyprland"
 grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null || fail "restart checks readiness in the session checkout"
+[[ $(<"$restart_log.locale") == "C.UTF-8" ]] || fail "restart lists instances in a UTF-8 locale so Qt warnings stay off stdout" "$(<"$restart_log.locale")"
 pass "restart replaces duplicate shell instances from the session checkout"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
 pass "restart waits for notification readiness before one-time update hooks"
