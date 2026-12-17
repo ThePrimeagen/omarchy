@@ -14,11 +14,27 @@ cache_name="${monitor//[^[:alnum:]_.-]/_}"
 cache_file="$cache_dir/$cache_name.bus"
 unavailable_cache_seconds=60
 range_cache_seconds=10
+i2c_dev_dir="${OMARCHY_I2C_DEV_DIR:-/dev}"
 
 cache_unavailable() {
   mkdir -p "$cache_dir" 2>/dev/null || true
   printf 'unavailable %s\n' "$(date +%s)" >"$cache_file" 2>/dev/null || true
 }
+
+i2c_accessible() {
+  local dev
+  for dev in "$i2c_dev_dir"/i2c-*; do
+    [[ -r $dev && -w $dev ]] && return 0
+  done
+  return 1
+}
+
+# ddcutil retries unreadable I2C buses for seconds and logs each EACCES to
+# syslog, so skip it entirely when no bus is accessible to this user.
+if ! i2c_accessible; then
+  cache_unavailable
+  exit 1
+fi
 
 detect_bus() {
   ddcutil --skip-ddc-checks detect --brief 2>/dev/null | awk -v monitor="$monitor" '

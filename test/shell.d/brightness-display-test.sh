@@ -10,7 +10,9 @@ trap 'rm -rf "$test_tmp"' EXIT
 mock_bin="$test_tmp/bin"
 call_log="$test_tmp/calls"
 runtime_dir="$test_tmp/runtime"
-mkdir -p "$mock_bin" "$runtime_dir"
+i2c_dir="$test_tmp/i2c"
+mkdir -p "$mock_bin" "$runtime_dir" "$i2c_dir"
+: >"$i2c_dir/i2c-7"
 
 cat >"$mock_bin/omarchy-hyprland-monitor-focused-apple" <<'SH'
 #!/bin/bash
@@ -64,7 +66,7 @@ sed -i "s|/sys/class/drm|$test_tmp/drm|g" "$brightness_display"
 grep -qF "$test_tmp/drm/card" "$brightness_display" || fail "omarchy-brightness-display reads DRM connectors from the fixture"
 
 run_brightness() {
-  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+  CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" OMARCHY_I2C_DEV_DIR="$i2c_dir" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
@@ -220,3 +222,11 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+: >"$call_log"
+if CALL_LOG="$call_log" OMARCHY_I2C_DEV_DIR="$test_tmp/no-i2c" XDG_RUNTIME_DIR="$runtime_dir" \
+  PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" --monitor DP-1 >/dev/null 2>&1; then
+  fail "no accessible I2C bus reports no DDC brightness"
+fi
+[[ ! -s $call_log ]] || fail "no accessible I2C bus skips ddcutil" "$(<"$call_log")"
+pass "no accessible I2C bus skips ddcutil"
