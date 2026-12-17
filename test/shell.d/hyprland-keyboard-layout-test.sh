@@ -110,7 +110,7 @@ assert_greeter_input() {
 }
 
 base_options="omarchy:shift_caps_compose"
-toggle_options="$base_options,grp:alts_toggle"
+toggle_options="$base_options,grp:alt_altgr_toggle"
 
 assert_input "missing vconsole.conf falls back to us" "[us] [] [$base_options]"
 
