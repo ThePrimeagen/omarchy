@@ -398,6 +398,19 @@ def begin(provider: str, label: str = "", owner: int = 0) -> Path:
   return home
 
 
+# Reads every home's current identity into its row. A home signed in as an
+# account another row already names leaves its row alone: otherwise ~/.claude
+# changing to an added account would make both rows name that account, and
+# neither could be signed in again as itself.
+def refresh_identities(provider: str, registry: dict[str, Any]) -> None:
+  previous = {a["id"]: a.get("accountId", "") for a in registry["accounts"]}
+  for account in registry["accounts"]:
+    found = identity(provider, login_home(provider, registry, account))
+    if found["accountId"] and any(a["id"] != account["id"] and previous[a["id"]] == found["accountId"] for a in registry["accounts"]):
+      continue
+    account.update(found)
+
+
 def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
   pending = pending.resolve()
   if pending.parent != (accounts_root() / provider / ".pending").resolve():
@@ -412,8 +425,7 @@ def register(provider: str, label: str, pending: Path) -> dict[str, Any]:
     settle(provider, registry)
     # Each home is asked who it is now, not trusted from when it was added: a
     # `claude auth login` run by hand in ~/.claude changes the primary.
-    for account in registry["accounts"]:
-      account.update(identity(provider, login_home(provider, registry, account)))
+    refresh_identities(provider, registry)
     for account in registry["accounts"]:
       if account.get("accountId") == found["accountId"]:
         shutil.rmtree(pending, ignore_errors=True)
@@ -564,8 +576,7 @@ def refresh(provider: str) -> None:
   recover(provider)
   with Locked(provider) as registry:
     settle(provider, registry)
-    for account in registry["accounts"]:
-      account.update(identity(provider, login_home(provider, registry, account)))
+    refresh_identities(provider, registry)
 
 
 # Makes an account active and, for Claude, moves its login into ~/.claude so
@@ -841,6 +852,10 @@ def relogin(provider: str, target: str, pending: Path) -> dict[str, Any]:
       if not account:
         raise AccountError(f"No {PROVIDERS[provider]['name']} account named {target}")
       if account.get("accountId") and account["accountId"] != found["accountId"]:
+        if any(a["id"] != account["id"] and a.get("accountId") == account["accountId"] for a in registry["accounts"]):
+          home = login_home(provider, registry, account)
+          command = f"CLAUDE_CONFIG_DIR={home} claude auth login" if home != primary_home(provider) else "env -u CLAUDE_CONFIG_DIR claude auth login"
+          raise AccountError(f"The record for {label_of(account)} names the same account as another row. Sign in directly with `{command}`, then refresh it.")
         raise AccountError(tr("omarchy-i18n agents.wrongAccount", "That's %1, not %2. Try again, and sign in as %2.", found["email"] or found["accountId"], label_of(account)))
       home = login_home(provider, registry, account)
       if home != primary_home(provider):

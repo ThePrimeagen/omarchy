@@ -1013,6 +1013,18 @@ omarchy-agent-account-state refresh claude
   fail "refresh saves who each home is signed in as now"
 pass "refresh saves who each home is signed in as now"
 
+# ~/.claude signing in as an added account must not rewrite the primary's id
+# to that account too, or --reauth can no longer recognise the primary.
+cp "$HOME/.claude.json" "$test_tmp/claude-json"
+jq '.oauthAccount = {"accountUuid":"u-events","emailAddress":"events@example.com"}' "$HOME/.claude.json" >"$test_tmp/shared.json"
+mv "$test_tmp/shared.json" "$HOME/.claude.json"
+omarchy-agent-account-state refresh claude
+[[ $(jq -c '[.accounts[] | .accountId]' "$accounts/claude.json") == '["u-main","u-events"]' ]] ||
+  fail "refresh keeps the primary's id when ~/.claude is signed in as an added account" "$(cat "$accounts/claude.json")"
+mv "$test_tmp/claude-json" "$HOME/.claude.json"
+omarchy-agent-account-state refresh claude
+pass "refresh keeps the primary's id when its home shares an added account's sign-in"
+
 # Signing in never installs desktop apps on its own, whether from a terminal
 # or from the panel (--events).
 (
