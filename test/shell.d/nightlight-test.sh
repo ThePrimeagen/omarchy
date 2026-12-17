@@ -138,12 +138,24 @@ toggle_from_daylight 1
 pass "a hyprsunset still booting can't undo the toggle with its default"
 
 printf '#!/bin/bash\nexit 1\n' >"$TMPDIR/bin/pgrep"
-printf '#!/bin/bash\nexit 0\n' >"$TMPDIR/bin/setsid"
+printf '#!/bin/bash\nreadlink /proc/$$/fd/0 /proc/$$/fd/1 /proc/$$/fd/2 >"$OMARCHY_SETSID_FDS"\n' >"$TMPDIR/bin/setsid"
 chmod +x "$TMPDIR/bin/setsid"
 : >"$BOOT_PENDING"
 toggle_from_daylight 100
 [[ $(<"$STATE") == 4000 && ! -e $BOOT_PENDING ]] || fail "a freshly started hyprsunset can't undo the toggle with its default"
 pass "a freshly started hyprsunset can't undo the toggle with its default"
+
+# A long-running hyprsunset must not hold the toggle's stdio open, or a caller
+# piping its output waits forever for EOF.
+mkfifo "$TMPDIR/setsid-fds"
+printf 'caller input\n' >"$TMPDIR/stdin"
+OMARCHY_SETSID_FDS="$TMPDIR/setsid-fds" HYPRSUNSET_AGE=100 \
+  nightlight_cli >"$TMPDIR/out" 2>"$TMPDIR/err" <"$TMPDIR/stdin"
+timeout 2 cat "$TMPDIR/setsid-fds" >"$TMPDIR/setsid-fds.out" ||
+  fail "started hyprsunset detaches from the toggle's stdio"
+[[ $(<"$TMPDIR/setsid-fds.out") == $'/dev/null\n/dev/null\n/dev/null' ]] ||
+  fail "started hyprsunset detaches from the toggle's stdio" "$(<"$TMPDIR/setsid-fds.out")"
+pass "started hyprsunset detaches from the toggle's stdio"
 
 printf '6500\n' >"$STATE"
 : >"$SHELL_LOG"
