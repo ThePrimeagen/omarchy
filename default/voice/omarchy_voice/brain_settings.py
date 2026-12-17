@@ -95,7 +95,10 @@ def agent_signed_in(provider: str) -> bool:
   commands = {
     "claude": ["claude", "auth", "status"],
     "codex": ["codex", "login", "status"],
-    "agy": ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
+    "agy": [
+      ["secret-tool", "lookup", "service", "gemini", "username", "antigravity-unified"],
+      ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
+    ],
   }
   if provider == "agy":
     agy_dir = Path(os.environ.get("AGY_DIR") or Path.home() / ".gemini" / "antigravity-cli")
@@ -103,10 +106,13 @@ def agent_signed_in(provider: str) -> bool:
       return True
   try:
     if provider == "agy":
-      return subprocess.run(
-        commands[provider], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        stdin=subprocess.DEVNULL, timeout=3,
-      ).returncode == 0
+      return any(
+        subprocess.run(
+          command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+          stdin=subprocess.DEVNULL, timeout=3,
+        ).returncode == 0
+        for command in commands[provider]
+      )
     status = subprocess.run(commands[provider], capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=3)
     if status.returncode:
       return False

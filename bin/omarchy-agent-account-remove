@@ -80,14 +80,15 @@ fi
 # 0 when the keyring holds Gemini's sign-in, 1 when it doesn't (a quiet
 # miss), 2 when the keyring couldn't be asked (it says why on stderr).
 gemini_in_keyring() {
-  local error
-  if error=$(secret-tool lookup service gemini username antigravity 2>&1 >/dev/null); then
-    return 0
-  elif [[ -z $error ]]; then
-    return 1
-  else
-    return 2
-  fi
+  local error username
+  for username in antigravity-unified antigravity; do
+    if error=$(secret-tool lookup service gemini username "$username" 2>&1 >/dev/null); then
+      return 0
+    elif [[ -n $error ]]; then
+      return 2
+    fi
+  done
+  return 1
 }
 
 hides=true
@@ -107,6 +108,7 @@ agy)
     echo "Couldn't check the keyring for Gemini's sign-in." >&2
     exit 1
   elif (( keyring == 0 )); then
+    secret-tool clear service gemini username antigravity-unified 2>/dev/null
     secret-tool clear service gemini username antigravity 2>/dev/null
     gemini_in_keyring
     if (( $? != 1 )); then
@@ -115,6 +117,7 @@ agy)
     fi
   fi
   rm -f "${AGY_DIR:-$HOME/.gemini/antigravity-cli}/antigravity-oauth-token" || exit 1
+  rm -f "$HOME/.gemini/antigravity-unified-session" || exit 1
   ;;
 muse) muse logout >/dev/null || exit 1 ;;
 cursor) cursor-agent logout >/dev/null || exit 1 ;;

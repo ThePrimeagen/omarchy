@@ -114,14 +114,21 @@ def local_day(value):
 # whether a refresh token stands behind it, and which kind of account it is.
 # Without a Secret Service, agy keeps the same sign-in in a file of its own.
 def login():
-  try:
-    raw = subprocess.check_output(
-      ["secret-tool", "lookup", "service", "gemini", "username", "antigravity"],
-      text=True, stderr=subprocess.DEVNULL, timeout=3,
-    )
-    data = json.loads(raw) if raw.strip() else None
-  except Exception:
-    data = None
+  # agy 1.5.30 keeps the sign-in under the unified username; older builds
+  # and omp/pi/opencode keep it under antigravity.
+  data = None
+  for username in ("antigravity-unified", "antigravity"):
+    try:
+      raw = subprocess.check_output(
+        ["secret-tool", "lookup", "service", "gemini", "username", username],
+        text=True, stderr=subprocess.DEVNULL, timeout=3,
+      )
+      candidate = json.loads(raw) if raw.strip() else None
+    except Exception:
+      candidate = None
+    if isinstance(candidate, dict):
+      data = candidate
+      break
   if not isinstance(data, dict):
     data = read_json(app_root() / "antigravity-oauth-token") or None
   if not isinstance(data, dict):

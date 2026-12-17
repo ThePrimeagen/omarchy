@@ -138,6 +138,18 @@ expect("agy CLI supplies Session, Weekly, and touched Claude/GPT Weekly with zer
        ([(w["title"], round(w["percent"], 3), w["resetsAt"]) for w in record["limits"]], http.requests),
        ([("Session", 0.06, reset_early), ("Weekly", 0.52, reset_week), ("Claude/GPT Weekly", 0.815, reset_3p)], []), record)
 
+# agy 1.5.30 keeps its OAuth sign-in in the keyring under antigravity-unified.
+machine()
+stub = home() / "bin" / "secret-tool"
+stub.write_text('#!/bin/bash\n[[ " $* " == *" antigravity-unified "* ]] && /usr/bin/cat "$HOME/keyring.json"\n')
+stub.chmod(0o755)
+record, _ = agy({
+  TIER: {"paidTier": {"id": "g1-pro-tier", "name": "Google AI Pro"}},
+  SUMMARY: {"groups": [{"displayName": "Gemini Models", "buckets": [{"window": "weekly", "remainingFraction": 0.7, "resetTime": reset_week}]}]},
+})
+expect("unified keyring entry supplies agy's sign-in",
+       [w["percent"] for w in record["limits"]], [0.3], record)
+
 # An auth failure from agy CLI keeps cached limits stale and never falls back
 # to calling Google's private API directly with agy's OAuth token.
 agy_bin = home() / "bin" / "agy"
