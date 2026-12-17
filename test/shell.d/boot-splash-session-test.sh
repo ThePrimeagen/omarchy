@@ -102,6 +102,42 @@ signalled=$(sh -c '. "$1"; pidof() { echo 1 2 3 4 5; }; kill() { echo "$2"; }; s
   fail "stop signals the splash's processes in the initramfs and the real root, and no unit's" "signalled: $signalled"
 pass "stop signals the splash's processes in the initramfs and the real root, and no unit's"
 
+# The real-root stop applies vconsole setup synchronously, opening tty2 as a
+# text source console while the graphical handoff leaves tty1 in graphics
+# mode. It does nothing without /etc/vconsole.conf.
+vc=$test_tmp/vconsole.conf
+sed -e "s|/etc/vconsole.conf|$vc|" -e "s|/dev/tty2|$test_tmp/tty2|" \
+  "$ROOT/default/splash/stop" | sed -n '/^apply_vconsole() {/,/^}/p' >"$test_tmp/apply-vconsole.sh"
+grep -qF "$vc" "$test_tmp/apply-vconsole.sh" || fail "apply_vconsole reads its config from the fixture"
+mkdir -p "$test_tmp/vcbin"
+cat >"$test_tmp/vcbin/systemctl" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"$VC_CALLS"
+SH
+cat >"$test_tmp/vcbin/python3" <<'SH'
+#!/bin/sh
+printf '%s\n' "$*" >>"$VC_OPENS"
+SH
+chmod +x "$test_tmp/vcbin/systemctl" "$test_tmp/vcbin/python3"
+vc_calls=$test_tmp/vc-calls
+vc_opens=$test_tmp/vc-opens
+run_vconsole() {
+  : >"$vc_calls"
+  : >"$vc_opens"
+  PATH="$test_tmp/vcbin:$PATH" VC_CALLS="$vc_calls" VC_OPENS="$vc_opens" \
+    sh -c '. "$1"; apply_vconsole' sh "$test_tmp/apply-vconsole.sh"
+}
+printf 'KEYMAP=ru\n' >"$vc"
+run_vconsole
+[[ $(<"$vc_calls") == "restart systemd-vconsole-setup.service" ]] &&
+  grep -qF "$test_tmp/tty2" "$vc_opens" ||
+  fail "apply_vconsole opens tty2 and synchronously restarts vconsole setup" "calls: $(<"$vc_calls") opens: $(<"$vc_opens")"
+rm -f "$vc"
+run_vconsole
+[[ ! -s $vc_calls && ! -s $vc_opens ]] ||
+  fail "apply_vconsole does nothing without vconsole.conf" "calls: $(<"$vc_calls") opens: $(<"$vc_opens")"
+pass "apply_vconsole opens tty2 for vconsole setup and skips an unconfigured console"
+
 # The late hook waits for a splash that has already picked a display to finish
 # starting before switch_root deletes the initramfs under it, and takes down a
 # splash that is still waiting for a GPU or died before coming up.
@@ -139,6 +175,8 @@ kill "$bg_pid" 2>/dev/null || true
 wait "$bg_pid" 2>/dev/null || true
 [[ ! -e "$late_root/stopped" && -L "$late_root/run/systemd/system/graphical.target.wants/omarchy-splash-hold.service" ]] ||
   fail "late hook waits for a starting splash to become ready and schedules hold"
+grep -qF "stop --vconsole" "$late_root/run/systemd/system/omarchy-splash-stop.service" ||
+  fail "the real-root stop unit asks stop to apply vconsole setup" "$(cat "$late_root/run/systemd/system/omarchy-splash-stop.service")"
 pass "late hook waits for a starting splash to become ready and schedules hold"
 
 # Case 2: splash is still waiting for a native GPU (no starting marker).

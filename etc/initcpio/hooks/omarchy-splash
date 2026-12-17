@@ -109,7 +109,7 @@ Before=display-manager.service getty@tty1.service emergency.service rescue.servi
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=-/bin/sh /usr/share/omarchy/default/splash/stop
+ExecStart=-/bin/sh /usr/share/omarchy/default/splash/stop --vconsole
 UNIT
   # After switch_root, seatd may not be able to reopen the VT to restore it.
   # Reset the emergency console through systemd before it asks for input.

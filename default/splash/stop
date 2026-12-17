@@ -25,6 +25,20 @@ signal_splash() {
   done
 }
 
+# Runs in the real root after teardown. systemd-vconsole-setup only configures
+# consoles in KD_TEXT, and the graphical handoff leaves tty1 in KD_GRAPHICS to
+# keep its held frame. Open tty2, which comes up in KD_TEXT, as a source
+# console: the keymap is shared by all consoles and the font copies to text
+# consoles. The restart is synchronous so the caller's ordering holds.
+apply_vconsole() {
+  if [ -e /etc/vconsole.conf ] && command -v systemctl >/dev/null 2>&1; then
+    if command -v python3 >/dev/null 2>&1; then
+      python3 -I -c 'import os; os.close(os.open("/dev/tty2", os.O_RDWR | os.O_NOCTTY))' 2>/dev/null || true
+    fi
+    systemctl restart systemd-vconsole-setup.service 2>/dev/null || true
+  fi
+}
+
 # The session only once: a pid recorded at boot can belong to anything else by
 # the time this runs again (an emergency shell after the real root's stop, say).
 session=$(cat "$run/session.pid" 2>/dev/null)
@@ -108,5 +122,11 @@ if [ -e "$run/awake" ]; then
     echo auto >"$control"
   done <"$run/awake"
   rm -f "$run/awake"
+fi
+# The real root's stop unit passes --vconsole; the initramfs calls stay out of
+# systemd's vconsole unit. systemd-vconsole-setup ran in the real root while
+# the splash held the virtual consoles, so it skipped them.
+if [ "${1:-}" = "--vconsole" ]; then
+  apply_vconsole
 fi
 exit 0
