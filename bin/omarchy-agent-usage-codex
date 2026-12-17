@@ -383,12 +383,16 @@ def finite_number(value):
 # Business seat. Its snapshot gives a reset time but no period, so no
 # frequency is inferred from the plan or date, and the meter is titled for
 # what it is. The amounts give the share; remainingPercent only has
-# whole-percent precision, so it stands in only for a cap of zero.
+# whole-percent precision, so it stands in only when limit or used is absent.
 def spend_limit(snapshot):
   if not isinstance(snapshot, dict):
     return None
   cap = finite_number(snapshot.get("limit"))
   used = finite_number(snapshot.get("used"))
+  # A workspace with no credit allocation reports a finite cap of zero beside
+  # its ordinary windows; that is no spend meter, whatever remainingPercent says.
+  if cap is not None and cap <= 0:
+    return None
   if cap is not None and cap > 0 and used is not None:
     share = used / cap
   else:
