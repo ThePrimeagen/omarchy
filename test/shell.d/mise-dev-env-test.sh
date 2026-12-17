@@ -31,3 +31,21 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
 [[ -e $test_home/.local/bin/uv && -e $test_home/.local/bin/uvx && -e $test_home/.cargo/bin/uv ]] ||
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
+
+cargo_home="$test_tmp/cargo"
+rustup_log="$test_tmp/rustup"
+mkdir -p "$cargo_home/bin"
+cat >"$cargo_home/bin/rustup" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_RUSTUP_LOG"
+SH
+chmod +x "$cargo_home/bin/rustup"
+
+export CARGO_HOME="$cargo_home"
+export OMARCHY_TEST_RUSTUP_LOG="$rustup_log"
+: >"$mise_log"
+bash "$ROOT/bin/omarchy-remove-dev-env" rust >/dev/null
+grep -Fx 'self uninstall -y' "$rustup_log" >/dev/null || fail "Rust removal uninstalls legacy rustup from CARGO_HOME"
+grep -Fx 'uninstall rust --all' "$mise_log" >/dev/null || fail "Rust removal uninstalls mise Rust"
+grep -Fx 'rm -g rust' "$mise_log" >/dev/null || fail "Rust removal removes the global Rust declaration"
+pass "Rust removal uses CARGO_HOME and mise"

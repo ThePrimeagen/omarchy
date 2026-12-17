@@ -80,13 +80,18 @@ zig)
   ;;
 rust)
   echo -e "Removing Rust...\n"
-  # Call rustup by path: ~/.cargo/bin may be off PATH, and mise links the
-  # rustup toolchain as its own rust install with shims that shadow rustup.
-  if ! "$HOME/.cargo/bin/rustup" self uninstall -y; then
-    echo "Failed to remove Rust." >&2
-    exit 1
+  # Rust installed before it moved to mise was managed by rustup, wherever
+  # CARGO_HOME puts it.
+  rustup="${CARGO_HOME:-$HOME/.cargo}/bin/rustup"
+  if [[ -x $rustup ]]; then
+    if ! "$rustup" self uninstall -y; then
+      echo "Failed to remove Rust." >&2
+      exit 1
+    fi
   fi
 
+  mise uninstall rust --all
+  mise rm -g rust
   rm -rf "$HOME/.local/share/mise/installs/rust"
   mise reshim
   ;;
