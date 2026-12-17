@@ -33,6 +33,8 @@ Panel {
   property string monitorScale: ""
   property string displaysJson: ""
   property var displays: []
+  property bool stateUnavailable: false
+  property string stateOutput: ""
 
   // The display the panel is showing. Each open starts on the focused one.
   property string selectedName: ""
@@ -704,34 +706,41 @@ Panel {
       }
     }
     stdout: StdioCollector {
+      id: stateStdout
       waitForEnd: true
-      onStreamFinished: {
-        var lines = String(text || "").split("\n")
-        var brightness = String(lines[0] || "").trim()
-        root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
-        root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
-        root.internalMonitor = String(lines[1] || "").trim()
-        root.externalMonitor = String(lines[2] || "").trim()
-        root.internalEnabled = String(lines[3] || "").trim() !== ""
-        root.focusedMonitor = String(lines[5] || "").trim()
-        root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
-        root.updateDisplays(String(lines[7] || "[]").trim())
-        // A queued move waits for a read that started after the last command;
-        // an older one reads again once this process has stopped.
-        if (root.awaitingFreshState) {
-          if (root.readAfterActions === root.actionsDone) root.placeQueuedLayout()
-          else root.rereadState = true
-        }
-        // A mirror switch has landed once a read shows it; until then, look
-        // again shortly instead of waiting for the next regular read.
-        if (root.pendingMirror !== "" && !root.actionBusy) {
-          if (root.mirroredNow === (root.pendingMirror === "on")) root.pendingMirror = ""
-          else mirrorRecheck.restart()
-        }
-        // The move has landed once a read after it comes back.
-        if (!root.actionBusy) root.pendingRects = null
-        root.mirrorManaged = String(lines[8] || "").trim() === "on"
+      onStreamFinished: root.stateOutput = text
+    }
+    onExited: function(exitCode) {
+      var lines = String(stateStdout.text || root.stateOutput || "").split("\n")
+      if (exitCode !== 0 || lines.length < 9) {
+        root.stateUnavailable = true
+        return
       }
+      root.stateUnavailable = false
+      var brightness = String(lines[0] || "").trim()
+      root.brightnessAvailable = brightness !== "unavailable" && brightness !== ""
+      root.brightnessPercent = root.brightnessAvailable ? Math.max(0, Math.min(100, parseInt(brightness, 10))) : 0
+      root.internalMonitor = String(lines[1] || "").trim()
+      root.externalMonitor = String(lines[2] || "").trim()
+      root.internalEnabled = String(lines[3] || "").trim() !== ""
+      root.focusedMonitor = String(lines[5] || "").trim()
+      root.monitorScale = root.normalizeScale(String(lines[6] || "").trim())
+      root.updateDisplays(String(lines[7] || "[]").trim())
+      // A queued move waits for a read that started after the last command;
+      // an older one reads again once this process has stopped.
+      if (root.awaitingFreshState) {
+        if (root.readAfterActions === root.actionsDone) root.placeQueuedLayout()
+        else root.rereadState = true
+      }
+      // A mirror switch has landed once a read shows it; until then, look
+      // again shortly instead of waiting for the next regular read.
+      if (root.pendingMirror !== "" && !root.actionBusy) {
+        if (root.mirroredNow === (root.pendingMirror === "on")) root.pendingMirror = ""
+        else mirrorRecheck.restart()
+      }
+      // The move has landed once a read after it comes back.
+      if (!root.actionBusy) root.pendingRects = null
+      root.mirrorManaged = String(lines[8] || "").trim() === "on"
     }
   }
 
@@ -952,7 +961,7 @@ Panel {
                 id: heroLabel
                 visible: text !== ""
                 textFormat: Text.PlainText
-                text: root.current ? root.current.specs : ""
+                text: root.stateUnavailable ? Commons.I18n.t("monitor.stateUnavailable") : (root.current ? root.current.specs : "")
                 color: Qt.darker(root.bar.foreground, 1.4)
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.caption

@@ -134,3 +134,9 @@ monitor_state "$clamshell"
 jq -e 'map(.brightness) == [null, 42]' <<<"${state_lines[7]-}" >/dev/null ||
   fail "monitor state reads each enabled display's brightness" "actual: ${state_lines[7]-<missing>}"
 pass "monitor state reads each enabled display's brightness"
+
+if FAKE_MONITORS="$monitors_file.missing" PATH="$test_bin:$PATH" \
+  bash "$ROOT/bin/omarchy-monitor-state" >/dev/null 2>&1; then
+  fail "monitor state fails when hyprctl fails" "exit code was 0"
+fi
+pass "monitor state fails instead of printing a partial state when hyprctl fails"

@@ -1,4 +1,5 @@
 #!/bin/bash
+set -eo pipefail
 
 # omarchy:summary=Print monitor panel state for the shell
 # omarchy:group=monitor
