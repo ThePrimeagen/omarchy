@@ -147,12 +147,13 @@ echo "holding ${nodes[*]} for the next compositor"
 
 # omarchy-splash-hold can start in parallel with systemd-logind so it never
 # delays greetd; wait briefly here (after systemd-notify --ready) if logind
-# is still starting.
-logind=$(pidof systemd-logind || true)
+# is still starting. pgrep's exact comm match and oldest PID skip logind's
+# short-lived (sd-close) helpers, which pidof also reports.
+logind=$(pgrep -o -x systemd-logind || true)
 wait_i=0
 while [[ -z $logind ]] && (( wait_i < 100 )); do
   sleep 0.05
-  logind=$(pidof systemd-logind || true)
+  logind=$(pgrep -o -x systemd-logind || true)
   wait_i=$((wait_i + 1))
 done
 [[ -n $logind ]] || exit 0
