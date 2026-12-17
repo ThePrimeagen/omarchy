@@ -31,7 +31,9 @@ fi
 
 RUNTIME_DIR="${OMARCHY_WINDOWS_DIR:-/var/lib/omarchy/windows}"
 COMPOSE_FILE="$RUNTIME_DIR/docker-compose.yml"
+COMPOSE_BACKUP="$COMPOSE_FILE.bak"
 LEGACY_COMPOSE_FILE="$HOME/.config/windows/docker-compose.yml"
+LEGACY_COMPOSE_BACKUP="$LEGACY_COMPOSE_FILE.bak"
 # The guest password lives in the root-owned compose (readable by root and the
 # docker group), but RDP needs it as the user. Keep a private copy here, 0600 in
 # the user's own config, so the plaintext password is never world-readable.
@@ -746,6 +748,10 @@ EOF
   if ((EUID == 0)); then
     chown root:docker "$tmp" 2>/dev/null || chown root:root "$tmp" || exit 1
   fi
+  if [[ -f $COMPOSE_FILE ]]; then
+    cp -a -- "$COMPOSE_FILE" "$COMPOSE_BACKUP" || exit 1
+    echo "Previous configuration kept at $COMPOSE_BACKUP"
+  fi
   mv -fT -- "$tmp" "$COMPOSE_FILE" || exit 1
   tmp=""
   trap - EXIT
@@ -988,7 +994,7 @@ __priv_remove() {
   umount -- "$EXPECTED_SHARED" || return 1
   umount -- "$EXPECTED_STORAGE" || return 1
   docker rmi "$IMAGE" 2>/dev/null || true
-  rm -f "$COMPOSE_FILE"
+  rm -f "$COMPOSE_FILE" "$COMPOSE_BACKUP"
   rmdir -- "$EXPECTED_STORAGE" "$EXPECTED_SHARED" "$CALLER_DATA_ROOT" 2>/dev/null || true
 }
 
@@ -1137,7 +1143,8 @@ migrate_legacy_compose() {
     echo "Re-run: omarchy-windows-vm install" >&2
     return 1
   fi
-  rm -f "$LEGACY_COMPOSE_FILE"
+  mv -f -- "$LEGACY_COMPOSE_FILE" "$LEGACY_COMPOSE_BACKUP" || return 1
+  echo "Original configuration kept at $LEGACY_COMPOSE_BACKUP"
 }
 
 # --- prerequisites -----------------------------------------------------------

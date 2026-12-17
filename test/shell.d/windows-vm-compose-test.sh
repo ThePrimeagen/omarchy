@@ -187,7 +187,21 @@ grep -q 'USERNAME: "legacyuser"' "$COMPOSE" || fail "migration lost settings"
 grep -q -- '- /:/' "$COMPOSE" && fail "migration copied malicious storage"
 grep -q -- '- /etc:/shared' "$COMPOSE" && fail "migration copied malicious share"
 [[ ! -f $LEGACY_COMPOSE_FILE ]] || fail "migration left legacy compose"
+[[ -f $LEGACY_COMPOSE_FILE.bak ]] || fail "migration did not keep the legacy compose backup"
+grep -q '^      - /etc:/shared$' "$LEGACY_COMPOSE_FILE.bak" || fail "legacy compose backup lost custom lines"
 pass "migration preserves data and symlinks while hardening permissions"
+
+# Rewriting the compose keeps one backup of the previous file beside it.
+reset_case
+prepare_user_mount_sources
+write 4G 2 64G alice pw UTC
+printf '      - 127.0.0.1:5555:5555\n' >>"$COMPOSE"
+write 8G 2 64G alice pw UTC
+[[ -f "$COMPOSE.bak" ]] || fail "changing resources did not keep the previous compose"
+grep -q '127.0.0.1:5555:5555' "$COMPOSE.bak" || fail "compose backup lost hand-edited lines"
+grep -q 'RAM_SIZE: "4G"' "$COMPOSE.bak" || fail "compose backup was not the previous file"
+grep -q 'RAM_SIZE: "8G"' "$COMPOSE" || fail "rewrite did not update the compose"
+pass "rewriting the compose keeps the previous file as a backup"
 
 # Bring-up re-proves compose trust, cardinality, and mounted identities.
 assert_mounts_safe || fail "verified sources rejected"
@@ -494,10 +508,11 @@ dc() { return 1; }
 __priv_remove 2>/dev/null && fail "removal deleted data after docker-compose down failed"
 [[ -f $HOME/.windows/disk.img && -f $HOME/Windows/keep.txt && -f $COMPOSE ]] || fail "failed down changed data or compose"
 dc() { :; }
+touch "$COMPOSE.bak"
 __priv_remove
 [[ ! -e $HOME/.windows/disk.img ]] || fail "removal preserved disk data"
 [[ -e $HOME/Windows/keep.txt ]] || fail "removal deleted shared data"
-[[ ! -f $COMPOSE ]] || fail "removal left compose"
+[[ ! -f $COMPOSE && ! -f "$COMPOSE.bak" ]] || fail "removal left compose or its backup"
 resolve_caller
 [[ $(mount_layer_count "$EXPECTED_STORAGE") == 0 && $(mount_layer_count "$EXPECTED_SHARED") == 0 ]] || fail "removal left binds"
 pass "removal rejects stacks, deletes disk, and preserves shared files"

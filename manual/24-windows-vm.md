@@ -50,8 +50,8 @@ If this computer shipped with Windows, the OEM key is still in firmware even aft
 
 ## Changing or removing it
 
-To change the resource allocation later, run `omarchy windows vm install` in a terminal, which rewrites the VM's configuration from your answers.
+To change the resource allocation later, run `omarchy windows vm install` in a terminal, which rewrites the VM's configuration from your answers. The previous Compose file is kept at `/var/lib/omarchy/windows/docker-compose.yml.bak`, replaced on the next rewrite, so you can re-apply any hand-edits.
 
-The VM's Docker Compose file lives at `/var/lib/omarchy/windows/docker-compose.yml` and is owned by root, so a process running as you can't rewrite it. If you need to hand-edit it (for example to mount a USB device), edit it with `sudo` and see all the options on [the Dockur Windows project](https://github.com/dockur/windows).
+The VM's Docker Compose file lives at `/var/lib/omarchy/windows/docker-compose.yml` and is owned by root, so a process running as you can't rewrite it. If you need to hand-edit it (for example to mount a USB device), edit it with `sudo` and see all the options on [the Dockur Windows project](https://github.com/dockur/windows). A migration from the old location moves the original file to `~/.config/windows/docker-compose.yml.bak`.
 
 To get rid of the whole thing, use _Remove > Windows_ from the Omarchy menu. That deletes the VM's disk in `~/.windows` and everything installed inside Windows, so copy anything you need out of the VM first. Your shared `~/Windows` folder is left alone.
