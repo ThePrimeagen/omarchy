@@ -291,7 +291,9 @@ omarchy_prompt_username() {
     ((status == 0)) || return $status
 
     if [[ "$username" =~ $OMARCHY_USERNAME_PATTERN ]]; then
-      if [[ "$username" =~ $OMARCHY_RESERVED_USERNAMES ]]; then
+      # useradd gives the user a group of the same name, so a name an existing
+      # group holds is unavailable the same as a reserved one.
+      if [[ "$username" =~ $OMARCHY_RESERVED_USERNAMES ]] || getent group "$username" >/dev/null; then
         notice "$(omarchy_form_text setupForm.usernameReserved)" 1
       elif omarchy_username_taken "$username"; then
         notice "$(omarchy_form_text setupForm.usernameTaken)" 1
