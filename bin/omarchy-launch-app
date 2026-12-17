@@ -1,16 +1,17 @@
 #!/bin/bash
 
 # omarchy:summary=Launch an application in a managed systemd scope under app-graphical.slice
-# omarchy:args=[-p PROPERTY=VALUE]... [--] <command> [args...]
+# omarchy:args=[-p PROPERTY=VALUE]... [--manager-env] [--] <command> [args...]
 
 set -euo pipefail
 
 usage() {
-  echo "Usage: omarchy-launch-app [-p PROPERTY=VALUE]... [--] <command> [args...]" >&2
+  echo "Usage: omarchy-launch-app [-p PROPERTY=VALUE]... [--manager-env] [--] <command> [args...]" >&2
   exit 2
 }
 
 declare -a properties=()
+use_manager_env=false
 
 while (( $# > 0 )); do
   case "$1" in
@@ -18,6 +19,10 @@ while (( $# > 0 )); do
       (( $# >= 2 )) || usage
       properties+=("--property=$2")
       shift 2
+      ;;
+    --manager-env)
+      use_manager_env=true
+      shift
       ;;
     -h | --help)
       usage
@@ -88,6 +93,15 @@ if (( ${#app_id} > max_id_len )); then
     trimmed=${trimmed%\\*}
   done
   app_id="${trimmed:+${trimmed}_}${hash}"
+fi
+
+# Mid-session environment updates such as GDK_SCALE reach the user manager,
+# not an already-running shell, so desktop entries take the manager's copy.
+if [[ $use_manager_env == true ]]; then
+  while IFS= read -r entry; do
+    [[ $entry =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
+    export "$entry"
+  done < <(systemctl --user show-environment 2>/dev/null || true)
 fi
 
 exec systemd-run --user --scope \

@@ -93,7 +93,8 @@ end
 -- GDK_SCALE is one value for the whole session, so it follows the lowest
 -- monitor scale: XWayland apps end up a little small on denser screens rather
 -- than oversized on the others. GTK only honors integers, so round it. Left to
--- hypr/monitors.lua until a scale has been chosen here.
+-- hypr/monitors.lua until a scale has been chosen here. The true syncs changes
+-- to the systemd and D-Bus activation environments too.
 local function set_gdk_scale(settings, identities)
   local lowest = nil
   local chosen = false
@@ -110,7 +111,7 @@ local function set_gdk_scale(settings, identities)
   end
 
   if chosen and lowest then
-    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))))
+    hl.env("GDK_SCALE", tostring(math.max(1, math.floor(lowest + 0.5))), true)
   end
 end
 

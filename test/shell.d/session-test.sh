@@ -18,8 +18,16 @@ run_log="$test_tmp/systemd-run.args"
 cat >"$stubs/systemd-run" <<'STUB'
 #!/bin/bash
 printf '%s\0' "$@" >"$TEST_RUN_LOG"
+if [[ -n ${TEST_RUN_ENV:-} ]]; then
+  printf 'GDK_SCALE=%s\n' "${GDK_SCALE-unset}" >"$TEST_RUN_ENV"
+fi
 STUB
-chmod +x "$stubs/systemd-run"
+cat >"$stubs/systemctl" <<'STUB'
+#!/bin/bash
+[[ $1 == "--user" && $2 == "show-environment" ]] || exit 1
+printf 'GDK_SCALE=1\n'
+STUB
+chmod +x "$stubs/systemd-run" "$stubs/systemctl"
 
 run_app() {
   rm -f "$run_log"
@@ -68,6 +76,20 @@ done
   fail "truncated scope name ends with 8-char hash and PID suffix" "$unit_arg"
 systemd-escape --unescape -- "${unit_arg%.scope}" >/dev/null ||
   fail "truncated scope name has no broken \\xHH escape sequence" "$unit_arg"
+
+# --manager-env applies the user manager's environment on top of the caller's
+run_env="$test_tmp/run-env"
+env PATH="$stubs:/usr/bin" XDG_CURRENT_DESKTOP=Hyprland TEST_RUN_LOG="$run_log" \
+  TEST_RUN_ENV="$run_env" GDK_SCALE=2 \
+  "$ROOT/bin/omarchy-launch-app" --manager-env -- /usr/bin/true
+[[ $(<"$run_env") == "GDK_SCALE=1" ]] ||
+  fail "--manager-env takes GDK_SCALE from the user manager" "$(<"$run_env")"
+env PATH="$stubs:/usr/bin" XDG_CURRENT_DESKTOP=Hyprland TEST_RUN_LOG="$run_log" \
+  TEST_RUN_ENV="$run_env" GDK_SCALE=2 \
+  "$ROOT/bin/omarchy-launch-app" -- /usr/bin/true
+[[ $(<"$run_env") == "GDK_SCALE=2" ]] ||
+  fail "default launches keep the caller's environment" "$(<"$run_env")"
+pass "omarchy-launch-app takes the manager environment when asked"
 
 # Empty command rejected cleanly with exit 2
 rc=0

@@ -19,12 +19,12 @@ settings="$tmpdir/state/omarchy/monitors/settings"
 cat >"$tmpdir/fake.lua" <<'LUA'
 package.path = os.getenv("ROOT") .. "/?.lua;" .. package.path
 
-applied, env, handlers, monitors, identities = {}, {}, {}, {}, {}
+applied, env, synced, handlers, monitors, identities = {}, {}, {}, {}, {}, {}
 
 hl = {
   get_monitors = function() return monitors end,
   monitor = function(spec) applied[#applied + 1] = spec end,
-  env = function(name, value) env[name] = value end,
+  env = function(name, value, sync) env[name] = value; synced[name] = sync end,
   on = function(name, handler) handlers[name] = handler end,
 }
 
@@ -37,7 +37,7 @@ function plug(name, identity, fields)
 end
 
 function load_module()
-  applied, env = {}, {}
+  applied, env, synced = {}, {}, {}
   package.loaded["default.hypr.monitor-settings"] = nil
   return require("default.hypr.monitor-settings")
 end
@@ -90,6 +90,7 @@ plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, heig
 plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1.6, x = 2560, y = 0 })
 load_module()
 check(env.GDK_SCALE == "2", "rounds the lowest scale, 1.6, to 2, got " .. tostring(env.GDK_SCALE))
+check(synced.GDK_SCALE == true, "syncs GDK_SCALE to the activation environment")
 ' || fail "monitor settings set GDK_SCALE from the lowest scale"
 printf '%s\t%s\t%s\t%s\n' "" "" "1.25" "LG Display 0x0804" >"$settings"
 run_lua '
@@ -106,10 +107,11 @@ printf '%s\t%s\t%s\t%s\n' "1920x1200@60" "0x0" "1" "LG Display 0x0804" >"$settin
 run_lua '
 plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 0, y = 0 })
 load_module()
-applied, env = {}, {}
+applied, env, synced = {}, {}, {}
 o.monitor_settings.update_gdk_scale()
 check(#applied == 0, "touches no monitor")
 check(env.GDK_SCALE == "1", "sets GDK_SCALE from the saved scale, got " .. tostring(env.GDK_SCALE))
+check(synced.GDK_SCALE == true, "syncs the saved scale to the activation environment")
 ' || fail "monitor settings update GDK_SCALE without touching monitors"
 pass "monitor settings update GDK_SCALE without touching monitors"
 

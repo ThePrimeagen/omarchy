@@ -145,8 +145,9 @@ Item {
       return
     }
     // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
-    // like org.telegram.desktop.
-    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
+    // like org.telegram.desktop. The manager's environment carries mid-session
+    // changes such as GDK_SCALE that the running shell has not picked up.
+    Util.execArgv(["omarchy-launch-app", "--manager-env", "--", "gtk-launch", "--", id + ".desktop"])
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
