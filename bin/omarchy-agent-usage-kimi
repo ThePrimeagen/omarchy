@@ -83,18 +83,47 @@ def legacy_home() -> Path:
   return Path.home() / ".kimi"
 
 
-def credentials_dir() -> Path:
+# Kimi Code 2.x stores custom-environment (e.g. global-region) logins under
+# a scoped key from config.toml's provider oauth table: oauth/<name> is
+# credentials/<name>.json.
+def scoped_credentials_path(directory: Path) -> Path | None:
+  try:
+    with (directory.parent / "config.toml").open("rb") as handle:
+      config = tomllib.load(handle)
+  except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+    config = {}
+  for provider in obj(config.get("providers")).values():
+    key = obj(obj(provider).get("oauth")).get("key")
+    if isinstance(key, str) and key.startswith("oauth/"):
+      name = key.removeprefix("oauth/")
+      if "/" not in name and "\\" not in name and name not in ("", ".", ".."):
+        candidate = directory / (name + ".json")
+        if candidate.is_file():
+          return candidate
+  matches = sorted(directory.glob("kimi-code-env-*.json"))
+  return matches[0] if len(matches) == 1 else None
+
+
+def credential_path(directory: Path) -> Path:
+  default = directory / "kimi-code.json"
+  if default.is_file():
+    return default
+  return scoped_credentials_path(directory) or default
+
+
+def credentials_path() -> Path:
   if home := os.environ.get("KIMI_CODE_HOME"):
-    return Path(home).expanduser() / "credentials"
+    return credential_path(Path(home).expanduser() / "credentials")
   candidates = [Path.home() / ".kimi-code" / "credentials", legacy_home() / "credentials"]
   for candidate in candidates:
-    if (candidate / "kimi-code.json").is_file():
-      return candidate
-  return candidates[0]
+    path = credential_path(candidate)
+    if path.is_file():
+      return path
+  return candidates[0] / "kimi-code.json"
 
 
-CREDENTIALS_DIR = credentials_dir()
-CREDENTIALS_PATH = CREDENTIALS_DIR / "kimi-code.json"
+CREDENTIALS_PATH = credentials_path()
+CREDENTIALS_DIR = CREDENTIALS_PATH.parent
 
 
 class KimiError(Exception):
