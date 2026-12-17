@@ -74,12 +74,15 @@ cat >"$status_stage/bin/ip" <<'SH'
 #!/bin/bash
 if [[ $1 == "-6" ]]; then
   printf '%s\n' "${TEST_IP6_ROUTE:-}"
+elif [[ $* == *" addr show "* ]]; then
+  printf '%s\n' "${TEST_IP_ADDR:-}"
 else
   printf '%s\n' "${TEST_IP_ROUTE:-}"
 fi
 SH
 cat >"$status_stage/bin/ping" <<'SH'
 #!/bin/bash
+printf '%s\n' "$*" >> "${PING_LOG:-/dev/null}"
 exit 1
 SH
 cat >"$status_stage/bin/nmcli" <<'SH'
@@ -136,3 +139,32 @@ out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
   "$ROOT/bin/omarchy-network-status" --verbose)
 ! grep -q '^portal_iface' <<<"$out" || fail "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states" "$out"
 pass "omarchy-network-status ignores non-Wi-Fi/Ethernet portal states"
+
+# IPv6-only and 464XLAT/CLAT links have no usable native IPv4 route; the status
+# and verbose probes must fall back to the native IPv6 default route.
+for v4_route in \
+  '' \
+  '[{"dev":"eth0","prefsrc":"192.0.0.5"}]' \
+  '[{"dev":"eth0","prefsrc":"10.0.0.2","via":{"family":"inet6","host":"fe80::1"}}]'; do
+  out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+    TEST_IP_ROUTE="$v4_route" \
+    TEST_IP6_ROUTE='[{"dev":"eth6","gateway":"fe80::1","prefsrc":"2001:db8::2"}]' \
+    "$ROOT/bin/omarchy-network-status")
+  [[ $out == "ethernet"$'\teth6\t\t' ]] ||
+    fail "omarchy-network-status falls back to the IPv6 default route" "v4=$v4_route out=$out"
+done
+pass "omarchy-network-status falls back to the IPv6 default route when IPv4 is missing or CLAT"
+
+ping_log="$status_stage/ping.log"
+out=$(PATH="$status_stage/bin:$ROOT/bin:$PATH" \
+  TEST_IP_ROUTE='' \
+  TEST_IP6_ROUTE='[{"dev":"eth6","gateway":"fe80::1","prefsrc":"2001:db8::2"}]' \
+  TEST_IP_ADDR='[{"addr_info":[{"family":"inet6","local":"2001:db8::2","prefixlen":64,"scope":"global"}]}]' \
+  PING_LOG="$ping_log" "$ROOT/bin/omarchy-network-status" --verbose)
+grep -qx $'iface\teth6' <<<"$out" || fail "omarchy-network-status reports the IPv6 interface" "$out"
+grep -qx $'ip\t2001:db8::2' <<<"$out" || fail "omarchy-network-status reports the global IPv6 address" "$out"
+grep -qx $'prefix\t64' <<<"$out" || fail "omarchy-network-status reports the IPv6 prefix" "$out"
+grep -qx $'gateway\tfe80::1' <<<"$out" || fail "omarchy-network-status reports the IPv6 gateway" "$out"
+grep -q ' fe80::1%eth6$' "$ping_log" || fail "omarchy-network-status pings the link-local gateway with its interface" "$(cat "$ping_log")"
+grep -q ' 2606:4700:4700::1111$' "$ping_log" || fail "omarchy-network-status pings the IPv6 internet target" "$(cat "$ping_log")"
+pass "omarchy-network-status reports and probes the native IPv6 link"

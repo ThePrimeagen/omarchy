@@ -6,6 +6,7 @@
 
 verbose=false
 internet_probe=1.1.1.1
+internet_probe_v6=2606:4700:4700::1111
 
 case "${1:-}" in
   "")
@@ -19,10 +20,32 @@ case "${1:-}" in
     ;;
 esac
 
+select_route() {
+  local v4 route
+
+  v4=$(ip -j route get "$internet_probe" 2>/dev/null)
+  v4_iface=$(jq -r '.[0].dev // ""' <<<"$v4" 2>/dev/null)
+
+  if [[ -n $v4_iface ]] && ! jq -e '.[0] | select(((.via? | objects | .family) // "") == "inet6" or ((.prefsrc // "") | test("^192\\.0\\.0\\.[0-7]$")))' >/dev/null 2>&1 <<<"$v4"; then
+    route=$v4
+    route_family=inet
+    internet_target=$internet_probe
+  else
+    route=$(ip -6 -j route get "$internet_probe_v6" 2>/dev/null)
+    route_family=inet6
+    internet_target=$internet_probe_v6
+  fi
+
+  iface=$(jq -r '.[0].dev // ""' <<<"$route" 2>/dev/null)
+  gw=$(jq -r '.[0].gateway // ""' <<<"$route" 2>/dev/null)
+  src=$(jq -r '.[0].prefsrc // ""' <<<"$route" 2>/dev/null)
+}
+
 print_status() {
   local device nm state ssid signal freq
 
-  device=$(ip route get "$internet_probe" 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
+  select_route
+  device=$iface
 
   if [[ -z $device ]]; then
     printf 'disconnected\t\t\t\n'
@@ -55,7 +78,7 @@ ping_latency_ms() {
 }
 
 print_ping_samples() {
-  local gateway=$1
+  local gateway=$1 internet=$2
   local tmpdir router_file internet_file
   local router_pid="" internet_pid=""
 
@@ -69,7 +92,7 @@ print_ping_samples() {
     router_pid=$!
   fi
 
-  ping_latency_ms "$internet_probe" >"$internet_file" &
+  ping_latency_ms "$internet" >"$internet_file" &
   internet_pid=$!
 
   if [[ -n $router_pid ]]; then
@@ -103,18 +126,20 @@ print_portal_iface() {
 }
 
 print_verbose() {
-  local route_json iface gw src prefix link v6_iface
+  local prefix link v6_iface addr_family gateway_ping
 
-  route_json=$(ip -j route get "$internet_probe" 2>/dev/null)
-  iface=$(jq -r '.[0].dev // ""' <<<"$route_json" 2>/dev/null)
-  v6_iface=$(ip -6 -j route get 2606:4700:4700::1111 2>/dev/null | jq -r '.[0].dev // ""' 2>/dev/null)
-  print_portal_iface "$iface" "$v6_iface"
+  select_route
+  v6_iface=$(ip -6 -j route get "$internet_probe_v6" 2>/dev/null | jq -r '.[0].dev // ""' 2>/dev/null)
+  print_portal_iface "$v4_iface" "$v6_iface"
   [[ -n $iface ]] || return 0
 
-  gw=$(jq -r '.[0].gateway // ""' <<<"$route_json" 2>/dev/null)
-  src=$(jq -r '.[0].prefsrc // ""' <<<"$route_json" 2>/dev/null)
+  if [[ $route_family == "inet6" ]]; then
+    addr_family=inet6
+  else
+    addr_family=inet
+  fi
 
-  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r '.[0].addr_info[]? | select(.family == "inet") | .prefixlen // ""' 2>/dev/null | head -n 1)
+  prefix=$(ip -j addr show "$iface" 2>/dev/null | jq -r --arg family "$addr_family" --arg src "$src" '([.[0].addr_info[]? | select(.family == $family and .local == $src) | .prefixlen][0]) // ([.[0].addr_info[]? | select(.family == $family and .scope != "link") | .prefixlen][0]) // ""' 2>/dev/null)
 
   printf 'iface\t%s\n' "$iface"
   printf 'ip\t%s\n' "$src"
@@ -147,7 +172,12 @@ print_verbose() {
     [[ -r /sys/class/net/$iface/duplex ]] && printf 'duplex\t%s\n' "$(cat /sys/class/net/$iface/duplex)"
   fi
 
-  print_ping_samples "$gw"
+  gateway_ping=$gw
+  if [[ $route_family == "inet6" && $gw == fe80:* ]]; then
+    gateway_ping="$gw%$iface"
+  fi
+
+  print_ping_samples "$gateway_ping" "$internet_target"
 }
 
 if [[ $verbose == "true" ]]; then
