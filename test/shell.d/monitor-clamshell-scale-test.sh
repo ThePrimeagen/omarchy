@@ -250,21 +250,30 @@ for rule in \
   expect_sync "clamshell recovery reads the position and scale out of: $rule" off 1.75 'position = "0x0"' 'scale = 1.25' <<<"$rule"
 done
 
-# A panel turned off from the Display panel is a runtime disabled = true with
-# no flag. Once the external display is unplugged, the recovery's rule update
-# has to say disabled = false, or the panel stays off behind Hyprland's
-# FALLBACK (#16307). While an external display or a headless output is still
-# there, the choice to run on it alone stands, since the docked poll reaches
-# this every two seconds.
+# A panel disabled outside this script (from the Display panel, a desc: rule,
+# or a hand-written rule) carries disabled = true with no clamshell flag. Once
+# the external display is unplugged, the recovery's rule update has to say
+# disabled = false, or the panel stays off behind Hyprland's FALLBACK (#16307).
+# While an external display or a headless output is still there, no rule is
+# applied at all: a connector-keyed rule would enable the panel over a desc:
+# disabling rule (#19176).
 OMARCHY_TEST_OTHER_OUTPUT=FALLBACK \
   expect_sync "clamshell recovery turns a panel-disabled display back on once nothing external is connected" off - \
   'hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "0x0", scale = 1.25 })' <<<"$internal_config"
 OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
-  expect_sync "clamshell recovery leaves a panel-disabled display off while an external display is connected" off - \
-  'scale = 1.25' '!disabled = false' <<<"$internal_config"
+  expect_sync "clamshell recovery leaves an externally disabled display alone while an external display is connected" off - \
+  '!scale = ' <<<"$internal_config"
 OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=HEADLESS-1 \
-  expect_sync "clamshell recovery leaves a panel-disabled display off while a headless output is enabled" off - \
+  expect_sync "clamshell recovery leaves an externally disabled display alone while a headless output is enabled" off - \
+  '!scale = ' <<<"$internal_config"
+
+# A panel this script disabled itself is still recovered while an external
+# display is connected: the flag says the script owns that disable.
+printf 'hl.monitor({ output = "eDP-1", disabled = true })\n' >"$state_dir/internal-monitor-clamshell.lua"
+OMARCHY_TEST_EXTERNAL_CONNECTED=true OMARCHY_TEST_EXTERNAL_ACTIVE=true OMARCHY_TEST_OTHER_OUTPUT=DP-1 \
+  expect_sync "clamshell recovery still restores a panel the script disabled while docked" off - \
   'scale = 1.25' '!disabled = false' <<<"$internal_config"
+[[ ! -f $state_dir/internal-monitor-clamshell.lua ]] || fail "clamshell recovery clears its disable flag"
 
 # The display panel's choices for the panel win over monitors.lua, as
 # default/hypr/monitor-settings.lua applies them over it, so a scale chosen

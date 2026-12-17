@@ -168,6 +168,11 @@ current_internal_scale() {
   hyprctl monitors all -j | jq -r --arg internal "$INTERNAL" '.[] | select(.name == $internal and .disabled != true) | .scale' | head -1
 }
 
+internal_disabled() {
+  [[ -n $INTERNAL ]] || return 1
+  hyprctl monitors all -j | jq -e --arg internal "$INTERNAL" 'any(.[]; .name == $internal and .disabled == true)' >/dev/null 2>&1
+}
+
 # Hyprland's FALLBACK stands in once nothing is left, so it is not somewhere to
 # run; a headless output is, and is invisible to the DRM check.
 other_output_enabled() {
@@ -237,12 +242,10 @@ enable_internal_output() {
   position=$(read_monitor_position)
   mode=$(saved_internal_monitor_value mode)
   [[ $mode =~ ^[0-9]+x[0-9]+(@[0-9.]+)?$ ]] || mode="preferred"
-  # A panel turned off from the Display panel is a runtime rule carrying
-  # disabled = true and no flag, and an update of its mode, position and scale
-  # leaves that in force. Say disabled = false only while no external display
-  # is physically connected and no other output is enabled: that is the unplug
-  # this recovers from (#16307). Otherwise the choice to run elsewhere stands,
-  # and this is reached every two seconds by the docked poll.
+  # Say disabled = false only while no external display is physically connected
+  # and no other output is enabled: that is the unplug this recovers from
+  # (#16307). Otherwise the choice to run elsewhere stands, and enable_internal
+  # has already left a panel this script did not disable alone.
   omarchy-hw-external-monitors || other_output_enabled || enable="disabled = false, "
   hyprctl eval "hl.monitor({ output = \"$INTERNAL\", ${enable}mode = \"$mode\", position = \"$position\", scale = $scale })" >/dev/null 2>&1 || true
 }
@@ -289,6 +292,15 @@ dpms_internal() {
 
 enable_internal() {
   local changed=0
+
+  # A panel disabled outside this script (such as by a desc: rule) is left
+  # off while another display is connected: any connector-keyed rule here
+  # would be newer and enable it over the disabling rule.
+  if [[ ! -f $CLAMSHELL_FLAG ]] && internal_disabled; then
+    if omarchy-hw-external-monitors || other_output_enabled; then
+      return 0
+    fi
+  fi
 
   if [[ -f $CLAMSHELL_FLAG ]]; then
     rm -f "$CLAMSHELL_FLAG"
