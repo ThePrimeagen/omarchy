@@ -262,6 +262,24 @@ if grep -E 'printf.*THEME_RGB_COLOR' "$ROOT/bin/omarchy-theme-set-browser" >/dev
 fi
 pass "omarchy-theme-set-browser validates the theme colour"
 
+if (( EUID == 0 )); then
+  skip "running as root; skipping the non-wheel browser policy guard check"
+else
+  guard_bin=$test_tmp/guard-bin
+  mkdir -p "$guard_bin"
+  printf '#!/bin/bash\necho users\n' >"$guard_bin/id"
+  printf '#!/bin/bash\n' >"$guard_bin/ps"
+  printf '#!/bin/bash\necho CALLED >"%s"\nexit 126\n' "$test_tmp/guard-log" >"$guard_bin/pkexec"
+  cp "$guard_bin/pkexec" "$guard_bin/sudo"
+  chmod +x "$guard_bin/id" "$guard_bin/ps" "$guard_bin/pkexec" "$guard_bin/sudo"
+  if ! PATH="$guard_bin:$ROOT/bin:$PATH" OMARCHY_BROWSER_POLICY_DIRS=$test_tmp "$ROOT/bin/omarchy-theme-set-browser" </dev/null; then
+    fail "omarchy-theme-set-browser exits cleanly for a non-wheel user"
+  fi
+  [[ ! -e $test_tmp/guard-log ]] ||
+    fail "omarchy-theme-set-browser does not run the policy writer as a non-wheel user"
+  pass "omarchy-theme-set-browser skips the machine browser policy for a non-wheel user"
+fi
+
 fx_policy=$test_tmp/policies.json
 printf '%s\n' '{"policies":{}}' >"$fx_policy"
 chmod 644 "$fx_policy"

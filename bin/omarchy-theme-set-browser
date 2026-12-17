@@ -5,6 +5,13 @@
 
 source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
 
+# These are the machine's, and the passwordless grant to write them
+# (etc/sudoers.d/omarchy-theme-browser) is wheel's. Anyone else would be asked
+# to authenticate on every theme change; their theme stays their own.
+if (( EUID != 0 )) && [[ " $(id -Gn) " != *" wheel "* ]]; then
+  exit 0
+fi
+
 CHROMIUM_THEME=$HOME/.local/state/omarchy/current/theme/chromium.theme
 THEME_HEX_COLOR=$BROWSER_POLICY_DEFAULT_COLOR
 
