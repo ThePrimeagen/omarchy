@@ -105,6 +105,10 @@ cmd_finalize() {
   if ! dbus-update-activation-environment --systemd --all >/dev/null 2>&1; then
     systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY
   fi
+  # A portal activated before the display env arrived keeps its old env; restart it with the new one.
+  if systemd_has_wayland_display; then
+    systemctl --user try-restart --no-block xdg-desktop-portal.service >/dev/null 2>&1 || true
+  fi
 }
 
 systemd_has_wayland_display() {
