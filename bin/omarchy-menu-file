@@ -44,5 +44,12 @@ for format in "${formats[@]}"; do
 done
 find_args+=(")" -printf '%T@\t%p\n')
 
-find "${find_args[@]}" 2>/dev/null | sort -rn | cut -f2- |
+mapfile -t files < <(find "${find_args[@]}" 2>/dev/null | sort -rn | cut -f2-)
+
+if (( ${#files[@]} == 0 )); then
+  omarchy-notification-send -g 󰈭 "$(omarchy-i18n menu.noFiles)" "${paths[*]}" || true
+  exit 1
+fi
+
+printf '%s\n' "${files[@]}" |
   omarchy-menu-select "$label" -- --width 800 --maxheight 500 "$@"

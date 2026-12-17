@@ -19,6 +19,11 @@ if (( $# == 0 )); then
   core="${core##*(}"
   core="${core%)}"
 
+  if [[ ! -d $HOME/Games/roms ]]; then
+    omarchy-notification-send -g 󰯉 "$(omarchy-i18n menu.noFiles)" "$HOME/Games/roms" || true
+    exit 0
+  fi
+
   game_path=$(omarchy-menu-file "$(omarchy-i18n games.pickGame)" "$HOME/Games/roms" "7z bin ccd chd cue dmg elf fds gb gba gbc iso lha m3u md n64 nds nes pbp sfc smc swc zip z64") || exit 0
   [[ -n $game_path ]] || exit 0
 elif (( $# == 2 )); then

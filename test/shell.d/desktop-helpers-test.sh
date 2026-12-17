@@ -147,6 +147,29 @@ HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
   fail "omarchy-transcode percent-encodes special characters in clipboard file URIs" "$(<"$tmp/wl-copy-out")"
 pass "omarchy-transcode percent-encodes clipboard file URIs"
 
+# An empty search path reports no files instead of feeding an empty list to
+# omarchy-menu-select, whose internal usage string leaked through the picker.
+cat >"$tmp/bin/omarchy-notification-send" <<SH
+#!/bin/bash
+printf '%s\n' "\$*" >>"$tmp/notify.log"
+exit 42
+SH
+chmod +x "$tmp/bin/omarchy-notification-send"
+mkdir -p "$tmp/empty-pictures" "$tmp/empty-videos"
+rm -f "$tmp/notify.log"
+status=0
+output=$(HOME="$tmp/home" PATH="$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-transcode" --path "$tmp/empty-pictures:$tmp/empty-videos" 2>&1) || status=$?
+(( status == 1 )) || fail "omarchy-transcode exits 1 when no files match" "$status: $output"
+[[ $output != *"Usage: omarchy-menu-select"* ]] ||
+  fail "omarchy-transcode does not print omarchy-menu-select usage for empty media" "$output"
+expected_no_files=$(jq -r '."menu.noFiles"' "$ROOT/default/i18n/en/cli.json")
+grep -Fq "$expected_no_files" "$tmp/notify.log" ||
+  fail "omarchy-transcode notifies when no files match" "$(cat "$tmp/notify.log" 2>/dev/null)"
+grep -Fq "$tmp/empty-pictures $tmp/empty-videos" "$tmp/notify.log" ||
+  fail "omarchy-transcode names the searched paths in the no-files notice" "$(<"$tmp/notify.log")"
+pass "omarchy-transcode reports no files instead of menu-select usage"
+
 # omarchy-hyprland-window-pop exits cleanly without dispatching on an empty workspace,
 # batches focused window operations, falls back when Lua dispatchers are rejected,
 # and avoids replaying toggles after a partial batch failure.
