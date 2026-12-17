@@ -95,6 +95,46 @@ for flag in '--new-window' '--enable-features=A --profile-directory="Profile 1"'
     fail "a flags file with $flag is left to the launcher"
 done
 
+# Edge reads a microsecond timestamp since 1601 and a second field before the
+# browser name, and drops the first two arguments handed over when missing.
+if [[ -x /usr/bin/microsoft-edge-stable ]]; then
+  kill "$server"
+  wait "$server" 2>/dev/null || true
+  edge_socket="$XDG_CONFIG_HOME/microsoft-edge/SingletonSocket"
+  mkdir -p "${edge_socket%/*}"
+  python3 - "$edge_socket" "$received" <<'PY' &
+import socket, sys
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(sys.argv[1])
+server.listen(1)
+while True:
+    connection, _ = server.accept()
+    message = b""
+    while chunk := connection.recv(4096):
+        message += chunk
+    open(sys.argv[2], "wb").write(message)
+    connection.sendall(b"ACK")
+    connection.close()
+PY
+  server=$!
+  for _ in $(seq 100); do
+    [[ -S $edge_socket ]] && break
+    sleep 0.02
+  done
+  (cd "$test_tmp" && "$ROOT/bin/omarchy-cmd-browser-handoff" /usr/bin/microsoft-edge-stable \
+    --app="https://example.test/a b" --ignore-certificate-errors) ||
+    fail "the running Edge acknowledges a handed off command line"
+  python3 - "$received" <<'PY' ||
+import sys
+fields = open(sys.argv[1], "rb").read().split(b"\0")
+assert len(fields) == 7 and fields[0] == b"START" and fields[2].isdigit() and fields[3] == b"0"
+assert fields[4] == b"browser" and fields[5] == b"--app=https://example.test/a b"
+assert fields[6] == b"--ignore-certificate-errors", fields
+PY
+    fail "Edge receives its two leading fields without losing any arguments" "$(od -c <"$received")"
+  pass "Edge receives its two leading fields before the browser name"
+fi
+
 # The browser is gone but its socket file is left, as after a crash.
 kill "$server"
 wait "$server" 2>/dev/null || true

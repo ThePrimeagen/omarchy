@@ -55,8 +55,15 @@ for file in "/etc/$flags" "$config/$flags"; do
   done <"$file"
 done
 
+# Edge reads a timestamp in microseconds since 1601 and a second field before
+# the browser name, and drops the first two arguments when both are missing.
 reply=$({
-  printf 'START\0%s\0browser' "$PWD"
+  if [[ $profile == microsoft-edge ]]; then
+    now=${EPOCHREALTIME//[!0-9]/}
+    printf 'START\0%s\0%s\0%s\0browser' "$PWD" "$((now + 11644473600000000))" 0
+  else
+    printf 'START\0%s\0browser' "$PWD"
+  fi
   printf '\0%s' "$@"
 } | socat -t2 - "UNIX-CONNECT:$socket" 2>/dev/null)
 
