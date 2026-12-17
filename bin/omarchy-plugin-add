@@ -168,7 +168,7 @@ fi
 mv "$stage" "$target"
 echo "Added $id into $target"
 
-omarchy-shell shell rescanPlugins >/dev/null
+omarchy-shell -q shell rescanPlugins >/dev/null
 
 if [[ -z $enable_after ]]; then
   if (( ASSUME_YES )) || ! interactive; then
@@ -183,8 +183,9 @@ fi
 if [[ $enable_after == true ]]; then
   select_bar_widget_placement "$id"
   discovered=0
-  for (( attempt = 0; attempt < 40; attempt++ )); do
-    if omarchy-plugin-list --json | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null; then
+  deadline=$((SECONDS + ${OMARCHY_PLUGIN_DISCOVERY_TIMEOUT:-15}))
+  while (( SECONDS < deadline )); do
+    if omarchy-plugin-list --json 2>/dev/null | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null 2>&1; then
       discovered=1
       break
     fi

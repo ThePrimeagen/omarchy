@@ -11,6 +11,10 @@ CALLS="$TMPDIR/calls"
 
 cat >"$TMPDIR/bin/omarchy-shell" <<'SH'
 #!/bin/bash
+if [[ $* == *"rescanPlugins"* || $* == *"reloadPlugins"* ]] && [[ $1 != "-q" ]]; then
+  echo "omarchy-shell is not responding" >&2
+  exit 1
+fi
 if [[ $* == *"listShellConfig"* ]]; then
   if [[ -n ${FAKE_SHELL_CONFIG:-} ]]; then
     printf '%s\n' "$FAKE_SHELL_CONFIG"
@@ -18,6 +22,13 @@ if [[ $* == *"listShellConfig"* ]]; then
     printf '{}\n'
   fi
 elif [[ $* == *"listPlugins"* ]]; then
+  if [[ -n ${FAKE_LIST_CALLS:-} ]]; then
+    printf 'x\n' >>"$FAKE_LIST_CALLS"
+    if (( $(wc -l <"$FAKE_LIST_CALLS") <= ${FAKE_EMPTY_LIST_CALLS:-0} )); then
+      printf '[]\n'
+      exit 0
+    fi
+  fi
   if [[ ${FAKE_NO_DISCOVERY:-0} == 1 ]]; then
     printf '[]\n'
   else
@@ -160,7 +171,9 @@ grep -qx 'omarchy-plugin-enable tester.background' "$CALLS" ||
   fail "clone does not enable an ordinary cloned plugin"
 pass "clone switches ordinary plugins"
 
-EDITOR=fake-editor clone_plugin omarchy.weather --edit >/dev/null
+slow_calls="$TMPDIR/clone-list-calls"
+: >"$slow_calls"
+EDITOR=fake-editor FAKE_LIST_CALLS="$slow_calls" FAKE_EMPTY_LIST_CALLS=40 clone_plugin omarchy.weather --edit >/dev/null
 grep -qx "fake-editor $TMPDIR/home/.config/omarchy/plugins/tester.weather" "$CALLS" ||
   fail "clone --edit does not open the clone in EDITOR"
 pass "clone --edit opens the clone in EDITOR"
@@ -194,7 +207,7 @@ if clone_plugin >/dev/null 2>&1; then
 fi
 pass "clone requires an explicit source id"
 
-if FAKE_NO_DISCOVERY=1 clone_plugin omarchy.osd >/dev/null 2>&1; then
+if FAKE_NO_DISCOVERY=1 OMARCHY_PLUGIN_DISCOVERY_TIMEOUT=0 clone_plugin omarchy.osd >/dev/null 2>&1; then
   fail "clone succeeds before the shell discovers it"
 fi
 [[ ! -e $TMPDIR/home/.config/omarchy/plugins/tester.osd ]] ||

@@ -65,9 +65,23 @@ pass "plugin add refuses an installed manifest id regardless of directory name"
 
 placement_stubs="$TMPDIR/placement-stubs"
 mkdir -p "$placement_stubs"
-cp "$stub_dir/omarchy-shell" "$placement_stubs/omarchy-shell"
+cat >"$placement_stubs/omarchy-shell" <<'STUB'
+#!/bin/bash
+if [[ $* == *rescanPlugins* && $1 != "-q" ]]; then
+  echo "omarchy-shell is not responding" >&2
+  exit 1
+fi
+exit 0
+STUB
 cat >"$placement_stubs/omarchy-plugin-list" <<'STUB'
 #!/bin/bash
+if [[ -n ${FAKE_LIST_CALLS:-} ]]; then
+  printf 'x\n' >>"$FAKE_LIST_CALLS"
+  if (( $(wc -l <"$FAKE_LIST_CALLS") <= ${FAKE_EMPTY_LIST_CALLS:-0} )); then
+    echo '[]'
+    exit 0
+  fi
+fi
 echo '[{"id":"acme.placed"}]'
 STUB
 enable_log="$TMPDIR/enable-args"
@@ -114,6 +128,38 @@ for bad in "--section nowhere" "--index first" "--before a --after b" "--section
     fail "plugin add cloned before refusing a bad placement: $bad"
 done
 pass "plugin add refuses a bad placement before cloning"
+
+slow_calls="$TMPDIR/add-list-calls"
+: >"$slow_calls"
+rm -rf "$placement_home" "$enable_log"
+output=$(FAKE_LIST_CALLS="$slow_calls" FAKE_EMPTY_LIST_CALLS=40 HOME="$placement_home" \
+  OMARCHY_PATH="$ROOT" PATH="$placement_stubs:$ROOT/bin:$PATH" \
+  omarchy-plugin-add "$placed" --enable --yes 2>&1) ||
+  fail "plugin add waits for a slow rescan before enabling" "$output"
+[[ $(<"$enable_log") == "acme.placed" ]] ||
+  fail "plugin add enables a plugin discovered after a slow rescan" "$(<"$enable_log")"
+pass "plugin add waits for a slow rescan before enabling"
+
+update_stubs="$TMPDIR/update-stubs"
+mkdir -p "$update_stubs"
+cat >"$update_stubs/omarchy-shell" <<'STUB'
+#!/bin/bash
+[[ $* != *reloadPlugins* || $1 == "-q" ]] || { echo "omarchy-shell is not responding" >&2; exit 1; }
+STUB
+chmod +x "$update_stubs/omarchy-shell"
+update_home="$TMPDIR/update-home"
+update_plugin="$update_home/.config/omarchy/plugins/acme.placed"
+mkdir -p "${update_plugin%/*}"
+cp -a "$placed" "$update_plugin"
+git -C "$update_plugin" remote add origin "$placed"
+sed -i 's/1.0.0/1.0.1/' "$placed/manifest.json"
+git -C "$placed" -c user.name=Test -c user.email=test@example.com commit -aqm v2
+output=$(HOME="$update_home" OMARCHY_PATH="$ROOT" PATH="$update_stubs:$ROOT/bin:$PATH" \
+  omarchy-plugin-update --yes 2>&1) ||
+  fail "plugin update exits 0 when the reload times out" "$output"
+jq -e '.version == "1.0.1"' "$update_plugin/manifest.json" >/dev/null ||
+  fail "plugin update updated the plugin before the timed-out reload"
+pass "plugin update exits 0 after a timed-out reload"
 
 # --- URL transport-helper guard -------------------------------------------
 #
