@@ -283,12 +283,21 @@ sync_inhibit
 [[ ! -s $call_log ]] || fail "the built-in panel alone takes no inhibitor" "$(<"$call_log")"
 pass "the built-in panel alone takes no inhibitor"
 
+# DPMS blanking clears a connector's sysfs enabled flag, so logind drops even
+# HDMI and DisplayPort displays it otherwise counts.
 reset_unit
 write_connectors card0-eDP-1 connected card0-HDMI-A-1 connected card0-DP-1 connected
 write_monitors '[{"name":"eDP-1","disabled":true},{"name":"HDMI-A-1","disabled":false},{"name":"DP-1","disabled":false}]'
 sync_inhibit
-[[ ! -s $call_log ]] || fail "displays logind counts take no inhibitor" "$(<"$call_log")"
-pass "HDMI and DisplayPort displays, which logind counts, take no inhibitor"
+held || fail "HDMI and DisplayPort displays take the lid inhibitor" "$(<"$call_log")"
+pass "HDMI and DisplayPort displays take the lid inhibitor, as they can be DPMS blanked"
+
+reset_unit
+write_connectors card0-eDP-1 connected card0-DP-1 connected
+write_monitors '[{"name":"eDP-1","disabled":false},{"name":"DP-1","disabled":true}]'
+sync_inhibit
+[[ ! -s $call_log ]] || fail "a DisplayPort display switched off in the monitor config takes no inhibitor" "$(<"$call_log")"
+pass "a DisplayPort display switched off in the monitor config takes no inhibitor"
 
 reset_unit
 write_connectors card2-USB-2 connected
@@ -309,17 +318,17 @@ OMARCHY_TEST_DOCKED_ACTION=suspend sync_inhibit
 ! held || fail "changing the docked lid action away from ignore releases the inhibitor"
 pass "the inhibitor follows logind's docked lid action"
 
-# logind lists DVI-A and Composite, but a missing comma fuses them into one
-# entry, so they are uncounted too. Unknown is a driver with no type for its
-# USB-C connectors (nvidia-drm on the N1x before it reported DisplayPort).
-for connector in DVI-A-1 Composite-1 Unknown-6; do
+# Every connected external connector type takes the inhibitor: USB-C displays
+# arrive as USB or Unknown, and DVI-A and Composite are fused into one entry by
+# a missing comma in logind's list.
+for connector in DP-1 HDMI-A-1 DVI-D-1 DVI-I-1 DVI-A-1 Composite-1 USB-2 Unknown-6; do
   reset_unit
   write_connectors card0-LVDS-1 connected "card0-$connector" connected
   write_monitors "[{\"name\":\"LVDS-1\",\"disabled\":true},{\"name\":\"$connector\",\"disabled\":false}]"
   sync_inhibit
   held || fail "$connector takes the inhibitor"
 done
-pass "every external connector type logind misses takes the inhibitor"
+pass "every external connector type takes the inhibitor"
 
 # Held alongside a counted display too, or unplugging that one would let logind
 # suspend before the watcher could take over.
