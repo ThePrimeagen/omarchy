@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle a window's maximized state
+# omarchy:args=[window-address]
+
+# The active window when given no address. This is what the titlebar's
+# maximize button and double-click run. The address arrives bare or as an
+# address: selector. Anything else is not an address, and the button's window
+# is the active one: a click on its titlebar focuses it.
+if [[ ${1:-} =~ ^(address:)?0x[0-9a-fA-F]+$ ]]; then
+  hyprctl dispatch "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", window = \"address:${1#address:}\" })" >/dev/null ||
+    hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })' >/dev/null || exit 1
+else
+  hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" })' >/dev/null || exit 1
+fi

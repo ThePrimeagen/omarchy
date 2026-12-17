@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Close a window
+# omarchy:args=[window-address]
+
+# The active window when given no address. This is what the titlebar's close
+# button runs. The address arrives bare or as an address: selector. Anything
+# else is not an address, and the button's window is the active one: a click on
+# its titlebar focuses it, so closing the active window closes that window.
+if [[ ${1:-} =~ ^(address:)?0x[0-9a-fA-F]+$ ]]; then
+  hyprctl dispatch "hl.dsp.window.close({ window = \"address:${1#address:}\" })" >/dev/null ||
+    hyprctl dispatch 'hl.dsp.window.close()' >/dev/null || exit 1
+else
+  hyprctl dispatch 'hl.dsp.window.close()' >/dev/null || exit 1
+fi

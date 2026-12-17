@@ -504,7 +504,6 @@ local function titlebars()
   end
 
   local colors = theme_colors()
-  local window = [[window = "address:%WINDOW%"]]
   local has_app_icon = hl.get_config("plugin.hyprbars.bar_app_icon") ~= nil
 
   hl.config({
@@ -529,7 +528,7 @@ local function titlebars()
         bar_button_padding = 8,
         button_rounding = 0,
         icon_on_hover = false,
-        on_double_click = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'",
+        on_double_click = "bash /usr/share/omarchy/bin/omarchy-hyprland-window-maximize %WINDOW%",
       },
     },
   })
@@ -552,10 +551,10 @@ local function titlebars()
   -- button has no face of its own: one in the bar's color is a second layer of
   -- it, which shows as a box wherever the window isn't fully opaque.
   for _, button in ipairs({
-    { icon = "×", shape = "close", action = "hyprctl dispatch 'hl.dsp.window.close({ " .. window .. " })'" },
+    { icon = "×", shape = "close", action = "bash /usr/share/omarchy/bin/omarchy-hyprland-window-close %WINDOW%" },
     -- Tiling takes the titlebar away, so Super + T is the way back.
     { icon = "◫", shape = "tile", action = "omarchy-hyprland-window-tile %WINDOW%" },
-    { icon = "□", shape = "maximize", action = "hyprctl dispatch 'hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"toggle\", " .. window .. " })'" },
+    { icon = "□", shape = "maximize", action = "bash /usr/share/omarchy/bin/omarchy-hyprland-window-maximize %WINDOW%" },
     -- Minimized windows wait in the dock, which brings them back.
     { icon = "−", shape = "minimize", action = "omarchy-hyprland-window-minimize %WINDOW%" },
   }) do
