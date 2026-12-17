@@ -48,7 +48,8 @@ done
 
 ID=$(jq -r '.id // ""' "$MANIFEST")
 [[ -n $ID ]] || fail "manifest 'id' is empty"
-[[ $ID =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail "invalid plugin id '$ID'"
+# A bracket range follows the locale's collation, not ASCII; compare in C.
+(LC_ALL=C; [[ $ID =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]) || fail "invalid plugin id '$ID'"
 [[ $ID != *".."* ]] || fail "invalid plugin id '$ID'"
 [[ $ID != omarchy.* ]] || fail "plugin id '$ID' uses the reserved omarchy.* namespace"
 

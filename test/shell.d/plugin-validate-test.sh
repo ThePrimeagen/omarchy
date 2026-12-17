@@ -115,3 +115,15 @@ output=$(validate "$dir") && fail "validate refuses an entry point file that is 
 grep -qF "entry point file not found" <<<"$output" \
   || fail "validate reports a missing file as a missing file" "$output"
 pass "validate refuses an entry point file that is not there"
+
+# A bracket range follows the locale's collation, not ASCII, and Turkish sorts
+# i outside a-z, so a Turkish locale rejected a valid plugin id.
+turkish=$(locale -a 2>/dev/null | grep -i -m1 -E '^tr_TR\.utf-?8$' || true)
+if [[ -n $turkish ]]; then
+  dir=$(write_plugin "thisisgm" '["service"]' '{"service": "Entry.qml"}')
+  LC_ALL=$turkish validate "$dir" >/dev/null ||
+    fail "validate accepts a plugin id with i in a Turkish locale"
+  pass "validate accepts a plugin id with i in a Turkish locale"
+else
+  skip "no Turkish locale installed; skipping the locale probe"
+fi
