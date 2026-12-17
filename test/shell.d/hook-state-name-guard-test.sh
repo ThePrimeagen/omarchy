@@ -36,6 +36,30 @@ HOME="$fake_home" "$ROOT/bin/omarchy-hook" a..b
   fail "omarchy hook accepts a hook name with dots in the middle"
 pass "omarchy hook accepts a hook name with dots in the middle"
 
+# An executable hook with a shebang runs under its own interpreter, not bash.
+cat >"$fake_home/.config/omarchy/hooks/python-hook" <<'PY'
+#!/usr/bin/env python3
+import os
+open(os.path.join(os.environ["HOME"], "python-hook-ran"), "w").write("ok")
+PY
+chmod +x "$fake_home/.config/omarchy/hooks/python-hook"
+
+HOME="$fake_home" "$ROOT/bin/omarchy-hook" python-hook
+[[ -f $fake_home/python-hook-ran ]] ||
+  fail "omarchy hook runs an executable hook under its shebang"
+pass "omarchy hook runs an executable hook under its shebang"
+
+# An executable hook without a shebang still falls back to bash.
+cat >"$fake_home/.config/omarchy/hooks/no-shebang" <<'SH'
+touch "$HOME/no-shebang-ran"
+SH
+chmod +x "$fake_home/.config/omarchy/hooks/no-shebang"
+
+HOME="$fake_home" "$ROOT/bin/omarchy-hook" no-shebang
+[[ -f $fake_home/no-shebang-ran ]] ||
+  fail "omarchy hook runs an executable hook without a shebang in bash"
+pass "omarchy hook runs an executable hook without a shebang in bash"
+
 source_hook="$work_dir/source-hook"
 cat >"$source_hook" <<'SH'
 #!/bin/bash
