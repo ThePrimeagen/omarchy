@@ -220,3 +220,42 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+# Keyboard backlight uses fixed levels both ways, one OSD percentage per raw level on low-resolution backlights, and raw 1 for 1%.
+kbd_bin="$test_tmp/kbd-bin"
+kbd_leds="$test_tmp/kbd-leds"
+kbd_state="$test_tmp/kbd-state"
+kbd_osd="$test_tmp/kbd-osd"
+mkdir -p "$kbd_bin" "$kbd_leds/x::kbd_backlight"
+printf '%s\n' '#!/bin/bash' 'case $3 in' 'max) printf "%s\n" "$KBD_MAX" ;;' 'get) cat "$KBD_STATE" ;;' 'set) printf "%s\n" "$4" >"$KBD_STATE" ;;' 'esac' >"$kbd_bin/brightnessctl"
+printf '%s\n' '#!/bin/bash' 'while (( $# )); do' '[[ $1 == -p ]] && printf "%s\n" "$2" >"$KBD_OSD"' 'shift' 'done' >"$kbd_bin/omarchy-osd"
+chmod +x "$kbd_bin"/*
+sed "s|/sys/class/leds|$kbd_leds|g" "$ROOT/bin/omarchy-brightness-keyboard" >"$test_tmp/kbd-brightness"
+grep -qF "$kbd_leds" "$test_tmp/kbd-brightness" || fail "keyboard brightness reads LEDs from the fixture"
+run_kbd() {
+  KBD_MAX="$1" KBD_STATE="$kbd_state" KBD_OSD="$kbd_osd" PATH="$kbd_bin:$PATH" bash "$test_tmp/kbd-brightness" "$2"
+}
+echo 0 >"$kbd_state"
+up=(0)
+for _ in {1..11}; do run_kbd 255 up; up+=("$(<"$kbd_state")"); done
+[[ ${up[*]} == "0 1 25 51 76 102 127 153 178 204 229 255" ]] || fail "keyboard brightness steps through fixed 0-255 levels" "actual: ${up[*]}"
+down=()
+for _ in {1..12}; do run_kbd 255 down; down+=("$(<"$kbd_state")"); done
+[[ ${down[*]} == "229 204 178 153 127 102 76 51 25 1 0 0" ]] || fail "keyboard brightness traverses the same levels downward" "actual: ${down[*]}"
+echo 0 >"$kbd_state"
+run_kbd 255 up
+[[ $(<"$kbd_state"):$(<"$kbd_osd") == "1:1" ]] || fail "the keyboard brightness 1% level uses raw 1 and shows 1%"
+pass "keyboard brightness uses fixed levels both ways, including raw 1 at 1%"
+for max in 2 3; do
+  : >"$test_tmp/kbd-levels"; echo "$max" >"$kbd_state"
+  for _ in {1..4}; do
+    run_kbd "$max" down
+    printf '%s:%s\n' "$(<"$kbd_state")" "$(<"$kbd_osd")" >>"$test_tmp/kbd-levels"
+  done
+  for _ in {1..4}; do
+    run_kbd "$max" up
+    printf '%s:%s\n' "$(<"$kbd_state")" "$(<"$kbd_osd")" >>"$test_tmp/kbd-levels"
+  done
+  [[ $(sort -u "$test_tmp/kbd-levels" | wc -l) -eq $(( max + 1 )) ]] ||
+    fail "keyboard brightness shows one OSD percentage per raw level on a $max-level backlight"
+done
+pass "keyboard brightness handles low-resolution backlights consistently"
