@@ -1,0 +1,59 @@
+#!/bin/bash
+
+# omarchy:summary=Publish GTK theme and font settings to X11 apps over XSETTINGS
+# omarchy:hidden=true
+
+# X11 GTK apps under XWayland read live theme and font changes from the
+# XSETTINGS manager owning _XSETTINGS_S0, not from GSettings/dconf.
+CONF="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/xsettingsd.conf"
+
+write_config() {
+  local mode theme font
+
+  mode=$(omarchy-theme-color --file "$HOME/.local/state/omarchy/current/theme/colors.toml" mode 2>/dev/null) || mode=dark
+  if [[ $mode == "light" ]]; then
+    theme=Adwaita
+  else
+    theme=Adwaita-dark
+  fi
+
+  font=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null)
+  font=${font#\'}
+  font=${font%\'}
+  [[ -n $font ]] || font="Cantarell 11"
+
+  mkdir -p "${CONF%/*}"
+  cat >"$CONF.tmp.$$" <<EOF
+Net/ThemeName "$theme"
+Net/IconThemeName "Adwaita"
+Gtk/FontName "$font"
+Xft/Antialias 1
+Xft/Hinting 1
+Xft/HintStyle "hintslight"
+Xft/RGBA "rgb"
+Xft/LCDFilter "lcddefault"
+EOF
+  mv "$CONF.tmp.$$" "$CONF"
+}
+
+if [[ ${1:-} == "reload" ]]; then
+  write_config
+  if [[ -r $CONF.pid ]]; then
+    read -r pid <"$CONF.pid"
+    [[ -n ${pid:-} && $(<"/proc/$pid/comm" 2>/dev/null) == "xsettingsd" ]] && kill -HUP "$pid" 2>/dev/null
+  fi
+  exit 0
+fi
+
+write_config
+
+# Wait for Hyprland's XWayland display before claiming _XSETTINGS_S0.
+[[ -n ${DISPLAY:-} ]] || exit 0
+for _ in {1..50}; do
+  xrandr --query >/dev/null 2>&1 && break
+  sleep 0.2
+done
+xrandr --query >/dev/null 2>&1 || exit 0
+
+printf '%s\n' "$$" >"$CONF.pid"
+exec xsettingsd -c "$CONF"

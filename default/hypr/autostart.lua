@@ -23,6 +23,7 @@ hl.on("hyprland.start", function()
 
   hl.exec_cmd("omarchy-hyprland-software-rendering")
   hl.exec_cmd(o.launch("omarchy-hyprland-monitor-watch"))
+  hl.exec_cmd(o.launch("omarchy-xsettingsd"))
 
   if
     regular_file_exists("/sys/class/leds/asus::camera/brightness")

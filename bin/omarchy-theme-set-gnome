@@ -35,3 +35,5 @@ fi
 
 # Every theme uses the Adwaita icons, which GTK brings along.
 set_if_changed icon-theme "Adwaita"
+
+omarchy-xsettingsd reload
