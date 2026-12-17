@@ -46,6 +46,16 @@ monitor_is_internal() {
   [[ $monitor =~ ^(eDP|LVDS|DSI)- ]]
 }
 
+backlight_path="${OMARCHY_BACKLIGHT_PATH:-/sys/class/backlight}"
+
+# Apple Silicon's DCP driver exposes a per-connector backlight that actually
+# dims an external Studio Display; asdcontrol only changes its own reported level.
+dcp_backlight_device() {
+  local device="dcp-$monitor-bl"
+  [[ -n $monitor ]] && ! monitor_is_internal && [[ -e $backlight_path/$device ]] &&
+    printf '%s\n' "$device"
+}
+
 use_apple_display() {
   ! monitor_is_internal && omarchy-hyprland-monitor-focused-apple "$monitor"
 }
@@ -78,7 +88,10 @@ use_backlight_display() {
 }
 
 if (( $# == 0 )); then
-  if use_apple_display; then
+  if device="$(dcp_backlight_device)"; then
+    backlight_brightness "$device"
+    exit
+  elif use_apple_display; then
     omarchy-brightness-display-apple
     exit
   elif use_ddc_display; then
@@ -115,20 +128,21 @@ fi
 exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-brightness-display.lock"
 flock -n "$lock_fd" || exit 0
 
-if use_apple_display; then
+device="$(dcp_backlight_device || true)"
+if [[ -z $device ]] && use_apple_display; then
   if (( no_osd )); then
     omarchy-brightness-display-apple --no-osd "$step"
   else
     omarchy-brightness-display-apple "$step"
   fi
-elif use_ddc_display; then
+elif [[ -z $device ]] && use_ddc_display; then
   brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
   (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
-elif ! use_backlight_display; then
+elif [[ -z $device ]] && ! use_backlight_display; then
   exit 1
 else
   # Current device highlighted
-  device="$(omarchy-hw-display)" || exit 1
+  [[ -n $device ]] || device="$(omarchy-hw-display)" || exit 1
 
   # Current brightness percentage
   current=$(backlight_brightness "$device") || exit 1

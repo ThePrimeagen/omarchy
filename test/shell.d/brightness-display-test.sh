@@ -65,6 +65,7 @@ grep -qF "$test_tmp/drm/card" "$brightness_display" || fail "omarchy-brightness-
 
 run_brightness() {
   CALL_LOG="$call_log" XDG_RUNTIME_DIR="$runtime_dir" \
+    OMARCHY_BACKLIGHT_PATH="$test_tmp/backlight" \
     PATH="$mock_bin:$ROOT/bin:$PATH" "$brightness_display" "$@"
 }
 
@@ -220,3 +221,21 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# Apple Silicon's DCP connector backlight actually dims an external Studio
+# Display, so it is chosen before the Apple helper.
+mkdir -p "$test_tmp/backlight/dcp-DP-1-bl"
+cat >"$mock_bin/omarchy-hyprland-monitor-focused-apple" <<'SH'
+#!/bin/bash
+printf 'apple %s\n' "$*" >>"$CALL_LOG"
+exit 0
+SH
+chmod +x "$mock_bin/omarchy-hyprland-monitor-focused-apple"
+: >"$call_log"
+run_brightness --no-osd --monitor DP-1 +5%
+grep -F 'brightnessctl -d dcp-DP-1-bl -m set 45%' "$call_log" >/dev/null || \
+  fail "DCP connector backlight takes precedence over the Apple helper" "$(<"$call_log")"
+! grep -q '^apple ' "$call_log" || fail "Apple helper is not called when a DCP backlight exists"
+brightness=$(run_brightness --monitor DP-1)
+[[ $brightness == "40" ]] || fail "DCP backlight brightness is read with brightnessctl" "actual: $brightness"
+pass "an Apple Silicon display uses its DCP connector backlight"
