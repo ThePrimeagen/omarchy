@@ -491,7 +491,7 @@ if [[ $1 == "--list-types" ]]; then
   [[ ${WL_PASTE_STALL:-} == "list-types" ]] && sleep 10
   [[ ${WL_PASTE_EMPTY:-} == "1" ]] && exit 1
   printf '%b' "${WL_PASTE_TYPES:-text/plain\n}"
-elif [[ $1 == "--type" && $2 == "text" ]]; then
+elif [[ $1 == "--type" && ($2 == "text" || $2 == "text/plain") ]]; then
   [[ ${WL_PASTE_STALL:-} == "text" ]] && sleep 10
   if [[ ${WL_PASTE_STALL:-} == "text-midway" ]]; then
     printf 'first half '
@@ -780,6 +780,14 @@ pass "clipboard paste helper copy-only copies history entry text"
 
 [[ ! -e "$TMPDIR/wtype" ]] || fail "clipboard paste helper copy-only skips typing"
 pass "clipboard paste helper copy-only skips typing"
+
+rm -f "$TMPDIR/copied" "$TMPDIR/copied-args"
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copied-args" WTYPE_OUT="$TMPDIR/wtype" \
+  WL_PASTE_TYPES=$'text/plain\n' WL_PASTE_TEXT="KEEP_ORIG_CLIP" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --keep-clipboard --shift-insert "dictated text"
+[[ $(<"$TMPDIR/copied") == "KEEP_ORIG_CLIP" ]] || fail "clipboard paste helper restores the previous clipboard"
+[[ $(<"$TMPDIR/copied-args") == "--type text/plain" ]] || fail "clipboard paste helper restores the previous clipboard MIME type"
+pass "clipboard paste helper keeps the previous clipboard while pasting"
 
 printf 'image-data' >"$TMPDIR/image.png"
 rm -f "$TMPDIR/wtype"

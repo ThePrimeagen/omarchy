@@ -2,15 +2,69 @@
 
 # omarchy:summary=Copy text to the clipboard and type or paste it
 # omarchy:group=clipboard
-# omarchy:args=[--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]
+# omarchy:args=[--shift-insert|--universal] [--copy-only] [--keep-clipboard] [--history-index <index>|<text>]
 # omarchy:examples=omarchy clipboard paste text "hello" | omarchy clipboard paste text --shift-insert "hello"
 # omarchy:hidden=true
 
 use_shift_insert=false
 use_universal=false
 copy_only=false
+keep_clipboard=false
 history_index=""
 text=""
+saved_clipboard=""
+saved_type=""
+saved_sensitive=false
+clipboard_was_empty=false
+
+cleanup_clipboard_snapshot() {
+  [[ -z $saved_clipboard ]] || rm -f -- "$saved_clipboard"
+}
+trap cleanup_clipboard_snapshot EXIT
+
+save_clipboard() {
+  local types status mime
+  types=$(timeout 2s wl-paste --list-types 2>/dev/null)
+  status=$?
+  if (( status == 1 )); then
+    clipboard_was_empty=true
+    return
+  fi
+  (( status == 0 )) && [[ -n $types ]] || return
+  if grep -qx 'x-kde-passwordManagerHint' <<< "$types"; then
+    saved_sensitive=true
+  fi
+  for mime in text/plain 'text/plain;charset=utf-8' UTF8_STRING STRING image/png text/uri-list; do
+    if grep -qxF "$mime" <<< "$types"; then
+      saved_type=$mime
+      break
+    fi
+  done
+  [[ -n $saved_type ]] || saved_type=$(head -n 1 <<< "$types")
+  [[ -n $saved_type ]] || return
+  saved_clipboard=$(mktemp 2>/dev/null) || { saved_clipboard=""; return; }
+  if ! timeout 2s wl-paste --type "$saved_type" --no-newline >"$saved_clipboard" 2>/dev/null; then
+    rm -f -- "$saved_clipboard"
+    saved_clipboard=""
+    saved_type=""
+  fi
+}
+
+restore_clipboard() {
+  if [[ $clipboard_was_empty == "true" ]]; then
+    wl-copy --clear >/dev/null 2>&1 || true
+  elif [[ -n $saved_type && -n $saved_clipboard ]]; then
+    if [[ $saved_sensitive == "true" ]]; then
+      wl-copy --type "$saved_type" --sensitive <"$saved_clipboard" >/dev/null 2>&1 || true
+    else
+      wl-copy --type "$saved_type" <"$saved_clipboard" >/dev/null 2>&1 || true
+    fi
+  fi
+  cleanup_clipboard_snapshot
+  saved_clipboard=""
+  saved_type=""
+  clipboard_was_empty=false
+}
 
 while (( $# > 0 )); do
   case "$1" in
@@ -26,9 +80,13 @@ while (( $# > 0 )); do
       copy_only=true
       shift
       ;;
+    --keep-clipboard)
+      keep_clipboard=true
+      shift
+      ;;
     --history-index)
       if (( $# < 2 )); then
-        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+        echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--keep-clipboard] [--history-index <index>|<text>]" >&2
         exit 1
       fi
       history_index="$2"
@@ -53,6 +111,9 @@ copy_history_entry() {
 }
 
 if [[ -n $history_index ]]; then
+  if [[ $keep_clipboard == "true" && $copy_only != "true" ]]; then
+    save_clipboard
+  fi
   copy_history_entry
   if [[ $copy_only != "true" ]]; then
     use_shift_insert=true
@@ -60,6 +121,9 @@ if [[ -n $history_index ]]; then
 else
   text=${1:-}
   [[ -n $text ]] || exit
+  if [[ $keep_clipboard == "true" && $copy_only != "true" ]]; then
+    save_clipboard
+  fi
   printf '%s' "$text" | wl-copy
 fi
 
@@ -77,4 +141,9 @@ elif [[ $use_shift_insert == "true" ]]; then
   wtype -M shift -k Insert -m shift 2>/dev/null || true
 else
   wtype -- "$text" 2>/dev/null || true
+fi
+
+if [[ $keep_clipboard == "true" ]]; then
+  sleep 0.3
+  restore_clipboard
 fi
