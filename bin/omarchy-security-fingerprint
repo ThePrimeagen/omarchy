@@ -103,6 +103,7 @@ verify_progress() {
 }
 
 setup_fingerprint() {
+  local verify_log
   echo -e "\e[32mSetting up fingerprint scanner for authentication.\n\e[0m"
 
   # Bail before installing anything if there's no reader to talk to.
@@ -202,11 +203,24 @@ setup_fingerprint() {
   if (( enroll_status == 0 )); then
     echo -e "\e[32m\nFingerprint enrolled successfully!\e[0m"
 
-    # Verify
+    # Verify. A reader can stay claimed for a moment after enrollment, so a
+    # failed claim is retried rather than taken as a failed verification.
     echo -e "\nNow let's verify that it's working correctly. $start\n"
-    fprintd-verify | verify_progress "$again"
-    verify_status=${PIPESTATUS[0]}
+    verify_log=$(mktemp)
+    for attempt in 1 2 3; do
+      fprintd-verify 2>&1 | tee "$verify_log" | verify_progress "$again"
+      verify_status=${PIPESTATUS[0]}
+      (( verify_status == 0 )) && break
+      if ! grep -qi 'failed to claim device' "$verify_log"; then
+        break
+      fi
+      if (( attempt < 3 )); then
+        echo "  Could not open the reader. Trying again in 5 seconds..."
+        sleep 5
+      fi
+    done
     if (( verify_status == 0 )); then
+      rm -f "$verify_log"
       # PAM comes last, once a print is enrolled and verified. Detection only
       # proves a reader is there, not that libfprint can drive it — an Elan MOC
       # sensor outside the elanmoc table gets this far and then fails to enroll.
@@ -221,7 +235,12 @@ setup_fingerprint() {
       echo -e "\e[32m\nPerfect! Fingerprint authentication is now configured.\e[0m"
       echo "You can use your fingerprint for sudo, polkit, and lock screen (Super + Ctrl + L)."
     else
-      echo -e "\e[31m\nVerification failed. You may want to try enrolling again.\e[0m"
+      if grep -qi 'failed to claim device' "$verify_log"; then
+        echo -e "\e[31m\nThe fingerprint reader could not be opened. Check that it is connected and try again.\e[0m"
+      else
+        echo -e "\e[31m\nVerification failed. You may want to try enrolling again.\e[0m"
+      fi
+      rm -f "$verify_log"
       exit 1
     fi
   else

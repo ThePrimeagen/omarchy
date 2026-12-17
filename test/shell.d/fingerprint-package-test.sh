@@ -69,7 +69,21 @@ STUB
 cat > "$scratch/bin/fprintd-verify" <<'STUB'
 #!/bin/bash
 echo verify >> "$CALL_LOG"
+if [[ -n ${VERIFY_CLAIM_FAILS:-} ]]; then
+  tries=$(($(cat "$CALL_LOG.tries" 2>/dev/null || echo 0) + 1))
+  echo "$tries" > "$CALL_LOG.tries"
+  if (( tries <= VERIFY_CLAIM_FAILS )); then
+    echo "failed to claim device: transfer failed" >&2
+    exit 1
+  fi
+  echo "Verify result: verify-match (done)"
+  exit 0
+fi
 exit "${VERIFY_STATUS:-1}"
+STUB
+cat > "$scratch/bin/sleep" <<'STUB'
+#!/bin/bash
+echo "sleep $*" >> "$CALL_LOG"
 STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
 # its name; with SCAN_TYPE unset, fprintd doesn't answer. Never the host's own fprintd.
@@ -294,6 +308,30 @@ fi
 grep -qx verify "$CALL_LOG" && ! grep -Eq '^(pam |apply-lock$|Unexpected privileged call)' "$CALL_LOG" ||
   fail "a failed verify leaves PAM and the lock screen alone" "$(cat "$CALL_LOG")"
 pass "a failed verify fails setup, leaving PAM and the lock screen alone"
+
+# A reader that can't be claimed right after enrollment is waited on and tried
+# again, and setup finishes once it matches. One that stays unclaimable says
+# so instead of sending the owner back to enrollment.
+for claim_fails in 1 3; do
+  : > "$CALL_LOG"
+  echo 0 > "$CALL_LOG.tries"
+  if INSTALLED=$'libfprint-git\nfprintd\nusbutils' SCAN_TYPE=press ENROLL_STATUS=0 \
+    VERIFY_CLAIM_FAILS=$claim_fails OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1; then
+    (( claim_fails == 1 )) || fail "a reader that stays unclaimable fails verification" "$(cat "$scratch/output")"
+  else
+    (( claim_fails == 3 )) || fail "a reader that becomes claimable completes setup" "$(cat "$scratch/output")"
+  fi
+  if (( claim_fails == 1 )); then
+    [[ $(grep -c '^verify$' "$CALL_LOG") == 2 && $(grep -c '^sleep 5$' "$CALL_LOG") == 1 &&
+      $(grep -c '^apply-lock$' "$CALL_LOG") == 1 ]] ||
+      fail "a claim failure is retried, then setup configures authentication" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+  else
+    [[ $(grep -c '^verify$' "$CALL_LOG") == 3 ]] && ! grep -Eq '^(pam |apply-lock$)' "$CALL_LOG" &&
+      grep -q 'fingerprint reader could not be opened' "$scratch/output" ||
+      fail "a reader that stays unclaimable gets its own message and no PAM" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+  fi
+done
+pass "a transient claim failure is retried, and a persistent one gets its own message"
 
 # The verify step's results, in fprintd-verify's own format (each with " (done)"
 # or " (not done)"), through the functions setup uses.

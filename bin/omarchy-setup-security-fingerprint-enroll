@@ -258,7 +258,8 @@ enroll() {
   (( status == 0 )) || fail enroll
 
   # Only a touch that didn't match is worth another try; a reader that went
-  # away, or any other error, ends it there.
+  # away, or any other error, ends it there. A reader that stays claimed for a
+  # moment after enrollment is waited on before it becomes an error.
   emit "step verify"
   for attempt in 1 2 3; do
     fprintd-verify -f "$finger" "$user" </dev/null 2>&1 | tee "$tool_output" | verify_events
@@ -269,6 +270,12 @@ enroll() {
       break
     fi
     grep -q '^Verify result: verify-disconnected' "$tool_output" && fail disconnected
+    if grep -qi 'failed to claim device' "$tool_output"; then
+      (( attempt < 3 )) || fail verify
+      echo "Could not open the reader. Trying again in 5 seconds..." >&2
+      sleep 5
+      continue
+    fi
     grep -q '^Verify result: verify-no-match' "$tool_output" || fail verify
     (( attempt < 3 )) || fail no-match
     emit "retry nomatch"
