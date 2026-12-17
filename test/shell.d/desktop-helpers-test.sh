@@ -115,6 +115,7 @@ pass "clipboard helpers fail cleanly when --history-index lacks a value"
 
 cat >"$tmp/bin/wl-copy" <<SH
 #!/bin/bash
+printf '%s\n' "\$*" >"$tmp/wl-copy-args"
 cat >"$tmp/wl-copy-out"
 SH
 cat >"$tmp/bin/wtype" <<SH
@@ -127,6 +128,14 @@ HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" 
 [[ $(<"$tmp/wtype-out") == "-- -leading-dash" ]] ||
   fail "omarchy-clipboard-paste-text separates leading-dash text from wtype options" "$(<"$tmp/wtype-out")"
 pass "omarchy-clipboard-paste-text passes -- before typed text"
+
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only --sensitive "secret"
+[[ $(<"$tmp/wl-copy-args") == "--sensitive" ]] ||
+  fail "omarchy-clipboard-paste-text --sensitive marks the copy" "$(<"$tmp/wl-copy-args")"
+HOME="$tmp/home" PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only "ordinary"
+[[ -z $(<"$tmp/wl-copy-args") ]] ||
+  fail "omarchy-clipboard-paste-text default copy stays unmarked" "$(<"$tmp/wl-copy-args")"
+pass "omarchy-clipboard-paste-text marks only sensitive copies"
 
 # omarchy-transcode percent-encodes file:// clipboard URIs for paths with spaces and special chars.
 cat >"$tmp/bin/file" <<'SH'
