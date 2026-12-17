@@ -17,6 +17,10 @@ export ROOT
 # shared module from it.
 export OMARCHY_PATH=$ROOT
 
+# Commands under test call sibling commands by name, so the checkout's bin/
+# comes before the installed release on the machine's PATH.
+export PATH="$ROOT/bin:$PATH"
+
 # Commands print user-facing text in the language picked under Setup >
 # Language, so pin tests to English (a missing file means English) rather than
 # whatever the machine running them is set to. Tests of other languages point
