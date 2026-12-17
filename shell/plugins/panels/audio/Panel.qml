@@ -132,14 +132,16 @@ Panel {
   property real wheelAccumulator: 0
 
   readonly property var volumeSink: {
-    if (volumeSinkName === "" || !sink) return sink
+    // An empty resolution means no safe output to control (such as a parked
+    // tuning), never a fallback to the default sink itself.
+    if (volumeSinkName === "" || !sink) return null
     if (volumeSinkName === String(sink.name)) return sink
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i]
       if (n && n.isSink && !n.isStream && String(n.name) === volumeSinkName && n.audio)
         return n
     }
-    return sink
+    return null
   }
 
   // Re-resolve whenever the selected output changes, and when nodes or links

@@ -40,7 +40,11 @@ downstream="$(LC_ALL=C pactl list sink-inputs 2>/dev/null |
       name = $0
       sub(/.*node\.name = "/, "", name)
       sub(/"$/, "", name)
-      if (target != "" && (name == output || (output == virt && index(name, virt) == 1))) {selected = target; exit}
+      if (name == output || (output == virt && index(name, virt) == 1)) {
+        if (target != "") {selected = target; exit}
+        matched = 1
+      }
+      if (target == "" && index(name, virt) == 1) matched = 1
       if (target != "" && fallback == "" && index(name, virt) == 1) fallback = target
     }
     /application\.name = "EasyEffects"/ {
@@ -49,7 +53,13 @@ downstream="$(LC_ALL=C pactl list sink-inputs 2>/dev/null |
     END {
       if (selected != "") print selected
       else if (fallback != "") print fallback
+      else if (matched) print "-"
     }')"
+
+# Its own output stream is present but unlinked: a parked filter.
+if [[ $downstream == "-" ]]; then
+  exit 0
+fi
 
 if [[ -n $downstream ]]; then
   name="$(pactl list sinks short 2>/dev/null |
@@ -86,12 +96,17 @@ if [[ $sink == "easyeffects_sink" ]]; then
     fi
   fi
 
-  if [[ -n $linked ]]; then
-    printf '%s\n' "$linked"
-    exit 0
+  printf '%s\n' "${linked:-$sink}"
+elif [[ -z $downstream ]]; then
+  filter_chain="$(LC_ALL=C pactl list sinks 2>/dev/null | awk -v name="$sink" '
+    /^Sink #/ { active = 0 }
+    $1 == "Name:" { active = ($2 == name) }
+    active && /node\.(link-group|group) = "?filter-chain-/ { found = 1 }
+    END { print found + 0 }')"
+  # A direct output has no downstream stream. A filter-chain sink without one
+  # is parked, so it must keep its input level; known filter inputs with no
+  # listed stream are not volume sinks either.
+  if [[ $filter_chain != 1 && $sink != effect_input.* && $sink != "omarchy_speaker_tuning" ]]; then
+    printf '%s\n' "$sink"
   fi
 fi
-
-# Nothing resolvable downstream -- the DSP sink may simply be idle and unlinked.
-# Fall back to the sink itself so callers still have something to act on.
-printf '%s\n' "$sink"

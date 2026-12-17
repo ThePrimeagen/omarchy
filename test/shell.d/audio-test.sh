@@ -193,6 +193,12 @@ const panel = read('shell/plugins/panels/audio/Panel.qml')
   resolve({ name: 'alsa_output.usb-headset' }, proc, state)
   finished(state, 'alsa_output.speakers\n')
   assertEqual(state.volumeSinkName, 'alsa_output.usb-headset', 'a script read that predates a switch to hardware cannot overwrite it')
+
+  const volumeSinkBody = panel.match(/readonly property var volumeSink: \{([\s\S]*?)\n  \}/)[1]
+  const pickVolumeSink = new Function('volumeSinkName', 'sink', 'nodes', volumeSinkBody)
+  const dsp = { name: 'omarchy_speaker_tuning', audio: {} }
+  assertEqual(pickVolumeSink('', dsp, [dsp]), null, 'an unresolved output does not control the DSP sink')
+  assertEqual(pickVolumeSink('alsa_output.gone', dsp, [dsp]), null, 'a missing resolved output does not control the DSP sink')
 }
 JS
 

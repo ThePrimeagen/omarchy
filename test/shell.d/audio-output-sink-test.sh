@@ -16,9 +16,10 @@ trap cleanup EXIT
 # the port links are all data files the test writes per scenario.
 cat >"$test_bin/pactl" <<'STUB'
 #!/bin/bash
-case "$1 $2" in
-  "get-default-sink ") cat "$TEST_DATA/default-sink" ;;
-  "list sinks") cat "$TEST_DATA/sinks" ;;
+case "$*" in
+  "get-default-sink") cat "$TEST_DATA/default-sink" ;;
+  "list sinks short") cat "$TEST_DATA/sinks" ;;
+  "list sinks") cat "$TEST_DATA/sinks-full" 2>/dev/null ;;
   "list sink-inputs") cat "$TEST_DATA/sink-inputs" 2>/dev/null ;;
   *) exit 1 ;;
 esac
@@ -62,6 +63,36 @@ ee_soe_output_level:input_FL
 LINKS
 [[ $(resolve) == "$physical" ]] || fail "easyeffects_sink resolves through the port links to the card"
 pass "easyeffects_sink resolves through its port links"
+
+# A direct virtual output has no downstream stream and is not a filter chain.
+reset_scenario
+printf '%s\n' direct_virtual_output >"$test_home/data/default-sink"
+[[ $(resolve) == "direct_virtual_output" ]] || fail "a direct virtual output resolves to itself"
+pass "direct virtual output resolves to itself"
+
+# Parked tunings and filter chains have no downstream sink to write through.
+reset_scenario
+printf '%s\n' omarchy_speaker_tuning >"$test_home/data/default-sink"
+[[ -z $(resolve) ]] || fail "an unlinked shipped tuning is not treated as a volume sink"
+pass "unlinked shipped tuning is not treated as a volume sink"
+
+printf '%s\n' community_tuning >"$test_home/data/default-sink"
+printf 'Sink Input #42\n  node.name = "community_tuning_output"\n' >"$test_home/data/sink-inputs"
+[[ -z $(resolve) ]] || fail "an unlinked custom tuning stream is not treated as a volume sink"
+pass "unlinked custom tuning stream is not treated as a volume sink"
+
+printf '%s\n' parked_tuning >"$test_home/data/default-sink"
+rm -f "$test_home/data/sink-inputs"
+cat >"$test_home/data/sinks-full" <<'SINKS'
+Sink #43
+	Name: parked_tuning
+	Properties:
+		node.name = "parked_tuning"
+		node.group = "filter-chain-123-43"
+		node.link-group = "filter-chain-123-43"
+SINKS
+[[ -z $(resolve) ]] || fail "a filter-chain sink with no output stream is not treated as a volume sink"
+pass "filter-chain sink with no output stream is not treated as a volume sink"
 
 # EasyEffects 8 playing into Bluetooth headphones: the live links win over a
 # settings file that still names the speakers.
@@ -153,10 +184,14 @@ printf 'Sink Input #41\n  Sink: 301\n  node.name = "effect_input.Dolby_Balanced.
 pass "exact output wins over a valid legacy fallback"
 
 printf 'Sink Input #41\n  Sink: 301\n  node.name = "effect_output.Dolby_Balanced2"\n' >"$test_home/data/sink-inputs"
-[[ $(resolve) == "$filter" ]] || fail "a filter with no exact output falls back to itself"
-pass "filter with no exact output falls back to itself"
+[[ -z $(resolve) ]] || fail "a filter with no exact output is not treated as a volume sink"
+pass "filter with no exact output is not treated as a volume sink"
 
 # A stale sink ID must not turn into a different output.
 printf 'Sink Input #42\n  Sink: 999\n  node.name = "effect_output.Dolby_Balanced"\n' >"$test_home/data/sink-inputs"
-[[ $(resolve) == "$filter" ]] || fail "a missing downstream sink falls back to the filter"
-pass "missing downstream sink falls back to the filter"
+[[ -z $(resolve) ]] || fail "a missing downstream sink is not treated as a volume sink"
+pass "missing downstream sink is not treated as a volume sink"
+
+printf 'Sink Input #42\n  Sink: 999\n  node.name = "custom_filter.output"\n' >"$test_home/data/sink-inputs"
+[[ -z $(resolve custom_filter) ]] || fail "a custom filter with a stale downstream ID is not treated as a volume sink"
+pass "a custom filter with a stale downstream ID is not treated as a volume sink"
