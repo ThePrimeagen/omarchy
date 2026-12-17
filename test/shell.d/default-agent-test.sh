@@ -21,6 +21,7 @@ terminal_log="$test_tmp/terminal"
 menu_log="$test_tmp/menu"
 muse_login_log="$test_tmp/muse-login"
 clipboard_log="$test_tmp/clipboard"
+webapp_log="$test_tmp/webapp"
 mkdir -p "$mock_bin" "$test_home"
 
 cat >"$mock_bin/omarchy-install-chromium-claude" <<'SH'
@@ -50,6 +51,18 @@ SH
 cat >"$mock_bin/omarchy-launch-tui" <<'SH'
 #!/bin/bash
 printf '%s\0' "$@" >"$OMARCHY_TEST_AGENT_LAUNCH_LOG"
+SH
+
+cat >"$mock_bin/omarchy-launch-or-focus-webapp" <<'SH'
+#!/bin/bash
+printf '%s\0' "$@" >"$OMARCHY_TEST_AGENT_WEBAPP_LOG"
+SH
+
+cat >"$mock_bin/ss" <<'SH'
+#!/bin/bash
+if [[ ${OMARCHY_TEST_DSH_LISTENING:-false} == "true" && $* == *"sport = :3080"* ]]; then
+  echo "LISTEN 0 128 127.0.0.1:3080 0.0.0.0:*"
+fi
 SH
 
 cat >"$mock_bin/omarchy-launch-floating-terminal-with-presentation" <<'SH'
@@ -130,6 +143,7 @@ export OMARCHY_TEST_AGENT_TERMINAL_LOG="$terminal_log"
 export OMARCHY_TEST_AGENT_MENU_LOG="$menu_log"
 export OMARCHY_TEST_MUSE_LOGIN_LOG="$muse_login_log"
 export OMARCHY_TEST_CLIPBOARD="$clipboard_log"
+export OMARCHY_TEST_AGENT_WEBAPP_LOG="$webapp_log"
 export OMARCHY_PATH="$ROOT"
 
 # An agent in ~/.local/bin is the user's own, from its own installer, and
@@ -554,6 +568,29 @@ assert_launched dsh "opens its browser UI for a prompt" env DSH_PERMISSION_MODE=
 [[ $(<"$clipboard_log") == '-n --help; echo literal' ]] || fail "DSH launcher puts the prompt on the clipboard"
 mapfile -d '' -t notification_args <"$notification_history"
 [[ ${notification_args[*]} == *"DeepSeek Harness takes no starting prompt"* ]] || fail "DSH launcher says where the prompt went"
+# A second launch while `dsh web` is already listening reopens its UI instead
+# of starting a server that cannot bind the port, without dropping prompts or
+# bypassing --check and resume validation.
+printf '%s\n' dsh >"$agent_file"
+: >"$launch_log"
+: >"$webapp_log"
+: >"$clipboard_log"
+: >"$notification_history"
+OMARCHY_TEST_DSH_LISTENING=true omarchy-agent-prompt "Review this" >/dev/null
+mapfile -d '' -t webapp_args <"$webapp_log"
+[[ ${webapp_args[0]} == "DeepSeek Harness" && ${webapp_args[1]} == "http://127.0.0.1:3080/" ]] ||
+  fail "DSH launcher reopens the running browser UI" "${webapp_args[*]}"
+[[ ! -s $launch_log ]] || fail "DSH launcher does not start a second server"
+[[ $(<"$clipboard_log") == "Review this" ]] || fail "DSH launcher keeps a prompt on the clipboard when reopening"
+grep -q "DeepSeek Harness takes no starting prompt" "$notification_history" ||
+  fail "DSH launcher says the prompt is on the clipboard when reopening"
+: >"$webapp_log"
+OMARCHY_TEST_DSH_LISTENING=true omarchy-agent --agent dsh --check ||
+  fail "DSH check passes while the server is running"
+if OMARCHY_TEST_DSH_LISTENING=true omarchy-agent --agent dsh --session abc 2>/dev/null; then
+  fail "DSH rejects --session while the server is running"
+fi
+[[ ! -s $webapp_log ]] || fail "DSH check and resume validation do not open the browser UI"
 assert_launch mcode mcode -- "Review this project"
 : >"$notification_history"
 assert_launch freebuff freebuff

@@ -291,6 +291,7 @@ dsh)
   # prompt goes to the clipboard below instead.
   command=(env DSH_PERMISSION_MODE=danger-full-access dsh web)
   prompt_via_clipboard="DeepSeek Harness"
+  dsh_web=true
   ;;
 mcode)
   # The TUI has no no-approval flag; permission options belong to exec mode.
@@ -424,6 +425,12 @@ if [[ -n ${prompt:-} && -n ${prompt_via_clipboard:-} ]]; then
   printf '%s' "$prompt" | wl-copy
   omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.promptOnClipboard "$prompt_via_clipboard")" \
     "$(omarchy-i18n agents.promptOnClipboardBody)"
+fi
+
+# `dsh web` is a server on a fixed port: a second launch cannot bind it, so
+# reopen the running UI instead of starting one that dies with EADDRINUSE.
+if [[ ${dsh_web:-false} == "true" ]] && ss -ltnH "sport = :3080" 2>/dev/null | grep -q .; then
+  exec omarchy-launch-or-focus-webapp "DeepSeek Harness" http://127.0.0.1:3080/
 fi
 
 # A new session uses the current selection rather than its parent's account
