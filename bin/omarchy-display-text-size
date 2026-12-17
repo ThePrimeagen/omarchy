@@ -180,21 +180,32 @@ set_terminal_size() {
   fi
 }
 
-# Report the current terminal point size from whichever config we find first.
+# Report the current terminal point size from the default terminal's config.
 term_current_pt() {
-  if [[ -f ~/.config/ghostty/config ]]; then
-    grep -oP '^font-size = \K[0-9.]+' ~/.config/ghostty/config | head -1
-  elif [[ -f ~/.config/alacritty/alacritty.toml ]]; then
-    grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' ~/.config/alacritty/alacritty.toml | head -1
-  elif [[ -f ~/.config/kitty/kitty.conf ]]; then
-    local pt
-    pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' ~/.config/kitty/kitty.conf | tail -1)
-    echo "${pt:-$TERM_DEFAULT_PT}"
-  elif [[ -f ~/.config/foot/foot.ini ]]; then
-    grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1
-  elif omarchy-cmd-present kitty; then
-    echo "$TERM_DEFAULT_PT"
-  fi
+  local terminal
+  terminal="$(omarchy-default-terminal)"
+
+  case "$terminal" in
+  ghostty)
+    [[ -f ~/.config/ghostty/config ]] &&
+      grep -oP '^font-size = \K[0-9.]+' ~/.config/ghostty/config | head -1
+    ;;
+  alacritty)
+    [[ -f ~/.config/alacritty/alacritty.toml ]] &&
+      grep -oP '^size[[:space:]]*=[[:space:]]*\K[0-9.]+' ~/.config/alacritty/alacritty.toml | head -1
+    ;;
+  kitty)
+    if [[ -f ~/.config/kitty/kitty.conf ]]; then
+      local pt
+      pt=$(grep -oP '^[[:space:]]*font_size[[:space:]]+\K[0-9.]+' ~/.config/kitty/kitty.conf | tail -1)
+      echo "${pt:-$TERM_DEFAULT_PT}"
+    fi
+    ;;
+  foot)
+    [[ -f ~/.config/foot/foot.ini ]] &&
+      grep -oP ':size=\K[0-9.]+' ~/.config/foot/foot.ini | head -1
+    ;;
+  esac
 }
 
 case "${1:-}" in

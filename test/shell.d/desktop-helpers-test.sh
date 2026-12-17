@@ -102,6 +102,17 @@ HOME="$tmp/home" XDG_RUNTIME_DIR="$tmp" PATH="$tmp/bin:$ROOT/bin:$PATH" "$ROOT/b
   fail "omarchy-display-text-size reset clears base-size in symlinked shell.toml" "$(<"$tmp/dots/shell.toml")"
 pass "omarchy-display-text-size preserves symlinked shell and terminal configs"
 
+# The reported terminal size follows the default terminal, not whichever config exists first.
+mkdir -p "$tmp/default-term-bin"
+printf '#!/bin/bash\necho foot\n' >"$tmp/default-term-bin/omarchy-default-terminal"
+chmod +x "$tmp/default-term-bin/omarchy-default-terminal"
+printf 'font=Old:size=13.5\n' >"$tmp/dots/foot.ini"
+printf 'font-size = 9\n' >"$tmp/dots/ghostty.conf"
+[[ $(HOME="$tmp/home" PATH="$tmp/default-term-bin:$tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-display-text-size" | grep -oP '^terminal font: \K[^ ]+') == "13.5" ]] ||
+  fail "omarchy-display-text-size reports the default terminal's font size"
+pass "omarchy-display-text-size reports the default terminal's font size"
+
 # Clipboard helpers fail cleanly on missing --history-index value instead of looping.
 for helper in omarchy-clipboard-open omarchy-clipboard-paste-text; do
   if timeout 2s "$ROOT/bin/$helper" --history-index >/dev/null 2>&1; then
