@@ -146,8 +146,15 @@ grep -qF "$test_tmp/analyze.log" "$analyzer_bin/omarchy-update-analyze-logs" && 
 printf '#!/bin/bash\nexit 1\n' >"$analyzer_bin/omarchy-hw-aarch64-apple"
 chmod +x "$analyzer_bin/"*
 analyze() { PATH="$analyzer_bin:$PATH" omarchy-update-analyze-logs "$@"; }
+rm -f "$test_tmp/analyze.log"
+out=$(analyze 2>&1) || fail "the log check fails on a missing log" "$out"
+[[ $out == "No update log found; nothing to analyze." ]] ||
+  fail "the log check reports a missing log instead of a raw error" "$out"
+pass "the log check handles a missing log cleanly"
 build="(4/9) Updating linux initcpios..."
 printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+[[ -z $(analyze) ]] || fail "the log check stays quiet after a successful initramfs build" "$(analyze)"
+pass "the log check stays quiet after a successful initramfs build"
 switch_end=$(stat -c %s "$test_tmp/analyze.log")
 printf '%s\n' "$build" "==> ERROR: module not found" >>"$test_tmp/analyze.log"
 [[ $(analyze "$switch_end") == *"may have failed"* ]] || fail "a channel switch's successful build hides the update's failed one"
