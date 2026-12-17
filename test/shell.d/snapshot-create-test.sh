@@ -59,6 +59,32 @@ grep -qF 'No Snapper configs found' <<<"$stderr" ||
   fail "snapshot create does not invent a config to snapshot"
 pass "snapshot create fails loudly when Snapper is installed but unconfigured"
 
+# A failed sudo must not be passed off as an unconfigured Snapper: following
+# that advice overwrites a working Snapper config.
+cat >"$fake_bin/sudo" <<'STUB'
+#!/bin/bash
+echo "sudo: a password is required" >&2
+exit 1
+STUB
+chmod +x "$fake_bin/sudo"
+set +e
+stderr=$(TEST_LOG="$test_tmp/calls.log" PATH="$fake_bin:$PATH" \
+  bash "$snapshot" create 2>&1 >/dev/null)
+status=$?
+set -e
+(( status != 0 )) || fail "snapshot create fails when sudo fails"
+grep -qF 'Could not list Snapper configs' <<<"$stderr" ||
+  fail "snapshot create reports that Snapper could not be queried" "$stderr"
+! grep -Eq 'No Snapper configs found|install/config/snapper\.sh' <<<"$stderr" ||
+  fail "snapshot create does not suggest overwriting the config when sudo fails" "$stderr"
+pass "snapshot create reports a failed sudo instead of missing Snapper configs"
+
+cat >"$fake_bin/sudo" <<'STUB'
+#!/bin/bash
+exec "$@"
+STUB
+chmod +x "$fake_bin/sudo"
+
 cat >"$fake_bin/snapper" <<'STUB'
 #!/bin/bash
 printf 'snapper %s\n' "$*" >>"$TEST_LOG"
