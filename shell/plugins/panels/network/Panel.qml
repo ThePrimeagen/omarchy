@@ -630,8 +630,8 @@ Panel {
     if (!hasCaptivePortal) return
     // Explicit user action only. argv (not a shell string), and a fixed HTTP
     // URL: let the browser handle the redirect without trusting portal input.
-    // The command pauses a Tailscale exit node and re-checks quickly until the
-    // sign-in completes.
+    // The command pauses a Tailscale exit node and re-checks quickly while the
+    // sign-in window is open.
     Util.execArgv(["omarchy-network-captive-portal", Model.captivePortalUrl])
     close()
   }

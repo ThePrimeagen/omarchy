@@ -197,63 +197,17 @@ secondary_windows_active() {
   return 1
 }
 
-close_portal_window() {
-  local host=${url#*://}
-  host=${host%%/*}
-  # [.] rather than \. so the pattern survives both jq and the Lua string.
-  local class="^chrome-${host//./[.]}__.*$"
-  local seen=0
-  local pids=()
-  local entry win_pid pid
-
-  (( launcher > 0 )) && pids+=("$launcher")
-  if [[ -n $session_dir && -d $session_dir/windows ]]; then
-    for entry in "$session_dir/windows"/*; do
-      [[ -f $entry ]] || continue
-      IFS= read -r win_pid <"$entry" || true
-      [[ $win_pid =~ ^[0-9]+$ ]] && (( win_pid > 0 )) && pids+=("$win_pid")
-    done
-  fi
-
-  local pid_json="[]"
-  if (( ${#pids[@]} > 0 )); then
-    pid_json=$(printf '%s\n' "${pids[@]}" | jq -s '.')
-  fi
-
-  # The browser handoff can return before the window maps, so an online
-  # check that wins the race still waits a moment for it to appear. Close
-  # every window of the isolated browser PIDs too (e.g. target="_blank" popups).
-  for (( i = 0; i < 20; i++ )); do
-    local clients
-    clients=$(hyprctl clients -j 2>/dev/null || echo "[]")
-    if jq -e --arg class "$class" --argjson pids "$pid_json" \
-      'any(.[]; (.class | test($class)) or (.pid as $p | $pids | index($p) != null))' <<<"$clients" >/dev/null; then
-      seen=1
-      for pid in "${pids[@]}"; do
-        if jq -e --argjson pid "$pid" 'any(.[]; .pid == $pid)' <<<"$clients" >/dev/null; then
-          hyprctl dispatch "hl.dsp.window.close({ window = \"pid:$pid\" })" >/dev/null || true
-        fi
-      done
-      if jq -e --arg class "$class" 'any(.[]; .class | test($class))' <<<"$clients" >/dev/null; then
-        hyprctl dispatch "hl.dsp.window.close({ window = \"class:$class\" })" >/dev/null || true
-      fi
-    elif (( seen )); then
-      break
-    fi
-    sleep 0.3
-  done
-}
-
-# Nothing on the machine changes when the sign-in completes, so ask
-# NetworkManager to re-check: often while a sign-in is likely, then gently
-# until it is done. Also exit once every isolated portal window closes so
-# Tailscale is never left paused.
-wait_until_online() {
+# Connectivity cannot prove sign-in; keep the window open until the user closes it.
+wait_for_portal_close() {
   local fast_until=$(( SECONDS + 300 ))
   local wstate=0
+  local check=1
 
   # nmcli translates its answer, so read it in the C locale.
-  until [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; do
+  while true; do
+    if (( check )) && [[ $(LC_ALL=C timeout 5 nmcli networking connectivity check 2>/dev/null || true) == "full" ]]; then
+      check=0
+    fi
     wstate=0
     portal_window_state || wstate=$?
     if (( wstate == 2 )); then
@@ -271,13 +225,12 @@ wait_until_online() {
       fi
       flock -u 8
     fi
-    if (( SECONDS < fast_until )); then
+    if (( ! check || SECONDS < fast_until )); then
       sleep 2
     else
       sleep 15
     fi
   done
-  return 0
 }
 
 # Serialize startup and shutdown handoff on $start_lock so a second click
@@ -297,11 +250,7 @@ if flock -n 9; then
   pause_tailscale
   open_portal_window "$portal_profile"
   flock -u 8
-  if wait_until_online; then
-    # Keep new clicks out of this session while closing its windows.
-    flock 8
-    close_portal_window
-  fi
+  wait_for_portal_close || true
 else
   IFS= read -r session_dir <"$session_file" 2>/dev/null || true
   if [[ -n $session_dir && -d $session_dir ]]; then

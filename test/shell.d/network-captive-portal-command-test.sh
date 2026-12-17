@@ -60,7 +60,8 @@ if [[ -n ${TEST_WEBAPP_CLOSE_AFTER:-} ]]; then
 fi
 if [[ -n ${TEST_WEBAPP_NO_WAIT:-} ]]; then exit 0; fi
 if [[ -n ${TEST_WEBAPP_BLOCKS:-} ]]; then exec -a captive-portal-test-browser /usr/bin/sleep 30; fi
-while [[ ! -e $TEST_CLOSED ]]; do /usr/bin/sleep 0.02; done
+until [[ -e $TEST_CLOSED ]] || (( $(cat "$TEST_NMCLI_COUNT" 2>/dev/null || echo 0) > ${TEST_NMCLI_PORTAL_CHECKS:-2} )); do /usr/bin/sleep 0.02; done
+[[ -e $TEST_CLOSED ]] || printf "webapp closed\n" >> "$TEST_LOG"
 exit 0'
 stub omarchy-notification-send 'printf "notify %s\n" "$*" >> "$TEST_LOG"'
 stub sleep ':'
@@ -96,6 +97,7 @@ stub nmcli 'if [[ $1 == "-t" && $2 == "-f" ]]; then
 fi
 count=$(( $(cat "$TEST_NMCLI_COUNT" 2>/dev/null || echo 0) + 1 )); echo "$count" > "$TEST_NMCLI_COUNT"
 if [[ -n ${TEST_NMCLI_DELAY:-} ]]; then /usr/bin/sleep "$TEST_NMCLI_DELAY"; fi
+if (( count == ${TEST_NMCLI_FAIL_AT:-0} )); then exit 1; fi
 if [[ ${LC_ALL:-} != "C" ]]; then echo vollständig; elif (( count > ${TEST_NMCLI_PORTAL_CHECKS:-2} )); then echo full; else echo portal; fi'
 
 run_portal() {
@@ -131,7 +133,8 @@ portal_opened() {
      $line == *"--disable-features=HttpsUpgrades,"* && \
      $line != *"--incognito"* ]]
 }
-close='hyprctl dispatch hl.dsp.window.close({ window = "class:^chrome-ping[.]omacom[.]io__.*$" })'
+close='webapp closed'
+hyprctl_close='hyprctl dispatch hl.dsp.window.close({ window = "class:^chrome-ping[.]omacom[.]io__.*$" })'
 
 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
 portal_opened || fail "opens an isolated portal window" "$(cat "$stage/webapp" 2>/dev/null)"
@@ -303,7 +306,7 @@ pass "keeps Tailscale paused across concurrent and repeated clicks until every p
   export TEST_TAILSCALE_STATUS='{"ExitNodeStatus":{"ID":"node","Online":true}}' TEST_NMCLI_PORTAL_CHECKS=0
   export OMARCHY_PATH="$ROOT" PATH="$stage/bin:$ROOT/bin:$PATH"
 
-  TEST_CLOSE_HOLD="$stage/close-hold" TEST_CLOSE_READY="$stage/close-ready" \
+  TEST_CURL_HOLD_FILE="$stage/close-hold" TEST_CURL_HOLD_ON='enabled=true' TEST_CURL_READY_FILE="$stage/close-ready" \
     timeout 20 "$ROOT/bin/omarchy-network-captive-portal" "http://ping.omacom.io/nm-check.txt" &
   first=$!
   wait_for_file "$stage/close-ready"
@@ -322,14 +325,16 @@ pass "keeps Tailscale paused across concurrent and repeated clicks until every p
 )
 pass "finishes the old session before reopening a portal during shutdown"
 
-TEST_WINDOW_AFTER=4 TEST_NMCLI_PORTAL_CHECKS=0 run_portal '{"ExitNodeStatus":null}'
-portal_opened && grep -qF "$close" "$stage/log" || fail "closes a portal window that maps after the sign-in completed" "$(<"$stage/log")"
-pass "closes a portal window that maps after the sign-in completed"
+TEST_WEBAPP_CLOSE_AFTER=0.3 TEST_NMCLI_PORTAL_CHECKS=1 run_portal '{"ExitNodeStatus":null}'
+portal_opened && [[ $(<"$stage/count") == 2 ]] && ! grep -qF "$hyprctl_close" "$stage/log" 2>/dev/null || fail "keeps the portal window open through portal-to-full" "$(<"$stage/log")"
+pass "keeps the portal window open through the portal-to-full transition"
 
-TEST_WEBAPP_BLOCKS=1 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}' || fail "does not wait on a launcher that stays in the foreground"
-pkill -f '^captive-portal-test-browser' || true
-portal_opened && grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "re-checks and restores the exit node while the browser is still open" "$(<"$stage/log")"
-pass "does not wait on a launcher that stays in the foreground"
+TEST_WEBAPP_CLOSE_AFTER=0.3 TEST_NMCLI_PORTAL_CHECKS=1 TEST_NMCLI_FAIL_AT=1 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
+portal_opened && [[ $(<"$stage/count") == 2 ]] && ! grep -qF "$hyprctl_close" "$stage/log" && grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "keeps the portal window open after a failed probe then full" "$(<"$stage/log")"
+pass "keeps the portal window open when a failed probe is followed by full"
+TEST_WEBAPP_CLOSE_AFTER=0.3 TEST_NMCLI_PORTAL_CHECKS=0 TEST_NMCLI_FAIL_AT=0 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}'
+portal_opened && ! grep -qF "$hyprctl_close" "$stage/log" && grep -qF "notify -g  Tailscale exit node restored" "$stage/log" || fail "does not close the portal window on an immediate full result" "$(<"$stage/log")"
+pass "keeps the portal window open when connectivity is already full before sign-in"
 
 status=0
 TEST_WEBAPP_STATUS=1 TEST_NMCLI_PORTAL_CHECKS=100000 run_portal '{"ExitNodeStatus":{"ID":"node","Online":true}}' || status=$?
