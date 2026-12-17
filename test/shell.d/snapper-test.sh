@@ -30,15 +30,39 @@ echo "${BOOT_BACKEND:-limine}"
 STUB
 chmod +x "$fake_bin/omarchy-boot-backend"
 
+printf '#!/bin/bash\necho "${ROOT_FSTYPE:-btrfs}"\n' >"$fake_bin/stat"
+chmod +x "$fake_bin/stat"
+
 configure() {
   TEST_LOG="$test_tmp/calls.log" \
-  PATH="$fake_bin:$PATH" \
+  PATH="${CONFIGURE_PATH:-$fake_bin:$ROOT/bin:$PATH}" \
   OMARCHY_SNAPPER_CONFIGURE_TEST=1 \
   OMARCHY_PATH="$ROOT" \
   OMARCHY_SNAPPER_CONFIG_PATH="$test_tmp/etc/snapper/configs/root" \
   OMARCHY_SNAPPER_CONF_PATH="$test_tmp/etc/conf.d/snapper" \
-    bash -euo pipefail "$ROOT/install/config/snapper.sh" >/dev/null
+    bash -euo pipefail "$ROOT/install/config/snapper.sh" >"$test_tmp/out"
 }
+
+# A non-btrfs root has no Snapper subvolume to configure.
+: >"$test_tmp/calls.log"
+ROOT_FSTYPE=ext4 configure
+grep -Fxq 'Skipping Omarchy Snapper: / is not btrfs' "$test_tmp/out" ||
+  fail "snapshot configure reports a skipped non-btrfs root"
+[[ ! -e $test_tmp/etc/snapper/configs/root && ! -s $test_tmp/calls.log ]] ||
+  fail "snapshot configure leaves a non-btrfs root alone"
+pass "snapshot configure skips a non-btrfs root"
+
+# Systems without snapper, such as aarch64, must let apply system continue.
+no_snapper_bin="$test_tmp/no-snapper-bin"
+mkdir -p "$no_snapper_bin"
+ln -s "$ROOT/bin/omarchy-cmd-present" "$(command -v bash)" "$no_snapper_bin/"
+: >"$test_tmp/calls.log"
+CONFIGURE_PATH="$no_snapper_bin" configure
+grep -Fxq 'Skipping Omarchy Snapper: snapper is not installed' "$test_tmp/out" ||
+  fail "snapshot configure reports missing snapper"
+[[ ! -e $test_tmp/etc/snapper/configs/root && ! -s $test_tmp/calls.log ]] ||
+  fail "snapshot configure leaves systems without snapper alone"
+pass "snapshot configure skips systems without snapper"
 
 configure
 
