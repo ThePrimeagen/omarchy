@@ -12,7 +12,7 @@
 # controllers: its match-on-chip readers name no function ("FocalTech FT9365
 # ESS"), so the product string can never carry them, while its touch devices
 # bind usbhid/i2c-hid and are rejected by the driver check below.
-fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e 2808 "
+fingerprint_vendors=" 27c6 138a 06cb 08ff 1c7a 147e 2808 3274 "
 usb_devices_path="${OMARCHY_USB_DEVICES_PATH:-/sys/bus/usb/devices}"
 
 # A reader the kernel drives without USB (a Mac's Touch ID, behind its Secure
