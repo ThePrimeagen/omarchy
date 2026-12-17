@@ -254,7 +254,11 @@ BarWidget {
   implicitWidth: root.vertical ? root.barSize : trayContent.implicitWidth
   implicitHeight: root.vertical ? trayContent.implicitHeight : root.barSize
 
-  Component.onCompleted: revealProgress = drawerOpen ? 1 : 0
+  Component.onCompleted: {
+    revealProgress = drawerOpen ? 1 : 0
+    // Quickshell's watcher starts empty, so put the running tray items back.
+    Util.execArgv(["omarchy-tray-restore"])
+  }
 
   onDrawerOpenChanged: {
     revealAnimation.stop()

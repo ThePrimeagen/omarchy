@@ -1,0 +1,34 @@
+#!/bin/bash
+
+# omarchy:summary=Re-register running tray apps with a new StatusNotifierWatcher
+# omarchy:hidden=true
+
+# Quickshell's StatusNotifierWatcher keeps its registrations in memory, and
+# StatusNotifierItem clients register only when they start. After the shell
+# restarts, an app that did not notice the new watcher keeps running with its
+# icon lost until it is relaunched. Register the item names already on the
+# session bus with the fresh watcher.
+
+deadline=$((SECONDS + 5))
+until busctl --user --timeout=1 call org.freedesktop.DBus /org/freedesktop/DBus \
+  org.freedesktop.DBus NameHasOwner s org.kde.StatusNotifierWatcher 2>/dev/null | grep -qx "b true"; do
+  (( SECONDS < deadline )) || exit 0
+  sleep 0.1
+done
+
+busctl --user --timeout=1 --json=short call org.freedesktop.DBus /org/freedesktop/DBus \
+  org.freedesktop.DBus ListNames 2>/dev/null |
+  jq -r '.data[0][]' 2>/dev/null |
+  grep -E '^org\.(kde|freedesktop)\.StatusNotifierItem-' |
+  while IFS= read -r name; do
+    item=$name
+    while IFS= read -r path; do
+      busctl --user --timeout=1 call "$name" "$path" org.freedesktop.DBus.Properties \
+        Get ss org.kde.StatusNotifierItem Id >/dev/null 2>&1 || continue
+      [[ $path == /StatusNotifierItem ]] || item=$name$path
+      break
+    done < <(busctl --user --timeout=1 tree --list "$name" 2>/dev/null)
+    busctl --user --timeout=1 call org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+      org.kde.StatusNotifierWatcher RegisterStatusNotifierItem s "$item" >/dev/null 2>&1 || true
+  done
+exit 0
