@@ -34,7 +34,7 @@ start() {
 }
 
 # Hex pastes with a bare Ctrl+V, which terminals ignore, so take the transcript
-# and paste it the way SUPER + V does: Ctrl+Shift+V in terminals, Ctrl+V
+# and paste it the way SUPER + V does: Ctrl+Shift+V in terminals, Shift+Insert
 # elsewhere. Always send the stop: Hex
 # runs commands in order, but its status reports a recording only ~150ms after
 # it starts, so a quick push-to-talk tap would otherwise leave it recording.
