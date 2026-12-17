@@ -398,6 +398,15 @@ Item {
       icon: "\uf1ab",
       volatile: true,
       actionFor: function(value) { return "omarchy-language " + Util.shellQuote(value) }
+    },
+    // Browsers outside Omarchy's built-in list keep their desktop IDs. Only
+    // those are listed here; the built-in rows stay in JSONC so missing ones
+    // can still be installed.
+    "browsers": {
+      script: "current=$(omarchy-default-browser 2>/dev/null); IFS=: read -ra dirs <<<\"${XDG_DATA_HOME:-$HOME/.local/share}:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}\"; seen=' '; for dir in \"${dirs[@]}\"; do for file in \"$dir\"/applications/*.desktop; do [[ -r $file ]] || continue; id=${file##*/}; [[ $seen != *\" $id \"* ]] || continue; seen+=\"$id \"; case $id in omarchy-browser.desktop|chromium.desktop|google-chrome.desktop|brave-browser.desktop|brave-origin.desktop|microsoft-edge.desktop|firefox.desktop|zen.desktop|org.ladybird.Ladybird.desktop) continue ;; esac; name=''; mime=''; cmd=''; while IFS= read -r line || [[ -n $line ]]; do line=${line%$'\\r'}; case $line in Name=*) [[ -n $name ]] || name=${line#Name=} ;; MimeType=*) mime=${line#MimeType=} ;; Exec=*) cmd=${line#Exec=}; cmd=${cmd%% *} ;; esac; done <\"$file\"; [[ $mime == *x-scheme-handler/http* ]] && command -v \"$cmd\" >/dev/null 2>&1 || continue; printf '%s\\t%s\\t%s\\n' \"${name:-$id}\" \"$id\" \"$current\"; done; done",
+      icon: "",
+      volatile: true,
+      actionFor: function(value) { return "omarchy-default-browser " + Util.shellQuote(value) }
     }
   })
 

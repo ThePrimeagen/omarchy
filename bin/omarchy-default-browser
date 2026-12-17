@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # omarchy:summary=Set the default browser for Omarchy and XDG handlers
-# omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird]
+# omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|<desktop-id>]
 # omarchy:examples=omarchy default browser firefox | omarchy default browser brave
 
 installing=false
@@ -26,6 +26,12 @@ if (($# == 0)); then
   exit 0
 fi
 
+if [[ $1 == *.desktop ]]; then
+  env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser "$1" || exit 1
+  omarchy-notification-send -g 󰖟 "$(omarchy-i18n default.browserSet "${1%.desktop}")"
+  exit 0
+fi
+
 case "$1" in
 chromium) browser="chromium"; command="chromium"; desktop_id="chromium.desktop"; name="Chromium"; glyph= ;;
 chrome) browser="chrome"; command="google-chrome-stable"; desktop_id="google-chrome.desktop"; name="Chrome"; glyph=󰊯 ;;
@@ -36,7 +42,7 @@ firefox) browser="firefox"; command="firefox"; desktop_id="firefox.desktop"; nam
 zen) browser="zen"; command="zen-browser"; desktop_id="zen.desktop"; name="Zen"; glyph=󰖟 ;;
 ladybird) browser="ladybird"; command="ladybird"; desktop_id="org.ladybird.Ladybird.desktop"; name="Ladybird"; glyph= ;;
 *)
-  echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
+  echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird|desktop-id>"
   exit 1
   ;;
 esac

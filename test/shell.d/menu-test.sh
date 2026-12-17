@@ -556,3 +556,20 @@ rows=$(BOOT_BACKEND=limine CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/
 rows=$(BOOT_BACKEND=systemd-boot CALLS="$select_tmp/snapshot-calls" PATH="$select_tmp/snapshots:$PATH" bash -c "$snapshots_script")
 [[ $rows == $'Snapshot 12 (update)\t12\t' ]] || fail "on systemd-boot the Snapshots provider lists the entries" "$rows"
 pass "the Snapshots provider lists systemd-boot's entries and asks nothing of Limine"
+
+# The Browsers provider adds external desktop-ID browsers beside the built-in
+# rows, marks the current one, and leaves the built-in browsers to JSONC.
+browsers_script=$(node -e '
+  const src = require("fs").readFileSync(process.argv[1], "utf8")
+  process.stdout.write(JSON.parse(src.match(/"browsers": \{\s*script: ("(?:[^"\\]|\\.)*")/)[1]))
+' "$ROOT/shell/plugins/menu/Menu.qml")
+browsers_dir="$select_tmp/browsers"
+mkdir -p "$browsers_dir/data/applications" "$browsers_dir/system/applications"
+printf '#!/bin/bash\necho custom.desktop\n' >"$browsers_dir/omarchy-default-browser"
+chmod +x "$browsers_dir/omarchy-default-browser"
+printf '[Desktop Entry]\nName=Custom Browser\nExec=true %%U\nMimeType=x-scheme-handler/https;\n' >"$browsers_dir/data/applications/custom.desktop"
+printf '[Desktop Entry]\nName=Chromium\nExec=true %%U\nMimeType=x-scheme-handler/https;\n' >"$browsers_dir/system/applications/chromium.desktop"
+rows=$(XDG_DATA_HOME="$browsers_dir/data" XDG_DATA_DIRS="$browsers_dir/system" PATH="$browsers_dir:$PATH" bash -c "$browsers_script")
+[[ $rows == $'Custom Browser\tcustom.desktop\tcustom.desktop' ]] ||
+  fail "the Browsers provider lists external handlers and marks the current one" "$rows"
+pass "the Browsers provider lists external desktop-ID browsers"

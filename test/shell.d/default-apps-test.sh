@@ -363,6 +363,13 @@ omarchy-default-editor nvim
 [[ ! -s $install_log && ! -s $terminal_log ]] || fail "installed defaults skip installation"
 pass "installed defaults are selected immediately"
 
+omarchy-default-browser test-custom.desktop
+[[ $(omarchy-default-browser) == "test-custom.desktop" ]] ||
+  fail "an external desktop browser becomes the default"
+[[ ! -s $install_log && ! -s $terminal_log ]] ||
+  fail "selecting an external desktop browser skips installation"
+pass "external desktop browsers can be selected directly"
+
 # The bundled extensions reach each browser through copies taken at setup that
 # go stale when an extension or its id changes. Picking an installed Chrome
 # repairs its root-owned policy in a terminal where sudo can prompt; the other
