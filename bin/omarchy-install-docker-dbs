@@ -12,6 +12,8 @@ else
 fi
 
 if [[ -n $choices ]]; then
+  sudo systemctl enable --now docker.service
+
   for db in $choices; do
     echo "Installing $db..."
     case $db in
