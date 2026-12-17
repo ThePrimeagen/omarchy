@@ -30,9 +30,9 @@ assertEqual(dock.nearestEdge(800, 40, 1600, 1000, 'top'), 'left', "a dock dragge
 assertEqual(dock.nearestEdge(800, 40, 1600, 1000, ''), 'top', 'without a bar every edge is open to the dock')
 
 assertDeepEqual(
-  dock.pinnedIds({ pinned: ['chromium', 'org.gnome.Nautilus.desktop', 'chromium', ''] }, { pinned: ['spotify'] }),
-  ['chromium', 'org.gnome.Nautilus'],
-  'dock pins each desktop id once, without its .desktop suffix'
+  dock.pinnedIds({ pinned: ['chromium', 'org.telegram.desktop', 'chromium', ''] }, { pinned: ['spotify'] }),
+  ['chromium', 'org.telegram.desktop'],
+  'dock pins each desktop id once, keeping a .desktop component in the id'
 )
 assertDeepEqual(dock.pinnedIds({}, { pinned: ['spotify'] }), ['spotify'], 'dock falls back to the default pins')
 assertDeepEqual(dock.pinnedIds({ pinned: [] }, { pinned: ['spotify'] }), [], 'dock keeps an emptied pin list empty')
@@ -325,19 +325,19 @@ pass "dock visibility is set and read through omarchy-dock"
 default_pins=$(jq -r '.dock.pinned[]' "$ROOT/config/omarchy/shell.json" | paste -sd " ")
 [[ -n $default_pins && $(omarchy_dock pinned | paste -sd " ") == "$default_pins" ]] || fail "dock pins start from the defaults"
 omarchy_dock unpin spotify >/dev/null
-omarchy_dock pin com.example.App.desktop >/dev/null
-omarchy_dock pin com.example.App >/dev/null
+omarchy_dock pin org.telegram.desktop >/dev/null
+omarchy_dock pin org.telegram.desktop >/dev/null
 jq -e '
-  .dock.pinned[-1] == "com.example.App" and
+  .dock.pinned[-1] == "org.telegram.desktop" and
   (.dock.pinned | index("spotify")) == null and
-  (.dock.pinned | map(select(. == "com.example.App")) | length) == 1 and
+  (.dock.pinned | map(select(. == "org.telegram.desktop")) | length) == 1 and
   .dock.position == "left"
 ' "$home/.config/omarchy/shell.json" >/dev/null ||
   fail "dock pins and unpins apps once each" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pins and unpins apps through omarchy-dock"
 
-omarchy_dock pinned signal chromium.desktop signal >/dev/null
-[[ $(omarchy_dock pinned | paste -sd ' ') == "signal chromium" ]] ||
+omarchy_dock pinned signal org.telegram.desktop signal >/dev/null
+[[ $(omarchy_dock pinned | paste -sd ' ') == "signal org.telegram.desktop" ]] ||
   fail "dock pin order is set in one go" "$(cat "$home/.config/omarchy/shell.json")"
 pass "dock pin order is set through omarchy-dock pinned"
 

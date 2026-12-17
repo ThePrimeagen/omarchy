@@ -100,7 +100,7 @@ cmd_pinned() {
 
 desktop_id() {
   (( $# == 1 )) || fail "takes a single desktop id"
-  local id="${1%.desktop}"
+  local id="$1"
   [[ -n $id ]] || fail "desktop id must not be empty"
   printf '%s\n' "$id"
 }
