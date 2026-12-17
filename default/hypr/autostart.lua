@@ -15,6 +15,8 @@ hl.on("hyprland.start", function()
   -- Export Wayland/Hyprland runtime vars to systemd and D-Bus so
   -- omarchy-system-session wait-ready can release graphical-session.target.
   hl.exec_cmd("omarchy-system-session finalize")
+  -- Re-arm persisted reminders and fire any that came due while the machine was off.
+  hl.exec_cmd("omarchy-reminder restore")
 
   local home = os.getenv("HOME")
   if not home or not regular_file_exists(home .. "/.local/state/omarchy/done/first-run-user") then

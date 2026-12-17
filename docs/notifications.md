@@ -224,15 +224,14 @@ Everything goes through the same sender contract, so the pieces are small:
 
 Reminders ride on notifications rather than being their own daemon.
 `bin/omarchy-reminder <minutes> [message]` creates a transient systemd user
-timer via `systemd-run --user --collect --on-active=<minutes>m` under the
+timer via `systemd-run --user --collect --on-active=<seconds>s` under the
 unit name `omarchy-reminder-<minutes>m-<epoch>`; the timer's payload sends the
 reminder toast, deletes its message file, and refreshes the bar indicator.
-Custom messages are stashed in `$XDG_RUNTIME_DIR/omarchy-reminders/<unit>.message`
-since a unit name cannot carry arbitrary text. `--collect` means fired timers
-leave nothing behind.
+Each reminder stores its message (empty for the default label) in
+`${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/reminders/<unit>.message` since a unit name cannot carry arbitrary text. `--collect` means fired timers leave nothing behind.
 
-The state therefore lives entirely in systemd: `show` and `clear` enumerate
-`systemctl --user list-timers "omarchy-reminder-*.timer"` — `show` as a
+`omarchy-reminder restore`, run from Hyprland's autostart, re-arms stored future reminders and fires overdue ones once notifications are ready.
+`show` and `clear` enumerate `systemctl --user list-timers "omarchy-reminder-*.timer"` — `show` as a
 summary toast, `show --json` as the JSON the bar's Reminder indicator polls
 (refreshed by the same `omarchy-shell -q omarchy.indicators refresh` call the
 timers and mutations make). `omarchy-reminder -i` summons the

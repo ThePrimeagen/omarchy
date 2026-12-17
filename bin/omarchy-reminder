@@ -4,10 +4,13 @@
 # omarchy:subcommand=<minutes> [message] — Remind after the given number of minutes
 # omarchy:subcommand=-i|--interactive — Ask for the minutes and message
 # omarchy:subcommand=show [-j|--json] — Show the pending reminders
+# omarchy:subcommand=restore — Re-arm saved reminders after login
 # omarchy:subcommand=clear — Cancel all pending reminders
 # omarchy:examples=omarchy reminder -i | omarchy reminder 5 | omarchy reminder 30 "Check the oven" | omarchy reminder show | omarchy reminder show --json | omarchy reminder clear
 
 set -euo pipefail
+
+reminder_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/reminders"
 
 format_remaining() {
   local seconds=$1
@@ -22,6 +25,14 @@ format_remaining() {
     omarchy-i18n reminder.durationSeconds "$remainder"
   fi
   echo
+}
+
+schedule_reminder() {
+  local unit=$1 delay=$2 message_file=$3 minutes=$4 message=""
+  [[ -f $message_file ]] && message=$(<"$message_file")
+  [[ -n $message ]] || message=$(omarchy-i18n --count "$minutes" reminder.minutesUp "$minutes")
+  systemd-run --user --quiet --collect --on-active="${delay}s" --unit="$unit" \
+    bash -c 'until omarchy-notification-wait && omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; do sleep 5; done; rm -f "$2"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file"
 }
 
 active_reminder_timers() {
@@ -48,7 +59,6 @@ open_interactive() {
 
 show_reminders() {
   local timer next remaining reminder reminder_minutes body=""
-  local reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
   local reminder_message=""
   local now=$(date +%s)
 
@@ -73,7 +83,6 @@ show_reminders() {
 
 show_json() {
   local timer next remaining reminder reminder_minutes unit reminder_message label item_json reminders_json="[]"
-  local reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
   local now=$(date +%s)
   local count=0
   local tooltip
@@ -119,7 +128,6 @@ show_json() {
 
 clear_reminders() {
   local units
-  local reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
 
   units=$(systemctl --user list-timers --all --no-legend --no-pager "omarchy-reminder-*.timer" 2>/dev/null | awk '{ print $(NF - 1), $NF }')
 
@@ -132,10 +140,30 @@ clear_reminders() {
   omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.cleared)"
 }
 
+restore_reminders() {
+  local file unit rest minutes set_at due now
+  [[ -d $reminder_dir ]] || return 0
+  now=$(date +%s)
+  for file in "$reminder_dir"/omarchy-reminder-*.message; do
+    [[ -f $file ]] || continue
+    unit=$(basename "$file" .message)
+    rest=${unit#omarchy-reminder-}
+    minutes=${rest%%m-*}
+    set_at=${rest##*-}
+    [[ $minutes =~ ^[0-9]+$ && $set_at =~ ^[0-9]+$ ]] || continue
+    systemctl --user is-active --quiet "$unit.timer" && continue
+    due=$((set_at + 10#$minutes * 60))
+    ((due > now)) || due=$((now + 1))
+    schedule_reminder "$unit" "$((due - now))" "$file" "$minutes" || true
+  done
+  refresh_indicator
+}
+
 usage() {
   echo "Usage: omarchy-reminder [-i|--interactive]"
   echo "       omarchy-reminder <minutes> [message]"
   echo "       omarchy-reminder show [-j|--json]"
+  echo "       omarchy-reminder restore"
   echo "       omarchy-reminder clear"
 }
 
@@ -159,6 +187,10 @@ show | list)
   esac
   exit 0
   ;;
+restore)
+  restore_reminders
+  exit 0
+  ;;
 clear)
   clear_reminders
   exit 0
@@ -167,35 +199,29 @@ esac
 
 minutes=${1:-}
 shift || true
-message="$*"
-custom_message="$message"
+custom_message="$*"
 
 if [[ -z $minutes ]] || [[ ! $minutes =~ ^[0-9]+$ ]] || ((minutes == 0)); then
   usage
   exit 1
 fi
 
-if [[ -z $message ]]; then
-  message=$(omarchy-i18n --count "$minutes" reminder.minutesUp "$minutes")
-fi
-
 set_at=$(date +%s)
 remind_at=$(date -d "+${minutes} minutes" +%H:%M)
 unit="omarchy-reminder-${minutes}m-$set_at"
-reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
 message_file="$reminder_dir/$unit.message"
 confirmation=$(omarchy-i18n reminder.willRemindAt "$remind_at")
 confirmation_title=$(omarchy-i18n --count "$minutes" reminder.setForMinutes "$minutes")
 
+umask 077
 mkdir -p "$reminder_dir"
+printf "%s" "$custom_message" >"$message_file"
 
 if [[ -n $custom_message ]]; then
-  printf "%s" "$custom_message" >"$message_file"
   confirmation_title=$(omarchy-i18n --count "$minutes" reminder.customInMinutes "$custom_message" "$minutes")
 fi
 
-systemd-run --user --quiet --collect --on-active="${minutes}m" --unit="$unit" \
-  bash -c 'omarchy-notification-send -g 󰢌 "$(omarchy-i18n reminder.title)" "$1"; rm -f "$2"; omarchy-shell -q omarchy.indicators refresh >/dev/null 2>&1 || true' bash "$message" "$message_file"
+schedule_reminder "$unit" "$((10#$minutes * 60))" "$message_file" "$minutes"
 
 refresh_indicator
 omarchy-notification-send -g 󰢌 "$confirmation_title" "$confirmation"
