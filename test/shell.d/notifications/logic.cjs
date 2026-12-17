@@ -434,6 +434,18 @@ for (const completion of ['onLoaded', 'onSaved']) { // A failure stays pending t
   assert.deepEqual(calls, ['hl.dsp.focus({window = hl.get_window("address:0x123abc")})'])
 }
 
+{ // An Edge PWA window carries no host in its class, so a browser title matches it.
+  const windows = ['msedge-ompifgpmddkgmclendfeacglnodjjndh-Default', 'foot']
+    .map((c, i) => ({ lastIpcObject: { class: c, title: 'Microsoft Teams', address: '0x' + (i + 1), pid: 0, focusHistoryID: i } }))
+  const s = runIn({ Hyprland: { toplevels: { values: windows } } },
+    'openWindows', 'mostRecent', 'wordIn', 'brandsOf', 'windowsForSource', 'windowForSource')
+  s.genericLabels = vm.runInContext(source.match(/readonly property var genericLabels:\s*(\(\{[^]*?\}\))/)[1], s)
+  for (const prop of ['browserClasses', 'browserSuffix'])
+    s[prop] = vm.runInContext(source.match(new RegExp('readonly property var ' + prop + ':\\s*(/[^\\n]+/)'))[1], s)
+  assert.equal(s.windowForSource('teams.cloud.microsoft').wmClass,
+    'msedge-ompifgpmddkgmclendfeacglnodjjndh-Default')
+}
+
 { // An app name of several words finds the class that ends in them, and only that.
   // The decoy was focused last, so it would win any match it wrongly made.
   const windows = ['telegram-desktop-notes', 'org.telegram.desktop', 'brave-browser', 'desktop']
