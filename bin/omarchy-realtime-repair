@@ -226,6 +226,15 @@ repair_machine() {
   sudo -n rm -f "$pending" || fail "Could not record the realtime repair"
 }
 
+# EasyEffects treats a lost PipeWire connection as fatal and aborts, and its
+# autostart unit does not restart it, so a PipeWire restart while it runs
+# leaves it stopped and its sink gone.
+easyeffects_running() {
+  pgrep -u "$(id -u)" -x easyeffects >/dev/null 2>&1 ||
+    systemctl --user is-active --quiet easyeffects.service 2>/dev/null ||
+    pactl list sinks short 2>/dev/null | awk '{ print $2 }' | grep -qx easyeffects_sink
+}
+
 # A portal whose one read of rtkit failed hands out zeros with rtkit
 # installed too, and Flatpak apps still take them from it.
 raise_own_zero_budgets() {
@@ -264,8 +273,15 @@ repair_own_session() {
   pipewire=$(systemctl --user show -p MainPID --value pipewire.service) ||
     fail "Could not read PipeWire's main process"
   if [[ $pipewire =~ ^[1-9][0-9]*$ && ! $(ps -L -o cls= -p "$pipewire") =~ RR|FF ]]; then
-    systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
-      fail "Could not restart the audio units"
+    if easyeffects_running; then
+      # PipeWire asks rtkit for realtime priority only at startup, so let the
+      # next reboot start it realtime instead of killing EasyEffects now.
+      omarchy-state set reboot-required
+      echo "EasyEffects is running; reboot to let PipeWire start with realtime priority"
+    else
+      systemctl --user try-restart pipewire.service pipewire-pulse.service wireplumber.service ||
+        fail "Could not restart the audio units"
+    fi
   fi
 }
 
