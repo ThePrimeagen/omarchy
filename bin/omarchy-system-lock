@@ -5,12 +5,39 @@
 # omarchy:name=lock
 # omarchy:examples=omarchy system lock
 
+report_failure() {
+  printf 'omarchy-system-lock: %s\n' "$1" >&2
+  omarchy-notification-send -u critical -g 󰌾 \
+    "$(omarchy-i18n lock.failed)" "$2" >/dev/null 2>&1 || true
+  exit 1
+}
+
 # Tiny has no lock screen (it's the shell's), so locking signs out: boot signs
 # in by itself only once, so the login screen then asks for the password.
 if [[ ${OMARCHY_TINY:-} == "1" ]]; then
   omarchy-system logout
 else
-  omarchy-shell lock lock >/dev/null
+  reply=$(omarchy-shell lock lock 2>/dev/null) || reply=""
+  case $reply in
+    ok) ;;
+    missing-pam)
+      report_failure "lock screen authentication is not configured; run omarchy-apply-lock" \
+        "$(omarchy-i18n lock.missingPam)"
+      ;;
+    *)
+      report_failure "the shell refused the lock request (${reply:-no reply})" \
+        "$(omarchy-i18n lock.failedBody)"
+      ;;
+  esac
+
+  # The shell accepts the request before the compositor secures the session, so
+  # wait briefly for the lock to actually take hold.
+  deadline=$((SECONDS + 5))
+  while ! omarchy-shell lock status 2>/dev/null | jq -e '.secure == true' >/dev/null 2>&1; do
+    (( SECONDS < deadline )) ||
+      report_failure "the shell did not secure the session" "$(omarchy-i18n lock.unlockedTimeout 5000)"
+    sleep 0.1
+  done
 fi
 
 # Set keyboard layout to default (first layout)

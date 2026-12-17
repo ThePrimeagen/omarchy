@@ -11,12 +11,26 @@ mock_bin="$tmpdir/bin"
 call_log="$tmpdir/calls"
 mkdir -p "$mock_bin"
 
-for command in omarchy-shell hyprctl pkill; do
+for command in hyprctl pkill omarchy-notification-send; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 printf '%s %s\n' "$(basename "$0")" "$*" >>"$CALL_LOG"
 SH
 done
+
+cat >"$mock_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s %s\n' "$(basename "$0")" "$*" >>"$CALL_LOG"
+case $* in
+  "lock lock") printf 'ok\n' ;;
+  "lock status") printf '{"secure":true}\n' ;;
+esac
+SH
+
+cat >"$mock_bin/omarchy-i18n" <<'SH'
+#!/bin/bash
+printf '%s' "$1"
+SH
 
 # A screensaver that does not exit within its second.
 cat >"$mock_bin/timeout" <<'SH'
@@ -88,3 +102,25 @@ done
 [[ -f $fallback_lock && ! -L $fallback_lock ]] || fail "1Password lock is created in /tmp/omarchy-\$EUID"
 [[ $(stat -c %a "/tmp/omarchy-$EUID") == "700" ]] || fail "fallback lock directory is mode 700"
 pass "1Password lock uses the private per-UID directory when XDG_RUNTIME_DIR is unset"
+
+# A missing PAM configuration or any other refusal fails non-zero instead of
+# leaving the session unlocked, and raises a critical notification.
+for case in missing-pam:lock.missingPam failed:lock.failedBody; do
+  shell_reply=${case%%:*}
+  body_key=${case#*:}
+  cat >"$mock_bin/omarchy-shell" <<SH
+#!/bin/bash
+printf '%s %s\n' "\$(basename "\$0")" "\$*" >>"\$CALL_LOG"
+[[ \$* == "lock lock" ]] && printf '%s\n' "$shell_reply"
+SH
+  chmod +x "$mock_bin/omarchy-shell"
+  : >"$call_log"
+  if reply=$(PATH="$mock_bin:$PATH" CALL_LOG="$call_log" "$ROOT/bin/omarchy-system-lock" 2>&1); then
+    fail "system lock fails when the shell answers $shell_reply" "$reply"
+  fi
+  [[ $shell_reply != "missing-pam" || $reply == *omarchy-apply-lock* ]] ||
+    fail "system lock explains how to restore the lock screen configuration" "$reply"
+  rg -q "^omarchy-notification-send -u critical .* $body_key\$" "$call_log" ||
+    fail "system lock raises a critical notification for $shell_reply" "$(<"$call_log")"
+done
+pass "system lock fails loudly when the shell refuses to lock the session"

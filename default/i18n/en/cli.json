@@ -237,6 +237,9 @@
   "hibernate.wifiCancelledTitle": "Hibernation cancelled",
   "hibernate.wifiCancelledBody": "The Wi-Fi driver could not be unloaded, and waking with it loaded can hang this Mac. Try again in a moment.",
   "lock.didNotLock": "Screen did not lock before suspend",
+  "lock.failed": "Screen did not lock",
+  "lock.failedBody": "The shell refused the lock request.",
+  "lock.missingPam": "Lock screen authentication is not configured. Run omarchy-apply-lock to restore it.",
   "lock.unlockedNoLockScreen": "The session was left unlocked (no lock screen is configured).",
   "lock.unlockedTimeout": "The session was left unlocked (the shell did not secure the session within %1ms).",
   "migrate.clickToRun": {
