@@ -272,6 +272,11 @@ case "$action" in
       updates["$key"]="$val"
     done
 
+    if ! tuning_match >/dev/null; then
+      echo "No camera tuning matches this laptop." >&2
+      exit 1
+    fi
+
     mkdir -p "$(dirname "$override_file")"
     tmp="$(mktemp)"
     trap 'rm -f "$tmp"' EXIT
@@ -303,6 +308,10 @@ case "$action" in
     ;;
 
   reset)
+    if ! tuning_match >/dev/null; then
+      echo "No camera tuning matches this laptop." >&2
+      exit 1
+    fi
     rm -f "$override_file"
     echo "Cleared user overrides ($override_file)."
     exec "$0" on --live
@@ -316,7 +325,7 @@ case "$action" in
 
     selected="$(tuning_match)" || {
       echo "No camera tuning matches this laptop."
-      exit 0
+      exit "$live"
     }
 
     unset description camera_dt_node card_label brightness warmth tint

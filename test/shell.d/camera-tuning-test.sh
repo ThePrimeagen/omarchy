@@ -117,6 +117,10 @@ python3 -m py_compile "$ROOT/bin/omarchy-camera-relay-daemon" || fail "omarchy-c
 ! MOCK_DT_MATCH="other,board" run_tuning match >/dev/null || fail "match fails on unrelated boards"
 out="$(MOCK_DT_MATCH="other,board" run_tuning on)"
 [[ $out == *"No camera tuning matches"* ]] || fail "on is a no-op on unrelated boards"
+! MOCK_DT_MATCH="other,board" run_tuning on --live 2>/dev/null || fail "on --live fails on unrelated boards"
+! MOCK_DT_MATCH="other,board" run_tuning set gamma=1.2 2>/dev/null || fail "set fails on unrelated boards"
+! MOCK_DT_MATCH="other,board" run_tuning reset 2>/dev/null || fail "reset fails on unrelated boards"
+[[ ! -e $work/config/omarchy/camera.conf ]] || fail "failed set does not write camera.conf"
 
 # 3. BlueChip matches and 'on' installs env + user units + restarts wireplumber once
 matched="$(run_tuning match)"
