@@ -77,6 +77,8 @@ Three kinds of notification get through Do Not Disturb and fullscreen silencing:
 - urgency critical *and* `app_name` = `notify-send`: bare-CLI emergency alerts. Critical alone is not enough, because chat apps use it to force visibility under their own app name.
 - a detected verification code: it was asked for a moment ago and expires in minutes.
 
+A screenshot confirmation from `app_name` = `omasnap` gets through fullscreen silencing, since the user just asked for the capture, but not Do Not Disturb.
+
 Silenced notifications are recorded in history, so `showHistory` can put them back on screen. Ephemeral ones (the `transient` hint, or `app_name` `notify-send`/`omarchy-action`) are dropped.
 
 ## Appearance

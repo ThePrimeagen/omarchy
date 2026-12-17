@@ -14,6 +14,12 @@ function bypassesQuiet(row) {
   return app === "notify-send" && Number(row.urgency) === CRITICAL
 }
 
+// Omasnap's screenshot confirmation is for a capture the user just took, so a
+// fullscreen window must not hide it. Do Not Disturb still silences it.
+function bypassesFullscreen(row) {
+  return String((row && row.app) || "") === "omasnap"
+}
+
 // The buttons a card offers, in the order it draws them and the number keys
 // count them: copying each code it found, then an Omarchy sender's --action
 // buttons, then the sender's own actions. A code's label is left to the card,
@@ -46,6 +52,7 @@ function isEphemeral(row) {
 function quietReason(row, doNotDisturb, fullscreen) {
   if (!doNotDisturb && !fullscreen) return ""
   if (bypassesQuiet(row)) return ""
+  if (!doNotDisturb && bypassesFullscreen(row)) return ""
   if (String((row && row.code) || "")) return ""
   return doNotDisturb ? "silenced" : "fullscreen"
 }
