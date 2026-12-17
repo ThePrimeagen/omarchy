@@ -21,7 +21,10 @@ if o.preinstalled_bindings_enabled() then
   end
   o.bind("SUPER + SHIFT + O", "Obsidian", { launch = "obsidian", focus = "^obsidian$" })
   o.bind("SUPER + SHIFT + W", "Omawrite", { launch = "omawrite" })
-  o.bind("SUPER + SHIFT + " .. keyboard.key("SLASH"), "Passwords", { omarchy = "1password" })
+  local slash = keyboard.key("SLASH")
+  if slash then
+    o.bind("SUPER + SHIFT + " .. slash, "Passwords", { omarchy = "1password" })
+  end
 
   -- Hotkeys for apps and web apps whose services depend on the region
   -- (docs/regions.md).

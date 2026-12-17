@@ -80,6 +80,11 @@ function keyboard.key(keysym)
   local variant = (selected.XKBVARIANT or ""):match("^[^,]*")
   local symbol = needs_shift[keysym]
 
+  -- On bépo / is the 9 key, which the workspace bindings already claim.
+  if keysym == "SLASH" and variant:find("bepo") then
+    return false
+  end
+
   if symbol and symbol.layouts:find(" " .. layout .. " ", 1, true) and not moves_letters(variant)
     and (layout ~= "rs" or (variant:match("^latin") and not variant:match("^latinunicode"))) then
     return "code:" .. symbol.code

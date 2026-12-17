@@ -251,7 +251,11 @@ passwords_key() {
 }
 [[ $(passwords_key us "") == "SUPER + SHIFT + SLASH" ]] || fail "/ binds stay on / where it types without Shift" "$(passwords_key us "")"
 [[ $(passwords_key dk "") == "SUPER + SHIFT + code:61" ]] || fail "/ binds move to the key left of right Shift where / needs Shift" "$(passwords_key dk "")"
-[[ $(passwords_key fr bepo) == "SUPER + SHIFT + SLASH" ]] || fail "/ binds never move onto a letter" "$(passwords_key fr bepo)"
+[[ -z $(passwords_key fr bepo) ]] || fail "/ binds stay unbound where / is workspace 9" "$(passwords_key fr bepo)"
+bepo_output=$(run_omarchy_bindings "$tmpdir/layout-fr-bepo")
+if grep -Eq $'\t(Monitor scaling|Passwords)' <<<"$bepo_output"; then
+  fail "/ binds stay unbound where / is workspace 9"
+fi
 [[ $(passwords_key rs latin) == "SUPER + SHIFT + code:61" ]] || fail "/ binds move to the key left of right Shift on Serbian Latin" "$(passwords_key rs latin)"
 [[ $(passwords_key "rs,us" ",dvorak") == "SUPER + SHIFT + SLASH" ]] || fail "/ binds stay on / when Serbian Cyrillic promotes US Dvorak" "$(passwords_key "rs,us" ",dvorak")"
 pass "/ binds follow the leading keyboard layout"

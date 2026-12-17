@@ -108,5 +108,7 @@ for index = 1, 5 do
 end
 
 local slash = keyboard.key("SLASH")
-o.bind("SUPER + " .. slash, "Monitor scaling up", "omarchy-hyprland-monitor-scaling up")
-o.bind("SUPER + ALT + " .. slash, "Monitor scaling down", "omarchy-hyprland-monitor-scaling down")
+if slash then
+  o.bind("SUPER + " .. slash, "Monitor scaling up", "omarchy-hyprland-monitor-scaling up")
+  o.bind("SUPER + ALT + " .. slash, "Monitor scaling down", "omarchy-hyprland-monitor-scaling down")
+end
