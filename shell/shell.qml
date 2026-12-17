@@ -1761,7 +1761,7 @@ ShellRoot {
       shell.pluginReloadPending = true
       return
     }
-    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
+    shell.pluginRegistry.cacheEpoch++
     shell.pluginRegistry.rescan()
   }
 

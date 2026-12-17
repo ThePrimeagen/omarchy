@@ -28,6 +28,9 @@ QtObject {
   // { pluginId: manifest } — manifests have source/trust metadata stamped in.
   property var installedPlugins: ({})
   property int registryRevision: 0
+  // Qt caches compiled QML per URL and exposes no QML API to clear it. A full
+  // plugin reload bumps this epoch so reloaded entry points get a fresh URL.
+  property int cacheEpoch: 0
   property bool scanning: false
   property bool rescanQueued: false
   property bool destroying: false
@@ -138,7 +141,8 @@ QtObject {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
     }
-    return Util.fileUrl(resolved)
+    var url = Util.fileUrl(resolved)
+    return registry.cacheEpoch > 0 ? url + "?v=" + registry.cacheEpoch : url
   }
 
   // Enabled = the plugin id is referenced somewhere in shell.json. That can
