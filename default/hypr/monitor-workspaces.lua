@@ -455,6 +455,48 @@ function M.focus(slot, monitor_name)
   end, "o.workspaces.focus(" .. slot .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
 end
 
+-- The workspace a gesture steps to from what the focused monitor shows. It
+-- stays in the monitor's block, and past its outermost occupied slot allows at
+-- most one empty workspace so a reverse swipe lands on a window.
+function M.gesture_workspace(step)
+  local monitor = hl.get_active_monitor()
+  if not monitor then
+    return nil
+  end
+
+  local block = assign(connected())[monitor.name]
+  if not block then
+    return nil
+  end
+
+  local active = monitor.active_workspace
+  local slot = 1
+  if regular(active) and block_of_id(active.id) == block then
+    slot = active.id - block * SLOTS
+  end
+
+  local target = slot + step
+  local highest, lowest = 0, SLOTS + 1
+  for _, workspace in ipairs(hl.get_workspaces()) do
+    if regular(workspace) and block_of_id(workspace.id) == block and (workspace.windows or 0) > 0 then
+      local occupied = workspace.id - block * SLOTS
+      if occupied > highest then highest = occupied end
+      if occupied < lowest then lowest = occupied end
+    end
+  end
+
+  if step > 0 and highest > 0 and slot >= highest + 1 then
+    target = slot
+  elseif step < 0 and lowest <= SLOTS and slot <= lowest - 1 then
+    target = slot
+  end
+
+  target = math.max(1, math.min(SLOTS, target))
+  local id = block * SLOTS + target
+  reclaim(monitor, id)
+  return tostring(id)
+end
+
 -- Move the active window to a slot on the focused monitor, following it unless
 -- `follow` is false.
 function M.move_window(slot, follow)

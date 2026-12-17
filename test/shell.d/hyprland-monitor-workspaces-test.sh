@@ -358,6 +358,37 @@ check(o.bind_expressions[m.focus(2, "DP-1")] == "o.workspaces.focus(2, \"DP-1\")
 ' || fail "Super + N acts on the focused monitor's own workspaces"
 pass "Super + N acts on the focused monitor's own workspaces"
 
+run_lua gesture '
+plug("eDP-1", 0, "Panel", 1)
+plug("DP-1", 1, "LG", 11)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+window("0xa", 5)
+hl.dispatch(hl.dsp.focus({ workspace = "5" }))
+check(m.gesture_workspace(1) == "6", "a right swipe may open one empty workspace past the last window")
+hl.dispatch(hl.dsp.focus({ workspace = "6" }))
+check(m.gesture_workspace(1) == "6", "a second right swipe stays on that one empty workspace")
+check(m.gesture_workspace(-1) == "5", "a left swipe returns from the empty workspace to the window")
+
+window("0xb", 10)
+hl.dispatch(hl.dsp.focus({ workspace = "10" }))
+check(m.gesture_workspace(1) == "10", "a right swipe on the last slot stays in the monitor block")
+window("0xc", 1)
+hl.dispatch(hl.dsp.focus({ workspace = "1" }))
+check(m.gesture_workspace(-1) == "1", "a left swipe on the first slot stays in the monitor block")
+
+world.focused = "DP-1"
+window("0xd", 11)
+hl.dispatch(hl.dsp.focus({ workspace = "11" }))
+check(m.gesture_workspace(-1) == "11", "a left swipe on the second monitor does not cross into the first block")
+window("0xe", 20)
+hl.dispatch(hl.dsp.focus({ workspace = "20" }))
+check(m.gesture_workspace(1) == "20", "a right swipe on the second monitor does not cross into the third block")
+' || fail "gestures stay in the focused monitor's block and open at most one empty workspace"
+pass "gestures stay in the focused monitor's block and open at most one empty workspace"
+
 run_lua reclaim '
 plug("eDP-1", 0, "Panel", 1)
 plug("DP-1", 1, "LG", 11)
