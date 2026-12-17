@@ -52,6 +52,16 @@ HOME="$test_home" omarchy-toggle-bar off
 [[ ! -f $bar_flag ]] || fail "bar off disables bar-off toggle"
 pass "bar off disables bar-off toggle"
 
+fail_bin="$TMPDIR/fail-bin"
+mkdir -p "$fail_bin"
+printf '#!/bin/bash\nexit 1\n' >"$fail_bin/omarchy-toggle"
+printf '#!/bin/bash\nexit 0\n' >"$fail_bin/omarchy-shell"
+chmod +x "$fail_bin/omarchy-toggle" "$fail_bin/omarchy-shell"
+status=0
+PATH="$fail_bin:$PATH" omarchy-toggle-bar on >/dev/null 2>&1 || status=$?
+(( status != 0 )) || fail "bar toggle returns the flag update failure"
+pass "bar toggle returns the flag update failure"
+
 # The gaps half of full screen copies a flag file in and reloads Hyprland, so
 # give it this checkout to copy from and a hyprctl that answers without a
 # compositor.
