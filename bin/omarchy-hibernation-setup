@@ -156,7 +156,9 @@ rebuild_renamed_resume_device() {
   return 1
 }
 
-# Check if hibernation is already configured
+# Check if hibernation is already configured. --force rebuilds the boot image
+# even when the hook is already present, so an image left without the resume
+# hook (for example by a snapshot rollback) is repaired.
 if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; then
   # Fix empty resume_offset if btrfs map-swapfile failed during initial setup
   RESUME_PARAMS=$(omarchy-boot-cmdline get resume)
@@ -165,10 +167,15 @@ if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; 
     if [[ -n $RESUME_OFFSET ]]; then
       echo "Fixing empty resume_offset ($RESUME_OFFSET)"
       sudo omarchy-boot-cmdline set resume "$RESUME_PARAMS$RESUME_OFFSET"
-      if ! $NO_REBUILD; then
+      if ! $NO_REBUILD && ! $FORCE; then
         sudo omarchy-boot-rebuild
       fi
     fi
+  fi
+
+  # The pending marker makes a forced rebuild retry on the next run if it fails.
+  if $FORCE && ! $NO_REBUILD; then
+    sudo install -Dm644 /dev/null "$RESUME_REBUILD_PENDING" || exit 1
   fi
 
   # After the offset repair, which leaves the device as it found it.
@@ -180,6 +187,8 @@ if [[ -f $MKINITCPIO_CONF ]] && grep -q "^HOOKS+=(resume)$" "$MKINITCPIO_CONF"; 
   fi
   if ! $NO_REBUILD && ! kernel_allows_hibernation; then
     echo "Hibernation is unavailable with the running kernel; resume configuration remains in place" >&2
+  elif $FORCE && ! $NO_REBUILD; then
+    echo "Rebuilt the boot image for hibernation"
   else
     echo "Hibernation is already set up"
   fi

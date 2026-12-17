@@ -99,14 +99,17 @@ SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "unavailable hibernation 
   fail "an unavailable kernel state is reported before fresh setup changes anything" "$(<"$rtmp/out")"
 pass "an unavailable kernel state is reported before fresh setup changes anything"
 
-# A pending resume repair still matters when the next boot uses another kernel.
-machine 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"'
-printf 'freeze mem\n' >"$rtmp/sys/state"
-SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup || fail "configured resume repair on a kernel without hibernation" "$(<"$rtmp/out")"
-[[ $(<"$rtmp/out") == *"Hibernation is unavailable with the running kernel"* &&
-  $(<"$rtmp/out") != *"Hibernation is already set up"* &&
-  $(<"$drop_in") == "$uuid_line" && $(<"$rtmp/rebuilds") == "$uuid_line" ]] ||
-  fail "configured hibernation reports unavailability without skipping resume repair" "$(<"$rtmp/out")"
+# A pending resume repair still matters when the next boot uses another kernel,
+# including when --force asks for the boot image to be rebuilt.
+for args in "" --force; do
+  machine 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"'
+  printf 'freeze mem\n' >"$rtmp/sys/state"
+  SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup $args || fail "configured resume repair on a kernel without hibernation ($args)" "$(<"$rtmp/out")"
+  [[ $(<"$rtmp/out") == *"Hibernation is unavailable with the running kernel"* &&
+    $(<"$rtmp/out") != *"Hibernation is already set up"* &&
+    $(<"$drop_in") == "$uuid_line" && $(<"$rtmp/rebuilds") == "$uuid_line" ]] ||
+    fail "configured hibernation reports unavailability without skipping resume repair ($args)" "$(<"$rtmp/out")"
+done
 pass "configured hibernation reports unavailability without skipping resume repair"
 
 # A kernel name such as nvme0n1p2 follows probe order, so with two NVMe disks it
@@ -182,6 +185,19 @@ for line in 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242
   (( $(wc -l <"$rtmp/rebuilds") == builds )) || fail "a second rerun leaves a renamed drop-in alone"
 done
 pass "a rerun renames a kernel-name resume device once"
+
+# --force reruns setup even when the hook is already present, so a boot image
+# replaced without the resume hook is rebuilt, even if the swapfile lookup fails.
+machine 'KERNEL_CMDLINE[default]+=" resume=/dev/nvme1n1p2 resume_offset=4242"'
+LOOKUP=fail SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "forced setup on a configured machine with a failed lookup" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") != *"Hibernation is already set up"* && $(<"$drop_in") == "$uuid_line" && $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] ||
+  fail "forced setup repairs a configured machine when the swapfile lookup fails" "$(cat "$rtmp/rebuilds" "$rtmp/out")"
+pass "forced setup repairs a configured machine when the swapfile lookup fails"
+machine "$uuid_line"
+SWAP_SOURCE="/dev/nvme0n1p2[/@]" setup --force || fail "forced setup on a configured machine" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/out") != *"Hibernation is already set up"* && $(tail -n1 "$rtmp/rebuilds") == "$uuid_line" ]] ||
+  fail "forced setup rebuilds the boot image on a configured machine" "$(cat "$rtmp/rebuilds" "$rtmp/out")"
+pass "forced setup rebuilds the boot image on a configured machine"
 
 # If a kernel's image is not rebuilt, or the rebuild is interrupted, the drop-in
 # is already renamed; the next run sees the pending rebuild and does it, once.
