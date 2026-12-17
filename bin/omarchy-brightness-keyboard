@@ -11,6 +11,14 @@ fi
 
 direction="${1:-up}"
 
+case "$direction" in
+  up|down|cycle|off|restore) ;;
+  *)
+    echo "usage: omarchy-brightness-keyboard [--no-osd] <up|down|cycle|off|restore>" >&2
+    exit 2
+    ;;
+esac
+
 # Find keyboard backlight device (look for *kbd_backlight* pattern in leds class).
 device=""
 for candidate in /sys/class/leds/*kbd_backlight*; do
