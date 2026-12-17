@@ -27,7 +27,7 @@ If you actually need the password itself, `omarchy network password <interface>`
 
 For eduroam or work Wi-Fi, follow your institution's Linux setup instructions. Use the connection profile it provides, or configure the authentication method, trusted certificate, and server name it specifies in NetworkManager.
 
-The Omarchy network panel and its Wi-Fi command can create a PEAP/MSCHAPv2 profile from a username and passphrase. Both leave the server certificate settings blank, so your computer cannot verify the network belongs to your institution.
+The Omarchy network panel and its Wi-Fi command can create a PEAP/MSCHAPv2 profile from a username and passphrase. Both validate the server certificate against the system CA bundle by default and accept a CA certificate path and server certificate name for institution-specific networks; pair a custom certificate with a server name to pin your institution.
 
 ## Hidden networks
 

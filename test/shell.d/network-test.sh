@@ -565,6 +565,7 @@ if stripped[:2] == ["connection", "show"]:
                 "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": ("CorpWiFi", ""),
             }
             ssid_val, iface_val = mapping.get(uid, ("", ""))
             print(ssid_val)
@@ -573,6 +574,9 @@ if stripped[:2] == ["connection", "show"]:
         if field == "802-11-wireless-security.key-mgmt,802-11-wireless.band":
             print("wpa-psk")
             print("a" if uid == "77777777-7777-7777-7777-777777777777" else "")
+            raise SystemExit(0)
+        if field == "802-11-wireless-security.key-mgmt,802-1x.auth-timeout":
+            print("wpa-eap\n8" if os.environ.get("TEST_SAVED_ENTERPRISE") == "1" else "wpa-psk\n")
             raise SystemExit(0)
         if field == "802-11-wireless-security.key-mgmt":
             print("wpa-psk")
@@ -602,6 +606,8 @@ if stripped[:2] == ["connection", "show"]:
         print("SixOnly:66666666-6666-6666-6666-666666666666:802-11-wireless:--:yes")
     if os.environ.get("TEST_SAVED_MIXEDPIN") == "1":
         print("MixedPin:77777777-7777-7777-7777-777777777777:802-11-wireless:--:yes")
+    if os.environ.get("TEST_SAVED_ENTERPRISE") == "1":
+        print("CorpWiFi:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:yes")
     if os.environ.get("TEST_DUAL_WIFI") == "1":
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:yes")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
@@ -850,6 +856,8 @@ pass "wifi CLI connect supports SSIDs starting with a dash after --"
 : >"$NET_STATE_DIR/nmcli_stdin.log"
 printf 'corp-secret\n' | wifi_cli connect CorpWiFi --identity alice --password-stdin --json >/dev/null
 grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leaked into nmcli argv"
+grep -q "802-1x.auth-timeout 0" "$NET_STATE_DIR/nmcli.log" || fail "enterprise connect must use the default auth timeout"
+grep -q "802-1x.ca-cert /etc/ssl/certs/ca-certificates.crt" "$NET_STATE_DIR/nmcli.log" || fail "enterprise connect must validate the server certificate"
 grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "set connection.autoconnect yes" "$NET_STATE_DIR/nmcli_stdin.log" && fail "enterprise autoconnect must not be set inside nmcli connection edit"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" || fail "enterprise autoconnect must be enabled via connection modify after connection up"
@@ -863,6 +871,19 @@ grep -q "corp-secret" "$NET_STATE_DIR/nmcli.log" && fail "enterprise secret leak
 grep -q "set 802-1x.password corp-secret" "$NET_STATE_DIR/nmcli_stdin.log" || fail "enterprise secret written via stdin"
 grep -q "connection modify uuid .* connection.autoconnect yes" "$NET_STATE_DIR/nmcli.log" && fail "failed enterprise profile must not enable autoconnect"
 grep -q "connection delete uuid" "$NET_STATE_DIR/nmcli.log" || fail "failed enterprise profile should be rolled back"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'corp-secret\n' | wifi_cli connect CorpWiFi --identity alice --ca-cert /etc/ssl/certs/corp-ca.pem --domain-match radius.corp.example --password-stdin >/dev/null
+grep -q "802-1x.ca-cert /etc/ssl/certs/corp-ca.pem" "$NET_STATE_DIR/nmcli.log" || fail "enterprise connect should accept a custom CA certificate"
+grep -q "802-1x.domain-match radius.corp.example" "$NET_STATE_DIR/nmcli.log" || fail "enterprise connect should accept a server domain match"
+status=0
+printf 'corp-secret\n' | wifi_cli connect CorpWiFi --identity alice --password-stdin --ca-cert '' >/dev/null 2>&1 || status=$?
+(( status == 2 )) || fail "enterprise connect should reject an empty CA path" "got $status"
+
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_SAVED_ENTERPRISE=1 wifi_cli connect CorpWiFi >/dev/null
+grep -q "connection modify uuid aaaaaaaa-.* 802-1x.auth-timeout 0" "$NET_STATE_DIR/nmcli.log" ||
+  fail "enterprise reconnect should reset an old 8s timeout" "$(cat "$NET_STATE_DIR/nmcli.log")"
 
 : >"$NET_STATE_DIR/nmcli.log"
 PATH="$cli_tmp/bin:$PATH" TEST_STATE_DIR="$NET_STATE_DIR" TEST_SLEEP_UP=10 \

@@ -15,6 +15,7 @@ bluez-utils
 bolt
 brightnessctl
 btop
+ca-certificates
 cliamp
 cmake
 crun

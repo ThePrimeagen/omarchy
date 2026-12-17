@@ -27,6 +27,8 @@ Panel {
     passwordSsid = ""
     passwordText = ""
     identityText = ""
+    caCertText = ""
+    domainMatchText = ""
   }
 
   // Live connection details from `ip` / /sys / iw.
@@ -102,6 +104,8 @@ Panel {
   property string passwordSsid: ""
   property string passwordText: ""
   property string identityText: ""
+  property string caCertText: ""
+  property string domainMatchText: ""
 
   // ConnectionFailReason values as a plain object, so Model.js helpers stay
   // pure JS and Node-testable.
@@ -905,6 +909,8 @@ Panel {
     if (passwordSsid !== ssid) {
       passwordText = ""
       identityText = ""
+      caCertText = ""
+      domainMatchText = ""
     }
     passwordSsid = ssid
   }
@@ -1032,10 +1038,13 @@ Panel {
   }
 
   function connectEnterprise(ssid, identity, passphrase) {
+    var extra = ["--identity", identity, "--password-stdin"]
+    if (caCertText.length > 0) extra.push("--ca-cert", caCertText)
+    if (domainMatchText.length > 0) extra.push("--domain-match", domainMatchText)
     runNetworkAction("connect", networkForSsid(ssid), function(network) {
       runWifiCli(
         network.name || ssid,
-        wifiConnectCommand(network.name || ssid, ["--identity", identity, "--password-stdin"]),
+        wifiConnectCommand(network.name || ssid, extra),
         passphrase
       )
     })
@@ -2258,7 +2267,7 @@ Panel {
       anchors.leftMargin: Style.space(10)
       anchors.rightMargin: Style.space(10)
       anchors.topMargin: Style.space(4)
-      implicitHeight: (idField.visible ? idField.implicitHeight + Style.space(4) : 0) + pwField.implicitHeight + Style.spacing.rowGap
+      implicitHeight: (idField.visible ? idField.implicitHeight + Style.space(4) : 0) + (tlsRow.visible ? tlsRow.implicitHeight + Style.space(4) : 0) + pwField.implicitHeight + Style.spacing.rowGap
       height: implicitHeight
 
       // Show-password toggle; every prompt opens masked again. Reset on
@@ -2289,6 +2298,31 @@ Panel {
 
         onVisibleChanged: if (visible) Qt.callLater(forceActiveFocus)
         Component.onCompleted: if (visible) Qt.callLater(forceActiveFocus)
+      }
+
+      Row {
+        id: tlsRow
+        visible: row.isEnterprise && !row.isBusy && !row.isFailed
+        anchors.left: parent.left
+        anchors.right: pwActions.left
+        anchors.top: idField.visible ? idField.bottom : parent.top
+        anchors.topMargin: Style.space(4)
+        anchors.rightMargin: Style.space(6)
+        spacing: Style.space(6)
+        TextField {
+          width: (parent.width - Style.space(6)) / 2
+          placeholderText: Commons.I18n.t("network.caCertificate")
+          text: row.isPasswordOpen ? root.caCertText : ""
+          onTextChanged: if (row.isPasswordOpen && text !== root.caCertText) root.caCertText = text
+          Keys.onEscapePressed: root.cancelPasswordPrompt()
+        }
+        TextField {
+          width: (parent.width - Style.space(6)) / 2
+          placeholderText: Commons.I18n.t("network.domainMatch")
+          text: row.isPasswordOpen ? root.domainMatchText : ""
+          onTextChanged: if (row.isPasswordOpen && text !== root.domainMatchText) root.domainMatchText = text
+          Keys.onEscapePressed: root.cancelPasswordPrompt()
+        }
       }
 
       TextField {
