@@ -157,6 +157,11 @@ for start in "" 999999 "a[0]"; do
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
 
+printf '%s\n' "$build" "==> Initcpio image generation successful" \
+  "ERROR: mkinitcpio failed for kernel 7.2.8-9-omarchy, skipping." >"$test_tmp/analyze.log"
+[[ $(analyze) == *"7.2.8-9-omarchy"* ]] || fail "a skipped kernel is hidden by another kernel's successful build"
+pass "the log check reports a skipped kernel even when another image built"
+
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
 run_update </dev/null || fail "a confirmed update reports a failure"
