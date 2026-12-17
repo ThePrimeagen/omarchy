@@ -1229,6 +1229,13 @@ check(
   == [(101, 1, 1), (502, 1, 2), (0, 0, 0)],
   json.dumps(by_owner),
 )
+(transcripts / "broken.jsonl").symlink_to(transcripts / "gone.jsonl")
+rows, complete = collectors.claude_code_usage("claude", claude_home / "projects", None, "")
+check(
+  "a dangling Claude Code transcript link is skipped instead of making the scan incomplete",
+  complete and sum(row.input_tokens for row in rows) == 100,
+)
+
 check(
   "a scan of Claude Code is matched to the kind of endpoint it was made under, never the URL itself",
   collectors.claude_code_endpoint("https://user:secret@llm-proxy.example.com") == "other"
