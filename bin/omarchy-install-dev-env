@@ -70,7 +70,15 @@ symfony)
   ;;
 python)
   echo -e "Installing Python...\n"
-  mise use --global python@latest
+  # A global mise Python shadows /usr/bin/python3 and breaks scripts importing
+  # distro packages like gi. Keep Python on the system package and use uv.
+  omarchy-pkg-add python
+  mise_data=${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}
+  mise_config=${MISE_GLOBAL_CONFIG_FILE:-${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/config.toml}
+  if [[ -d $mise_data/installs/python || -e $mise_data/shims/python3 || -L $mise_data/shims/python3 ]] ||
+    grep -qE '^[[:space:]]*python[[:space:]]*=' "$mise_config" 2>/dev/null; then
+    omarchy-remove-dev-env python
+  fi
   ;;
 elixir)
   echo -e "Installing Elixir...\n"

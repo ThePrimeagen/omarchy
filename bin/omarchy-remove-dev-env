@@ -61,8 +61,10 @@ symfony)
   ;;
 python)
   echo -e "Removing Python...\n"
-  mise uninstall python --all
-  mise rm -g python
+  # Python itself is a system package; remove only a legacy global mise install.
+  mise uninstall python --all || true
+  mise rm -g python || true
+  mise reshim || true
   ;;
 elixir|phoenix)
   echo -e "Removing Elixir/Erlang...\n"

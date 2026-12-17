@@ -4,7 +4,7 @@ Read this before adding a tool to Omarchy, or before changing how Omarchy uses m
 
 ## Omarchy declares no mise tools
 
-mise manages the language runtimes a user sets up from _Install > Development_ (`omarchy-install-dev-env`), each one written to the user's own config with `mise use --global`. Omarchy installs nothing through mise on its own, and ships no lazy tools or auto-install stubs: `etc/mise/conf.d/omarchy-tools.toml` declares nothing, and stays only because older migrations wait for it to exist.
+mise manages the language runtimes a user sets up from _Install > Development_ (`omarchy-install-dev-env`), each one written to the user's own config with `mise use --global`. Python is the exception: _Install > Development > Python_ keeps the system `python` package and leaves project environments to `uv`, since a global mise Python shadows `/usr/bin/python3` for system tools. Omarchy installs nothing through mise on its own, and ships no lazy tools or auto-install stubs: `etc/mise/conf.d/omarchy-tools.toml` declares nothing, and stays only because older migrations wait for it to exist.
 
 Every other tool is a package in omacom/omarchy-pkgs, updated by `omarchy update` like the rest of the system:
 
