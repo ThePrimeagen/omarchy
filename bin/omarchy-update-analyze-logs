@@ -26,7 +26,8 @@ fi
 
 # Check for initramfs generation failure
 if update_output | grep -q "$initcpio_hook"; then
-  if ! update_output | grep -q "Initcpio image generation successful"; then
+  if update_output | grep -q "mkinitcpio failed for kernel" ||
+    ! update_output | grep -q "Initcpio image generation successful"; then
     echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
     echo
   fi

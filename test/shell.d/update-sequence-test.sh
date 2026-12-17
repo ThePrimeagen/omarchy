@@ -151,6 +151,8 @@ printf '%s\n' "$build" "==> Initcpio image generation successful" >"$test_tmp/an
 switch_end=$(stat -c %s "$test_tmp/analyze.log")
 printf '%s\n' "$build" "==> ERROR: module not found" >>"$test_tmp/analyze.log"
 [[ $(analyze "$switch_end") == *"may have failed"* ]] || fail "a channel switch's successful build hides the update's failed one"
+printf '%s\n' "$build" "==> Initcpio image generation successful" "ERROR: mkinitcpio failed for kernel 7.2.8-9-omarchy, skipping." >"$test_tmp/analyze.log"
+[[ $(analyze) == *"may have failed"* ]] || fail "a successful kernel build hides another kernel's failed one"
 printf '%s\n' "$build" "==> ERROR: module not found" >"$test_tmp/analyze.log"
 for start in "" 999999 "a[0]"; do
   [[ $(analyze "$start") == *"may have failed"* ]] || fail "an unusable offset (${start:-none}) does not read the whole log"
