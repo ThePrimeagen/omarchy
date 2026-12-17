@@ -5,13 +5,23 @@
 
 set -e
 
+# Talk to the packaged /usr/bin/hex when installed, not an older hex on PATH.
+# OMARCHY_HEX_BIN overrides it for custom installs and isolated tests.
+if [[ -n ${OMARCHY_HEX_BIN:-} ]]; then
+  hex_client=$OMARCHY_HEX_BIN
+elif [[ -x /usr/bin/hex ]]; then
+  hex_client=/usr/bin/hex
+else
+  hex_client=hex
+fi
+
 echo "Installing Hex dictation..."
 omarchy-pkg-add hex-bin
 # Download the speech model here, with progress, instead of silently on first launch.
-hex model install
+"$hex_client" model install
 systemctl --user enable hex.service
 # Launching through the CLI saves this session's display environment for the unit before starting it.
-hex start
+"$hex_client" start
 omarchy-dictation-use hex
 omarchy-restart-hyprctl
 omarchy-notification-send -g  "$(omarchy-i18n dictation.hexReady)" "$(omarchy-i18n dictation.hint)" -t 10000

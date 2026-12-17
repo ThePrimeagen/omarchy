@@ -7,10 +7,20 @@
 not_running=3
 no_speech=4
 
+# Talk to the packaged /usr/bin/hex when installed, not an older hex on PATH.
+# OMARCHY_HEX_BIN overrides it for custom installs and isolated tests.
+if [[ -n ${OMARCHY_HEX_BIN:-} ]]; then
+  hex_client=$OMARCHY_HEX_BIN
+elif [[ -x /usr/bin/hex ]]; then
+  hex_client=/usr/bin/hex
+else
+  hex_client=hex
+fi
+
 # Prints what Hex is recording ("none" when idle); fails when Hex doesn't answer.
 hex_capture() {
   local status
-  status=$(hex status --json 2>/dev/null) || return 1
+  status=$("$hex_client" status --json 2>/dev/null) || return 1
   jq -er '.capture.recording // "none"' <<< "$status"
 }
 
@@ -24,10 +34,10 @@ hex_idle() {
 }
 
 start() {
-  hex dictation start
+  "$hex_client" dictation start
   local result=$?
   if (( result == not_running )); then
-    hex start >/dev/null && hex dictation start
+    "$hex_client" start >/dev/null && "$hex_client" dictation start
   else
     return "$result"
   fi
@@ -40,13 +50,13 @@ start() {
 # it starts, so a quick push-to-talk tap would otherwise leave it recording.
 stop() {
   local text result error
-  if omarchy-cmd-missing hex; then
+  if omarchy-cmd-missing "$hex_client"; then
     return 0
   fi
   # Hold Hex's message back until it turns out to be a real failure. Without a
   # temporary file, still send the stop and let the message through.
   error=$(mktemp 2>/dev/null) || error=""
-  text=$(hex dictation stop --print 2>"${error:-/dev/stderr}")
+  text=$("$hex_client" dictation stop --print 2>"${error:-/dev/stderr}")
   result=$?
   if (( result == 0 )); then
     omarchy-clipboard-paste-text --universal "$text"

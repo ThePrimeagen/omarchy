@@ -57,6 +57,7 @@ done
 # after it starts (HEX_STATUS_LAG keeps it reporting idle; HEX_STATUS_EXIT
 # makes it fail to answer).
 export HEX_STATE="$test_tmp/hex-state"
+export OMARCHY_HEX_BIN=hex
 echo idle > "$HEX_STATE"
 cat > "$test_tmp/bin/hex" <<'SH'
 #!/bin/bash
@@ -170,6 +171,25 @@ omarchy-dictation-hex stop || fail "stopping Hex succeeds when it is not running
 omarchy-dictation-hex start
 [[ $(cat "$DICTATION_LOG") == $'hex dictation start\nhex start\nhex dictation start' ]] || fail "starting launches a stopped Hex, then records"
 pass "Hex pastes its transcript itself, stops quietly when idle, and starts Hex to record"
+
+# Packaged /usr/bin/hex beats a shadowing PATH hex when OMARCHY_HEX_BIN is unset.
+for dir in hex-packaged hex-shadow; do
+  mkdir -p "$test_tmp/$dir"
+  printf '#!/bin/bash\necho "%s $*" >> "$DICTATION_LOG"\n' "$dir" > "$test_tmp/$dir/hex"
+  chmod +x "$test_tmp/$dir/hex"
+done
+for script in omarchy-dictation-hex omarchy-install-dictation-hex; do
+  sed "s|/usr/bin/hex|$test_tmp/hex-packaged/hex|g" "$ROOT/bin/$script" > "$test_tmp/$script"
+  chmod +x "$test_tmp/$script"
+done
+: > "$DICTATION_LOG"
+PATH="$test_tmp/hex-shadow:$PATH" env -u OMARCHY_HEX_BIN "$test_tmp/omarchy-dictation-hex" start
+[[ $(cat "$DICTATION_LOG") == "hex-packaged dictation start" ]] || fail "packaged hex wins over a shadowing PATH hex"
+: > "$DICTATION_LOG"
+PATH="$test_tmp/hex-shadow:$PATH" env -u OMARCHY_HEX_BIN "$test_tmp/omarchy-install-dictation-hex" >/dev/null 2>&1
+grep -qx 'hex-packaged model install' "$DICTATION_LOG" || fail "Hex installer uses packaged hex over a shadowing PATH hex"
+if grep -q '^hex-shadow ' "$DICTATION_LOG"; then fail "Hex installer ignores a shadowing PATH hex"; fi
+pass "packaged hex wins over a shadowing PATH hex"
 
 cat > "$test_tmp/bin/omarchy-dictation-future-backend" <<'SH'
 #!/bin/bash
