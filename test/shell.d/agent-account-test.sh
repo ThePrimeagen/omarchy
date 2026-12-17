@@ -574,6 +574,37 @@ shutil.rmtree(pending)
 PY
 pass "a failed registration rolls the new home back to pending"
 
+# Two people in one ChatGPT Team workspace share account_id but not user_id.
+(
+  export HOME="$test_tmp/codex-team-home" XDG_STATE_HOME="$test_tmp/codex-team-state"
+  mkdir -p "$HOME/.codex"
+  STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a second Codex user in the same workspace is added"
+import base64, importlib.machinery, importlib.util, json, os, sys
+loader = importlib.machinery.SourceFileLoader("state", os.environ["STATE"])
+spec = importlib.util.spec_from_loader(loader.name, loader)
+state = importlib.util.module_from_spec(spec)
+loader.exec_module(state)
+
+def sign_in(label, user):
+  claims = {"email": f"{label.lower()}@team.test", "https://api.openai.com/auth": {"chatgpt_account_id": "ws-team", "chatgpt_user_id": user}}
+  payload = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
+  home = state.begin("codex")
+  (home / "auth.json").write_text(json.dumps({"tokens": {"account_id": "ws-team", "id_token": f"h.{payload}.s"}}))
+  return state.register("codex", label, home)
+
+sign_in("Alice", "user-a")
+sign_in("Bob", "user-b")
+assert {a["label"] for a in state.load("codex")["accounts"]} >= {"Alice", "Bob"}, state.load("codex")
+try:
+  sign_in("Bob again", "user-b")
+except state.AccountError:
+  pass
+else:
+  sys.exit("a repeat login of the same workspace user should be refused")
+PY
+)
+pass "a second Codex user in the same workspace is added"
+
 # A settings cache whose settings aren't an object costs only the plan.
 STATE="$ROOT/bin/omarchy-agent-account-state" python3 - <<'PY' || fail "a Grok settings cache of the wrong shape reads as no plan"
 import importlib.machinery, importlib.util, json, os, tempfile
