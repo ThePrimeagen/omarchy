@@ -20,6 +20,37 @@ assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immedia
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
 JS
 
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const qml = fs.readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+function cancelCycle(locked) {
+  const marker = 'function cancelIdleCycle('
+  const start = qml.indexOf(marker)
+  const open = qml.indexOf('{', start)
+  let depth = 1, end = open + 1
+  for (; depth && end < qml.length; end++) {
+    if (qml[end] === '{') depth++
+    if (qml[end] === '}') depth--
+  }
+  const timer = () => ({ stop() {} })
+  const state = {
+    root: null, wakeProcess: { running: false }, screensaverTimer: timer(), lockTimer: timer(),
+    screensaverLaunchGraceTimer: timer(), calls: [], logEvent() {},
+    runProcess(process, label) { state.calls.push(label); return true }
+  }
+  state.root = { idledThisCycle: true, screensaverStartedThisCycle: true, shell: { sessionLocked: locked } }
+  const context = vm.createContext(state)
+  vm.runInContext(qml.slice(start, open) + '{' + qml.slice(open + 1, end - 1) + '}', context)
+  vm.runInContext("cancelIdleCycle('activity')", context)
+  return state
+}
+const locked = cancelCycle(true)
+assertEqual(locked.calls.length, 0, 'cancelling an idle cycle while locked does not wake the display')
+assert(!locked.root.idledThisCycle, 'cancelling while locked still ends the idle cycle')
+assertEqual(cancelCycle(false).calls.join(','), 'wake', 'cancelling while unlocked still wakes the display')
+JS
+
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 

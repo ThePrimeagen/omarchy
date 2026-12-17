@@ -133,7 +133,11 @@ Item {
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
 
-    if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
+    // While locked, the lock owns the display; waking it here leaves the lock
+    // screen lit until the user returns because no lock timer is armed for it.
+    if (root.idledThisCycle && !(root.shell && root.shell.sessionLocked)) {
+      runProcess(wakeProcess, "wake", "omarchy-system-wake")
+    }
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
