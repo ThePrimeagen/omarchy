@@ -173,11 +173,17 @@ def identity(provider: str, home: Path) -> dict[str, str]:
   if provider == "claude":
     account = (read_json(claude_account_file(home)) or {}).get("oauthAccount") or {}
     login = (read_json(home / ".credentials.json") or {}).get("claudeAiOauth") or {}
+    subscription = str(login.get("subscriptionType") or "")
+    plan = plan_label(str(login.get("rateLimitTier") or ""), subscription)
+    if subscription.lower() == "max":
+      display = account.get("planDisplayName")
+      if isinstance(display, str) and display.strip():
+        plan = display.strip()
     return {
       "accountId": str(account.get("accountUuid") or ""),
       "email": str(account.get("emailAddress") or ""),
       "org": str(account.get("organizationName") or ""),
-      "plan": plan_label(str(login.get("rateLimitTier") or ""), str(login.get("subscriptionType") or "")),
+      "plan": plan,
     }
 
   if provider == "grok":

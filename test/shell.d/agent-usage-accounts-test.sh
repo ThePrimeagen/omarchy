@@ -121,6 +121,12 @@ record = claude(ANY)
 expect("a single account record is unchanged, and limits checked just now aren't stale",
        ["accounts" in record, record["limits"][0]["percent"], record["limitsStale"], record["limitsFetchedAt"] > 0], [False, 0.3, False, True], record)
 
+# Anthropic renamed Max 20x to Ultra; the CLI profile carries the new name.
+write_json(home() / ".claude.json", {"oauthAccount": {"accountUuid": "u-ultra", "planDisplayName": "Ultra"}})
+record = claude(ANY)
+expect("a Max plan reads the profile's display name", [record["tierLabel"]], ["Ultra"], record)
+(home() / ".claude.json").unlink()
+
 # A failed probe falls back on hour-old numbers, and the record says so.
 hour_ago = ms_in(-3600)
 write_json(cache_root() / "claude-limits.json", {"fetchedAtMs": hour_ago, "limits": [{"label": "Session (5-hour)", "percent": 0.42, "resetsAt": iso_in(3 * 3600)}]})
