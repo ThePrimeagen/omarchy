@@ -68,6 +68,7 @@ class InputMethodTest(unittest.TestCase):
         self.assertNotIn("Control+space", keys["Hotkey/TriggerKeys"].values())
         self.assertEqual(set(keys["Hotkey/TriggerKeys"].values()), {"Zenkaku_Hankaku", "Hangul"})
         self.assertEqual(keys["Hotkey/AltTriggerKeys"], {"0": "Shift_L"})
+        self.assertEqual(keys["Hotkey/ActivateKeys"], {"0": "Henkan", "1": "Shift_L"})
 
   def test_positional_engines_stay_on_qwerty_under_other_latin_layouts(self):
     self.assertEqual(setup.engine_layout("hangul", "us-dvorak"), "us")

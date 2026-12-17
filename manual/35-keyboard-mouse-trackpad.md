@@ -125,7 +125,7 @@ Typing starts in Latin mode.
 | --- | --- |
 | `Super + I` | Cycles to the next input method or keyboard layout |
 | `Super + Shift + I` | Cycles back, so with three configured you can move between two neighbours |
-| Tap `Shift` on its own | Steps out of an input method like Pinyin into Latin letters, and back again on the next tap, the way Sogou, Microsoft Pinyin, and macOS work. `Shift` plus a letter still types a capital. |
+| Tap `Shift` on its own | Steps out of an input method like Pinyin into Latin letters, and back again on the next tap, the way Sogou, Microsoft Pinyin, and macOS work. It also brings the input method back after `Ctrl + Space` switches a terminal to direct input. `Shift` plus a letter still types a capital. |
 | 全角/半角 (Japanese keyboards) | Toggles Japanese input |
 | 変換 / 無変換 (Japanese keyboards) | Turns Japanese input on / off |
 | 한/영 (Korean) | Switches Hangul on and off |

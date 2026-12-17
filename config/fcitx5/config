@@ -5,11 +5,13 @@
 
 [Hotkey/ActivateKeys]
 0=Henkan
+1=Shift_L
 
 [Hotkey/DeactivateKeys]
 0=Muhenkan
 
-# A lone Shift leaves an engine like Pinyin for Latin input and returns to it.
+# A lone Shift leaves an engine like Pinyin for Latin input and returns to it,
+# including after Ctrl+Space switches a terminal to direct input.
 [Hotkey/AltTriggerKeys]
 0=Shift_L
 
