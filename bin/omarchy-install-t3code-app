@@ -78,6 +78,8 @@ fi
 chmod 755 "$download"
 
 # Upstream's entry carries the t3code:// handlers that deep links resolve through.
+# T3 Code registers t3code:// in its own com.t3tools.T3Code.desktop on launch,
+# so Omarchy's launcher keeps only the t3code-dev:// scheme.
 (
   cd "$work"
   "$download" --appimage-extract t3code.desktop >/dev/null
@@ -98,6 +100,7 @@ fi
 exec_path=${APPIMAGE//%/%%}
 mkdir -p "$(dirname "$DESKTOP_FILE")"
 sed -e "s|^Exec=.*|Exec=\"$exec_path\" %U\nTryExec=$APPIMAGE|" -e "s|^Name=.*|Name=$name|" \
+  -e 's|x-scheme-handler/t3code;||g' -e 's|x-scheme-handler/t3code$||g' \
   -e '/^X-AppImage-Version=/d' "$work/squashfs-root/t3code.desktop" >"$work/t3code.desktop"
 install -Dm755 "$work/t3code.desktop" "$DESKTOP_FILE"
 update-desktop-database "$HOME/.local/share/applications"
