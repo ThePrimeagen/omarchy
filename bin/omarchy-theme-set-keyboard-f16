@@ -30,7 +30,7 @@ hex_to_qmk_hue_saturation() {
   }'
 }
 
-if omarchy-cmd-present qmk_hid && [[ -f $FRAMEWORK16_THEME ]]; then
+if omarchy-hw-framework16 && omarchy-cmd-present qmk_hid && [[ -f $FRAMEWORK16_THEME ]]; then
   hex=$(cat "$FRAMEWORK16_THEME")
   hex="${hex#\#}"
 
@@ -38,9 +38,12 @@ if omarchy-cmd-present qmk_hid && [[ -f $FRAMEWORK16_THEME ]]; then
 
   read -r h s <<<"$(hex_to_qmk_hue_saturation "$hex")"
 
-  qmk_hid via --rgb-effect 1 2>/dev/null
-  qmk_hid via --rgb-hue "$h" 2>/dev/null
-  qmk_hid via --rgb-saturation "$s" 2>/dev/null
-  qmk_hid via --rgb-brightness 100 2>/dev/null
-  qmk_hid via --save 2>/dev/null
+  timeout --kill-after=2 10 bash -c '
+    qmk() { qmk_hid --vid 32ac --pid 0012 via "$@"; }
+    qmk --rgb-effect 1
+    qmk --rgb-hue "$1"
+    qmk --rgb-saturation "$2"
+    qmk --rgb-brightness 100
+    qmk --save
+  ' _ "$h" "$s" 2>/dev/null || true
 fi

@@ -79,6 +79,7 @@ stub pgrep '[[ " $* " == *" hunk "* ]] || exit 1'
 stub tmux '[[ $1 == "list-sessions" ]] && printf "%s\n" one two three'
 stub code "[[ \$* == *--list-extensions* ]] && { sleep $STUB_COST; echo enkia.tokyo-night; }"
 stub qmk_hid
+stub omarchy-hw-framework16 '[[ ${FRAMEWORK16:-1} != 0 ]] || exit 1'
 # Hunk's settle nudge sleeps from inside omarchy-theme-set-hunk; with a gate set
 # it waits for the gate instead. Every other sleep is a real one.
 cat >"$stub_bin/sleep" <<'SH'
@@ -127,6 +128,7 @@ run_theme_set() {
     OMARCHY_THEME_SKIP_BACKGROUND=1 \
     OMARCHY_BROWSER_POLICY_DIRS="$sandbox/policy" \
     HUNK_GATE="${HUNK_GATE:-}" \
+    FRAMEWORK16="${FRAMEWORK16:-1}" \
     "$ROOT/bin/omarchy-theme-set" "$1" >"$sandbox/theme-set.log" 2>&1
 }
 
@@ -158,7 +160,7 @@ done
 
 # The stubs only prove anything if the switches reached them.
 cat "$sandbox"/calls-*.log >"$sandbox/calls-all.log"
-for reached in "pgrep -x hunk" "qmk_hid via" "tmux list-sessions" "hyprctl reload" "omarchy-theme-set-browser-policy"; do
+for reached in "pgrep -x hunk" "qmk_hid --vid 32ac --pid 0012 via" "tmux list-sessions" "hyprctl reload" "omarchy-theme-set-browser-policy"; do
   grep -qF -- "$reached" "$sandbox/calls-all.log" ||
     fail "theme set reaches the stubbed apps ($reached)" "$(cut -c1-160 "$sandbox/calls-all.log" | sort -u)"
 done
@@ -205,3 +207,10 @@ for _ in {1..30}; do
 done
 (( $(grep -c '^pkill -WINCH -x hunk' "$calls" || true) == 2 )) || fail "Hunk gets its settle nudge once the gate opens"
 pass "theme set returns before Hunk's settle nudge"
+
+: >"$calls"
+FRAMEWORK16=0 run_theme_set "Tokyo Night" || fail "theme set switches to Tokyo Night on a non-Framework host" "$(cat "$sandbox/theme-set.log")"
+if grep -q '^qmk_hid ' "$calls"; then
+  fail "theme set skips qmk_hid on a non-Framework host" "$(grep '^qmk_hid ' "$calls")"
+fi
+pass "theme set skips qmk_hid on a non-Framework host"
