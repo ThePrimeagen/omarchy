@@ -541,6 +541,13 @@ else
   set_theme_background
 fi
 
+# Replacing the old theme directory can leave the background link pointing at a
+# deleted file. Remove only a dangling link, so a wallpaper kept outside the
+# theme survives.
+if [[ -L $CURRENT_BACKGROUND_LINK && ! -e $CURRENT_BACKGROUND_LINK ]]; then
+  rm -f "$CURRENT_BACKGROUND_LINK"
+fi
+
 # The shared staging/current symlinks are updated and the shell has accepted
 # the transition. Let another theme selection queue only behind that critical
 # section, not behind slower app-retint hooks and selector cache warmups.

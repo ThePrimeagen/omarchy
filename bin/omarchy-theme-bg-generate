@@ -6,14 +6,21 @@
 
 # A theme with no backgrounds of its own, because omarchy-themes-backgrounds
 # isn't installed or the theme ships none, still gets one: the Omarchy mark in
-# the theme's accent, centered on its background color, as backgrounds/omarchy.png.
+# the theme's accent or foreground, centered on its background color, as
+# backgrounds/omarchy.png.
 
 theme=${1:?Usage: omarchy-theme-bg-generate <theme-dir>}
 
 background=$(omarchy-theme-color --file "$theme/colors.toml" background 2>/dev/null)
 accent=$(omarchy-theme-color --file "$theme/colors.toml" accent 2>/dev/null)
-if [[ -z $background || -z $accent ]]; then
-  echo "omarchy-theme-bg-generate: $theme/colors.toml names no background and accent" >&2
+if [[ -z $accent ]]; then
+  accent=$(omarchy-theme-color --file "$theme/colors.toml" foreground 2>/dev/null)
+fi
+if [[ -z $accent ]]; then
+  accent=$background
+fi
+if [[ -z $background ]]; then
+  echo "omarchy-theme-bg-generate: $theme/colors.toml names no background" >&2
   exit 1
 fi
 

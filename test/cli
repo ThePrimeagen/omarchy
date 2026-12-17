@@ -569,6 +569,11 @@ bg_current=$(HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current"; printf 'x')
 [[ $bg_current == $'My Background\nx' ]] || fail "theme bg current prints the background name on its own line"
 pass "theme bg current prints the background name on its own line"
 
+ln -nsf "$PI_TMPDIR/missing-background.jpg" "$PI_TMPDIR/.local/state/omarchy/current/background"
+[[ $(HOME="$PI_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current") == "Unknown" ]] ||
+  fail "theme bg current reports Unknown for a dangling background link"
+pass "theme bg current reports Unknown for a dangling background link"
+
 osc_summary=$("$ROOT/bin/omarchy-theme-osc" "$NEXT_THEME/colors.toml" | python -c 'import sys; data = sys.stdin.buffer.read(); print(data.count(b"]4;"), b"]4;1;#ff0000" in data, b"]4;7;#ffffff" in data, b"]4;15;#eeeeee" in data, b"]12;#eeeeee" in data, b"]17;#808080" in data, b"]19;#eeeeee" in data)')
 [[ $osc_summary == "16 True True True True True True" ]] || fail "theme OSC aliases semantic colors to ANSI palette"
 pass "theme OSC aliases semantic colors to ANSI palette"
@@ -687,6 +692,35 @@ background_path=$(readlink -f "$NOBG_TMPDIR/.local/state/omarchy/current/backgro
 [[ $(magick "$background_path" -depth 8 -format '%[hex:p{0,0}]' info:) == 1A1B26* ]] ||
   fail "the drawn background uses the theme's background color"
 pass "a theme without backgrounds gets one drawn from its colors"
+
+# A minimal theme that names no accent still gets a background drawn from it.
+mkdir -p "$NOBG_TMPDIR/.config/omarchy/themes/qa-nobg"
+printf 'mode = "dark"\nbackground = "#123456"\nforeground = "#eeeeee"\n' >"$NOBG_TMPDIR/.config/omarchy/themes/qa-nobg/colors.toml"
+PATH="$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" HOME="$NOBG_TMPDIR" OMARCHY_PACKAGED_THEMES_PATH="$NOBG_TMPDIR/none" \
+  OMARCHY_THEME_HEADLESS=1 "$ROOT/bin/omarchy-theme-set" "qa-nobg"
+background_path=$(readlink -f "$NOBG_TMPDIR/.local/state/omarchy/current/background" 2>/dev/null || true)
+[[ $background_path == "$NOBG_TMPDIR/.local/state/omarchy/current/theme/backgrounds/omarchy.png" && -s $background_path ]] ||
+  fail "a theme without accent gets a background drawn from its colors" "$background_path"
+pass "a theme without accent gets a background drawn from its colors"
+
+# A theme whose background cannot be drawn clears a link the swap left dangling,
+# even when the background is skipped, but keeps a wallpaper set outside the theme.
+mkdir -p "$NOBG_TMPDIR/.config/omarchy/themes/qa-nobg-empty"
+printf 'mode = "dark"\naccent = "#123456"\nforeground = "#eeeeee"\n' >"$NOBG_TMPDIR/.config/omarchy/themes/qa-nobg-empty/colors.toml"
+background_link="$NOBG_TMPDIR/.local/state/omarchy/current/background"
+PATH="$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" HOME="$NOBG_TMPDIR" OMARCHY_PACKAGED_THEMES_PATH="$NOBG_TMPDIR/none" \
+  OMARCHY_THEME_HEADLESS=1 OMARCHY_THEME_SKIP_BACKGROUND=1 "$ROOT/bin/omarchy-theme-set" "qa-nobg-empty"
+[[ ! -L $background_link || -e $background_link ]] || fail "refresh does not leave a dangling background link"
+[[ $(HOME="$NOBG_TMPDIR" "$ROOT/bin/omarchy-theme-bg-current") == "Unknown" ]] ||
+  fail "theme bg current reports Unknown after a refresh drops the old background"
+external_background="$NOBG_TMPDIR/external-background.jpg"
+printf 'still' >"$external_background"
+ln -nsf "$external_background" "$background_link"
+PATH="$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" HOME="$NOBG_TMPDIR" OMARCHY_PACKAGED_THEMES_PATH="$NOBG_TMPDIR/none" \
+  OMARCHY_THEME_HEADLESS=1 "$ROOT/bin/omarchy-theme-set" "qa-nobg-empty"
+[[ $(readlink -f "$background_link" 2>/dev/null) == "$external_background" ]] ||
+  fail "a theme with no drawn background keeps a wallpaper outside the theme"
+pass "theme set clears a dangling background link and keeps an external wallpaper"
 
 cp "$NEXT_THEME/colors.toml" "$CURRENT_THEME/colors.toml"
 cp "$NEXT_THEME/vscode-theme.json" "$CURRENT_THEME/vscode-theme.json"
