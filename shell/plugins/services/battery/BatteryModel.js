@@ -42,7 +42,9 @@ function shouldRearmChargeLimit(topUpOnce, device, onBattery, wasOnBattery, full
   if (!topUpOnce) return false
   if (wasOnBattery === false && onBattery === true) return true
   if (onBattery || !device || !device.isPresent) return false
-  return device.state === fullyChargedState || batteryPercentage(device) >= 100
+  var level = batteryPercentage(device)
+  // UPower reports fully-charged while a charge limit holds the battery below 100%.
+  return level >= 100 || (device.state === fullyChargedState && level >= 98)
 }
 
 // Usage history for the power panel: one tally per hour the shell saw, keyed

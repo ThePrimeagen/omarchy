@@ -86,6 +86,10 @@ assert(
   'battery re-arms charge limit once a one-time top-up rounds to 100%'
 )
 assert(
+  !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.91, state: fullyCharged }, false, false, fullyCharged),
+  'battery keeps one-time top-up active while fully charged below the top'
+)
+assert(
   !battery.shouldRearmChargeLimit(true, { isPresent: true, percentage: 0.88, state: charging }, false, false, fullyCharged),
   'battery keeps one-time top-up active while still charging below 100%'
 )
