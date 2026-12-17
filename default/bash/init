@@ -204,3 +204,15 @@ if [[ $- == *i* && ${TERM:-} != "dumb" && ${TERM:-} != "linux" && ${PS0-} != *"_
 fi
 
 source "$OMARCHY_PATH/default/bash/completions"
+
+_omarchy_installer_retry_link() {
+  local rc=$?
+  if [[ $PWD == "$HOME" && -f ./.automated_script.sh && ! -e ./automated_script.sh && ! -L ./automated_script.sh ]]; then
+    ln -s .automated_script.sh ./automated_script.sh 2>/dev/null
+  fi
+  return "$rc"
+}
+
+if [[ ${PROMPT_COMMAND-} != *"_omarchy_installer_retry_link"* ]]; then
+  PROMPT_COMMAND="_omarchy_installer_retry_link${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+fi
