@@ -516,6 +516,8 @@ if stripped[:3] in (["device", "wifi", "list"], ["dev", "wifi", "list"]):
         else:
             print("5200 MHz:Quattro")
             print("6135 MHz:Quattro")
+            print("2412 MHz:Caf\u00e9")
+            print("5180 MHz:Caf\u00e9")
     elif fields == "SSID,SECURITY,FREQ":
         print("Quattro:WPA2 WPA3:6135 MHz")
         print("Quattro:WPA2 WPA3:5200 MHz")
@@ -936,6 +938,11 @@ err=$(TEST_IW_SSID=Quattro band_cli 2.4 2>&1) || status=$?
   fail "wpa_supplicant backend rejects unavailable band" "status=$status err=$err"
 TEST_IW_SSID=Quattro band_cli auto
 [[ -z $(<"$NET_STATE_DIR/band_pin") ]] || fail "band auto clears pinned band"
+
+# iw escapes non-ASCII SSID bytes as \xNN while nmcli prints raw UTF-8.
+out=$(band_cli)
+[[ $out == *$'available\t2.4 5 6'* ]] ||
+  fail "band status decodes iw's escaped SSID before matching nmcli" "$out"
 
 iwd_cfg=$'[device]\nwifi.backend=iwd'
 stale_cfg=$'[device]\nwifi.backend=wpa_supplicant'
