@@ -23,6 +23,20 @@ rm -f \
   "$HOME"/.local/share/icons/hicolor/*/apps/t3code.png
 update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
 
+# T3 Code's background service and Connect registration outlive its runtime.
+# Ask T3 to tear down what it owns, then stop and remove the unit ourselves in
+# case it is already gone or cannot run.
+if [[ -x $HOME/.t3/bin/t3 ]]; then
+  "$HOME/.t3/bin/t3" service uninstall >/dev/null 2>&1 || true
+  "$HOME/.t3/bin/t3" connect logout >/dev/null 2>&1 || true
+fi
+systemctl --user disable --now t3code.service >/dev/null 2>&1 || true
+systemctl --user reset-failed t3code.service >/dev/null 2>&1 || true
+rm -f \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/t3code.service" \
+  "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/default.target.wants/t3code.service"
+systemctl --user daemon-reload >/dev/null 2>&1 || true
+
 # T3 Code drives agents that keep their own state -- ~/.claude.json, ~/.grok,
 # ~/.local/share/opencode -- and those outlive it, so only its own goes.
 rm -rf \

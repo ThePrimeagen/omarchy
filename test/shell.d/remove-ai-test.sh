@@ -23,6 +23,12 @@ printf 'pkill:%s\n' "$*" >>"$TEST_LOG"
 SCRIPT
 chmod +x "$tmp_dir/bin/pkill"
 
+cat >"$tmp_dir/bin/systemctl" <<'SCRIPT'
+#!/bin/bash
+printf 'systemctl:%s\n' "$*" >>"$TEST_LOG"
+SCRIPT
+chmod +x "$tmp_dir/bin/systemctl"
+
 # omarchy-remove-ai-perplexity asks through gum whether the user's data goes
 # too. The stub answers "no" unless a test says otherwise and logs the call: a
 # real gum would hang the run, and one that answered "yes" on its own would be
@@ -146,6 +152,28 @@ echo "#!/bin/sh" >"$HOME/.local/bin/t3"
 "$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
 [[ -f $HOME/.local/bin/t3 ]] || fail "T3 Code removal keeps a t3 the user put there"
 pass "T3 Code removal keeps a t3 the user put there"
+
+# T3 Code's background service stays enabled after its runtime is deleted.
+fresh_home
+: >"$TEST_LOG"
+mkdir -p "$HOME/.t3/bin" "$HOME/.config/systemd/user/default.target.wants"
+cat >"$HOME/.t3/bin/t3" <<'SCRIPT'
+#!/bin/bash
+printf 't3:%s\n' "$*" >>"$TEST_LOG"
+SCRIPT
+chmod +x "$HOME/.t3/bin/t3"
+touch "$HOME/.config/systemd/user/t3code.service"
+ln -s ../t3code.service "$HOME/.config/systemd/user/default.target.wants/t3code.service"
+"$ROOT/bin/omarchy-remove-ai-t3-code" >/dev/null
+
+for gone in .config/systemd/user/t3code.service .config/systemd/user/default.target.wants/t3code.service; do
+  [[ ! -e $HOME/$gone && ! -L $HOME/$gone ]] || fail "T3 Code removal deletes its service unit" "$gone"
+done
+grep -q '^t3:service uninstall$' "$TEST_LOG" || fail "T3 Code removal asks T3 to uninstall its service"
+grep -q '^t3:connect logout$' "$TEST_LOG" || fail "T3 Code removal logs out of T3 Connect"
+grep -q '^systemctl:--user disable --now t3code.service$' "$TEST_LOG" ||
+  fail "T3 Code removal stops and disables the service"
+pass "T3 Code removal stops the service, drops its unit and Connect registration"
 
 # Perplexity's other products (the CLI, Comet) share the perplexity-* prefix;
 # the desktop app owns only its rpc-server runtime and Electron caches. The
