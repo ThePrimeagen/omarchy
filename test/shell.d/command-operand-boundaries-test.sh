@@ -148,11 +148,35 @@ cat >"$mock_bin/setsid" <<'STUB'
 #!/bin/bash
 
 if [[ -n ${OMARCHY_TEST_SETSID_CALLS:-} ]]; then
-  printf '<%s>\n' "$@" >"$OMARCHY_TEST_SETSID_CALLS"
+  : >"$OMARCHY_TEST_SETSID_CALLS"
+  [[ -n ${OMARCHY_TEST_PGREP_STATE:-} ]] &&
+    printf 'pgrep-calls=%s\n' "$(<"$OMARCHY_TEST_PGREP_STATE")" >>"$OMARCHY_TEST_SETSID_CALLS"
+  printf '<%s>\n' "$@" >>"$OMARCHY_TEST_SETSID_CALLS"
 fi
 exit 0
 STUB
 chmod +x "$mock_bin/pkill" "$mock_bin/setsid"
+
+cat >"$mock_bin/pgrep" <<'STUB'
+#!/bin/bash
+
+: "${OMARCHY_TEST_PGREP_STATE:=/dev/null}"
+calls=0
+[[ -f $OMARCHY_TEST_PGREP_STATE ]] && read -r calls <"$OMARCHY_TEST_PGREP_STATE"
+calls=$((calls + 1))
+printf '%s\n' "$calls" >"$OMARCHY_TEST_PGREP_STATE"
+if (( calls <= ${OMARCHY_TEST_PGREP_ALIVE_CALLS:-0} )); then
+  printf '%s\n' "${OMARCHY_TEST_PGREP_PID:-999999999}"
+  exit 0
+fi
+exit 1
+STUB
+cat >"$mock_bin/sleep" <<'STUB'
+#!/bin/bash
+
+exit 0
+STUB
+chmod +x "$mock_bin/pgrep" "$mock_bin/sleep"
 
 PATH="$mock_bin:$PATH" OMARCHY_TEST_PKILL_CALLS="$pkill_calls" \
   "$ROOT/bin/omarchy-restart-app" "-9 kitty"
@@ -161,6 +185,54 @@ pkill_argv=$(<"$pkill_calls")
 [[ $pkill_argv == $'<-x>\n<-->\n<-9 kitty>' ]] ||
   fail "restart-app treats the application name as one literal pkill pattern" "$pkill_argv"
 pass "restart-app treats the application name as one literal pkill pattern"
+
+restart_setsid_calls="$test_tmp/restart-setsid-calls"
+restart_pgrep_state="$test_tmp/restart-pgrep-calls"
+restart_app() {
+  printf '0\n' >"$restart_pgrep_state"
+  rm -f "$restart_setsid_calls"
+  : >"$pkill_calls"
+  PATH="$mock_bin:$PATH" OMARCHY_TEST_PKILL_CALLS="$pkill_calls" \
+    OMARCHY_TEST_SETSID_CALLS="$restart_setsid_calls" \
+    OMARCHY_TEST_PGREP_STATE="$restart_pgrep_state" \
+    OMARCHY_TEST_PGREP_ALIVE_CALLS="$1" OMARCHY_TEST_PGREP_PID="${2:-$$}" \
+    "$ROOT/bin/omarchy-restart-app" "-9 kitty" || return
+  for _ in {1..50}; do grep -qx '<omarchy-launch-app>' "$restart_setsid_calls" 2>/dev/null && break; sleep 0.01; done
+}
+
+restart_app 2
+[[ $(<"$restart_pgrep_state") == 4 ]] ||
+  fail "restart-app waits for the old process to stop before relaunching" "$(<"$restart_pgrep_state")"
+[[ $(<"$restart_setsid_calls") == $'pgrep-calls=4\n<omarchy-launch-app>\n<-->\n<-9 kitty>' ]] ||
+  fail "restart-app relaunches after the old process stops" "$(<"$restart_setsid_calls")"
+pass "restart-app waits for the old process to stop before relaunching"
+
+restart_app 51 || fail "restart-app relaunches when the wait times out"
+[[ $(<"$pkill_calls") == $'<-KILL>\n<-x>\n<-->\n<-9 kitty>' ]] ||
+  fail "restart-app escalates to SIGKILL when the old process will not stop" "$(<"$pkill_calls")"
+[[ -s $restart_setsid_calls ]] || fail "restart-app relaunches after escalating to SIGKILL"
+pass "restart-app escalates to SIGKILL and relaunches when the wait times out"
+
+zombie_pid_file="$test_tmp/zombie-pid"
+bash -c 'sleep 0.1 & printf "%s\n" "$!" >"$1"; exec sleep 30' _ "$zombie_pid_file" &
+zombie_parent=$!
+zombie_pid="" zombie_stat=""
+for _ in {1..50}; do
+  [[ -s $zombie_pid_file ]] || { sleep 0.01; continue; }
+  zombie_pid=$(<"$zombie_pid_file")
+  read -r zombie_stat 2>/dev/null <"/proc/$zombie_pid/stat" || true
+  [[ ${zombie_stat##*) } == Z* ]] && break
+  sleep 0.01
+done
+[[ -n $zombie_pid && ${zombie_stat##*) } == Z* ]] || fail "test created a zombie process"
+restart_app 100 "$zombie_pid"
+kill "$zombie_parent" 2>/dev/null || true
+wait "$zombie_parent" 2>/dev/null || true
+[[ $(<"$restart_pgrep_state") == 2 ]] ||
+  fail "restart-app ignores a zombie match while waiting" "$(<"$restart_pgrep_state")"
+[[ -s $restart_setsid_calls ]] || fail "restart-app relaunches when only a zombie matches"
+pass "restart-app ignores zombies when waiting for the old process"
+rm -f "$mock_bin/pgrep" "$mock_bin/sleep"
 
 fake_home="$test_tmp/home"
 editor_calls="$test_tmp/editor-calls"
