@@ -31,17 +31,18 @@ assertDeepEqual(
     ]
   })),
   [
-    { name: 'Amsterdam', description: 'North Holland, Netherlands', latitude: 52.37403, longitude: 4.88969, country: 'NL' },
-    { name: 'Malibu', description: 'California, United States', latitude: 34.02577, longitude: -118.7804, country: 'US' },
+    { name: 'Amsterdam', description: 'North Holland, Netherlands', latitude: 52.37, longitude: 4.89, country: 'NL' },
+    { name: 'Malibu', description: 'California, United States', latitude: 34.03, longitude: -118.78, country: 'US' },
     { name: 'Bare', description: '', latitude: 2.0, longitude: 3.0, country: '' }
   ],
-  'weather preserves ISO country_code from Open-Meteo geocoding results'
+  'weather preserves ISO country_code and rounds coordinates from Open-Meteo geocoding results'
 )
 assertDeepEqual(
   weather.locationCommit('ams', [{ name: 'Amsterdam', latitude: 52.37403, longitude: 4.88969, country: 'NL' }], 0),
-  { name: 'Amsterdam', latitude: 52.37403, longitude: 4.88969, country: 'NL' },
-  'weather preserves country when committing a geocoding suggestion'
+  { name: 'Amsterdam', latitude: 52.37, longitude: 4.89, country: 'NL' },
+  'weather preserves country and rounds coordinates when committing a geocoding suggestion'
 )
+assertEqual(weather.wttrLocationQuery('Amsterdam', 52.37403, 4.88969), '52.37,4.89', 'wttr query rounds stored coordinates')
 assertDeepEqual(
   weather.locationCommit('  Amsterdam  ', [], 0),
   { name: 'Amsterdam', latitude: null, longitude: null, country: '' },
@@ -89,13 +90,13 @@ weather_location() {
 
 weather_location --set "Sydney" "-33.8688,151.2093" --country au
 actual=$(jq -c . "$test_tmp/.local/state/omarchy/settings/weather.json")
-[[ $actual == '{"name":"Sydney","latitude":-33.8688,"longitude":151.2093,"country":"AU"}' ]] || fail "weather location stores upper-cased country code with coordinates" "$actual"
-pass "weather location stores upper-cased country code with coordinates"
+[[ $actual == '{"name":"Sydney","latitude":-33.87,"longitude":151.21,"country":"AU"}' ]] || fail "weather location stores upper-cased country code with rounded coordinates" "$actual"
+pass "weather location stores upper-cased country code with rounded coordinates"
 
 weather_location --set "Malibu" "34.02577,-118.7804"
 actual=$(jq -c . "$test_tmp/.local/state/omarchy/settings/weather.json")
-[[ $actual == '{"name":"Malibu","latitude":34.02577,"longitude":-118.7804}' ]] || fail "weather location keeps backward-compatible JSON without --country" "$actual"
-pass "weather location keeps backward-compatible JSON without --country"
+[[ $actual == '{"name":"Malibu","latitude":34.03,"longitude":-118.78}' ]] || fail "weather location keeps backward-compatible JSON without --country and rounds coordinates" "$actual"
+pass "weather location keeps backward-compatible JSON without --country and rounds coordinates"
 
 weather_location --set "Amsterdam" --country nl
 actual=$(jq -c . "$test_tmp/.local/state/omarchy/settings/weather.json")

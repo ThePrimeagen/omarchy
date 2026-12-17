@@ -62,7 +62,9 @@ case "${1:-}" in
   if [[ -n $coords ]]; then
     [[ $coords =~ $COORDS_PATTERN ]] || { echo "Invalid coordinates: $coords (expected lat,lon)" >&2; exit 1; }
     location=$(jq -en --arg name "$name" --arg country "$country" --argjson latitude "${coords%,*}" --argjson longitude "${coords#*,}" \
-      '{$name, $latitude, $longitude} + (if $country == "" then {} else {$country} end) | select(-90 <= .latitude and .latitude <= 90 and -180 <= .longitude and .longitude <= 180)') ||
+      'select(-90 <= $latitude and $latitude <= 90 and -180 <= $longitude and $longitude <= 180)
+       | {$name, latitude: (($latitude * 100 | round) / 100), longitude: (($longitude * 100 | round) / 100)}
+       + (if $country == "" then {} else {$country} end)') ||
       { echo "Invalid coordinates: $coords (latitude -90 to 90, longitude -180 to 180)" >&2; exit 1; }
   else
     location=$(jq -n --arg name "$name" --arg country "$country" '{$name} + (if $country == "" then {} else {$country} end)') || exit 1

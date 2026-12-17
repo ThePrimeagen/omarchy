@@ -44,13 +44,19 @@ function effectiveLocation(configured, detected) {
   return isAutoLocation(configured) && detected ? detected : configured
 }
 
-// wttr.in path segment for a configured location: exact coordinates when
+// Coordinates go to third-party forecasts rounded to two decimals (about
+// 1 km), which is all a forecast needs.
+function roundCoordinate(value) {
+  return Math.round(parseFloat(String(value)) * 100) / 100
+}
+
+// wttr.in path segment for a configured location: rounded coordinates when
 // both are present, the URL-encoded name as a fallback (hand-edited
 // weather.loc files may only carry a name), empty for IP auto-detect.
 function wttrLocationQuery(location, latitude, longitude) {
   var lat = parseFloat(String(latitude))
   var lon = parseFloat(String(longitude))
-  if (!isNaN(lat) && !isNaN(lon)) return lat + "," + lon
+  if (!isNaN(lat) && !isNaN(lon)) return roundCoordinate(lat) + "," + roundCoordinate(lon)
 
   var name = String(location || "").replace(/^\s+|\s+$/g, "")
   return name === "" ? "" : encodeURIComponent(name)
@@ -71,8 +77,8 @@ function parseGeocodingResults(raw) {
       out.push({
         name: String(r.name),
         description: region,
-        latitude: r.latitude,
-        longitude: r.longitude,
+        latitude: roundCoordinate(r.latitude),
+        longitude: roundCoordinate(r.longitude),
         country: countryCode(r.country_code)
       })
     }
@@ -89,7 +95,14 @@ function locationCommit(text, suggestions, selectedIndex) {
   var choices = suggestions || []
   var index = Math.max(0, Math.min(parseInt(selectedIndex, 10) || 0, choices.length - 1))
   var suggestion = choices[index]
-  if (suggestion) return suggestion
+  if (suggestion) {
+    return {
+      name: suggestion.name,
+      latitude: roundCoordinate(suggestion.latitude),
+      longitude: roundCoordinate(suggestion.longitude),
+      country: suggestion.country || ""
+    }
+  }
 
   return { name: name, latitude: null, longitude: null, country: "" }
 }
@@ -305,6 +318,7 @@ if (typeof module !== "undefined") {
     parseLocationFile: parseLocationFile,
     isAutoLocation: isAutoLocation,
     effectiveLocation: effectiveLocation,
+    roundCoordinate: roundCoordinate,
     wttrLocationQuery: wttrLocationQuery,
     parseGeocodingResults: parseGeocodingResults,
     locationCommit: locationCommit,

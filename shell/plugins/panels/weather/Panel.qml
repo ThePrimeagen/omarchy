@@ -201,6 +201,8 @@ Panel {
       lon = parseFloat(String(area.longitude || ""))
     }
     if (isNaN(lat) || isNaN(lon)) return
+    lat = Model.roundCoordinate(lat)
+    lon = Model.roundCoordinate(lon)
 
     var url = "https://api.open-meteo.com/v1/forecast"
       + "?latitude=" + encodeURIComponent(String(lat))
