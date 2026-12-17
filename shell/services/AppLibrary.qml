@@ -365,6 +365,12 @@ Item {
     onTriggered: root.refreshIcons()
   }
 
+  Timer {
+    id: desktopEntryDebounce
+    interval: 750
+    onTriggered: root.refreshDesktopEntries()
+  }
+
   FileView {
     path: root.home + "/.local/state/omarchy/current/icons.revision"
     watchChanges: true
@@ -440,7 +446,7 @@ Item {
   Connections {
     target: DesktopEntries.applications
     function onValuesChanged() {
-      root.refreshDesktopEntries()
+      desktopEntryDebounce.restart()
       iconIndexDebounce.restart()
       root.appsChanged()
     }
