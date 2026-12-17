@@ -139,9 +139,18 @@ payload=$(
     ' --args -- "${options[@]}"
 )
 
-omarchy-shell shell summon omarchy.menu "$payload" >/dev/null || exit 2
+reply=$(omarchy-shell shell summon omarchy.menu "$payload") || exit 2
+[[ $reply == "ok" ]] || exit 2
 
+# A restarted shell never writes done_file; stop waiting once the shell that
+# took the request is gone, with a deadline for one that survived without it.
+shell_pid=$(pgrep -u "$UID" -nfx "quickshell -n -p $OMARCHY_PATH/shell" || true)
+deadline=$((SECONDS + 3600))
 while [[ ! -e $done_file ]]; do
+  if [[ -n $shell_pid ]] && ! kill -0 "$shell_pid" 2>/dev/null; then
+    exit 1
+  fi
+  (( SECONDS < deadline )) || exit 1
   sleep 0.05
 done
 

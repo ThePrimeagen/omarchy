@@ -497,6 +497,7 @@ sel_file=$(jq -r '.selectionFile' <<<"$payload")
 done_file=$(jq -r '.doneFile' <<<"$payload")
 printf '%s\n' "$FAKE_ANSWER" >"$sel_file"
 : >"$done_file"
+echo ok
 SH
 chmod +x "$select_tmp/bin/omarchy-shell"
 
@@ -539,6 +540,26 @@ jq -e '
   and .width == 400
 ' "$select_tmp/input.json" >/dev/null || fail "omarchy-menu-input builds the expected JSON payload" "$(cat "$select_tmp/input.json")"
 pass "omarchy-menu-input builds the expected JSON payload"
+
+# A shell that goes away never writes done_file; the waiter must not spin on.
+mkdir -p "$select_tmp/gone-bin"
+cat >"$select_tmp/gone-bin/omarchy-shell" <<'SH'
+#!/bin/bash
+echo ok
+SH
+cat >"$select_tmp/gone-bin/pgrep" <<'SH'
+#!/bin/bash
+echo "$FAKE_SHELL_PID"
+SH
+chmod +x "$select_tmp/gone-bin/"*
+sleep 0.01 &
+gone_pid=$!
+wait "$gone_pid" || true
+status=0
+PATH="$select_tmp/gone-bin:$PATH" FAKE_SHELL_PID="$gone_pid" PAYLOAD_OUT="$select_tmp/gone.json" \
+  timeout 5 "$ROOT/bin/omarchy-menu-select" "Gone" "One" >/dev/null 2>&1 || status=$?
+(( status == 1 )) || fail "omarchy-menu-select exits when its shell is gone" "got status $status"
+pass "omarchy-menu-select exits when its shell is gone"
 
 # The Snapshots provider lists systemd-boot's entries. On Limine its menu is
 # hidden, and a search must not run omarchy-snapshot list there: it asks sudo
