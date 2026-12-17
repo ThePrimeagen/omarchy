@@ -81,6 +81,8 @@ drop_in() {
 vconsole="$test_tmp/vconsole.conf"
 mount_events="$test_tmp/20-mount-events.conf"
 cp "$ROOT/etc/systemd/system.conf.d/20-mount-events.conf" "$mount_events"
+mac_plymouth_hook="$test_tmp/plymouth-hook"
+touch "$mac_plymouth_hook"
 compose() {
   local fixture="$test_tmp/platforms/$1" config="$test_tmp/buildconfig" conf
   local -a conf_files=()
@@ -92,7 +94,8 @@ compose() {
   done
   sed -i -e "s|/etc/vconsole.conf|$vconsole|g" \
     -e "s|/etc/systemd/system.conf.d/20-mount-events.conf|$mount_events|g" \
-    -e "s|/usr/lib/omarchy-splash/omarchy-splashd|$fixture/lib/omarchy-splash/omarchy-splashd|g" "$config"
+    -e "s|/usr/lib/omarchy-splash/omarchy-splashd|$fixture/lib/omarchy-splash/omarchy-splashd|g" \
+    -e "s|/usr/lib/initcpio/install/plymouth|$mac_plymouth_hook|g" "$config"
 
   local path="$fixture/bin:$ROOT/bin:$test_tmp/tools"
   [[ $1 != "no-detector" ]] || path="$fixture/bin:$test_tmp/tools"
@@ -145,14 +148,24 @@ pass "a platform the detector cannot place stops the build"
 # a Mac too. Busybox encrypt alone means nothing off Apple Silicon.
 legacy_encrypted="base udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt asahi filesystems fsck"
 legacy_plain="base udev autodetect microcode modconf kms keyboard keymap consolefont block asahi filesystems fsck"
+legacy_plain_plymouth="${legacy_plain/ udev / udev plymouth }"
 for legacy in "$legacy_encrypted" "$legacy_plain" "${legacy_encrypted/ asahi / }"; do
+  expected=$legacy
+  [[ $legacy == "$legacy_plain" ]] && expected=$legacy_plain_plymouth
   new_etc
   sed -i "s/^HOOKS=.*/HOOKS=($legacy)/" "$etc/mkinitcpio.conf"
-  assert_hooks "a Mac keeps its own HOOKS=($legacy)" aarch64-apple "$legacy"
+  assert_hooks "a legacy Mac with HOOKS=($legacy) keeps it with plymouth" aarch64-apple "$expected"
 done
+# The reported legacy Asahi busybox encrypt line without plymouth gains it
+# after udev, so the LUKS prompt stays graphical.
+legacy_asahi_encrypt="base asahi udev autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
+new_etc
+sed -i "s/^HOOKS=.*/HOOKS=($legacy_asahi_encrypt)/" "$etc/mkinitcpio.conf"
+assert_hooks "a legacy Asahi busybox encrypt line without plymouth gains it after udev" aarch64-apple \
+  "${legacy_asahi_encrypt/ udev / udev plymouth }"
 new_etc
 sed -i "s/^HOOKS=.*/HOOKS=($legacy_plain)/" "$etc/mkinitcpio.conf"
-assert_hooks "an asahi root keeps its HOOKS off a Mac" aarch64 "$legacy_plain"
+assert_hooks "an asahi root keeps its HOOKS off a Mac, with plymouth" aarch64 "$legacy_plain_plymouth"
 # A legacy GRUB Mac has the asahi hook right after base, where Asahi's images
 # put it, and may run a runtime older than the detector.
 legacy_grub="base asahi udev plymouth autodetect microcode modconf kms keyboard keymap consolefont block encrypt filesystems fsck"
@@ -283,9 +296,6 @@ KERNEL_MODULES="" KERNEL_BUILTINS=thunderbolt assert_composed "a kernel with thu
 # alone, since that is a Mac unlocked through cryptdevice=, so the baseline must
 # give a Mac the systemd line. No kernel modules here: the HID drop-in adds
 # only what modinfo finds.
-mac_plymouth_hook="$test_tmp/plymouth-hook"
-touch "$mac_plymouth_hook"
-
 mac_etc() {
   new_etc
   cp "$ROOT"/test/shell.d/fixtures/omarchy-mac-boot-mkinitcpio/*.conf "$etc/mkinitcpio.conf.d/"
