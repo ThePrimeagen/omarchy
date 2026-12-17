@@ -603,6 +603,25 @@ ShellRoot {
     registry.setEnabled("third.widget", true)
     root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.widget" }], "a widget named as bar.id and already on the bar is not placed twice")
 
+    // Disabling an unknown plugin fails without signalling a change, while
+    // entries left behind by a removed plugin can still be cleared.
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    var changesBeforeUnknown = root.changeCount
+    root.assertTrue(!registry.setEnabled("does.not.exist", false), "disabling an unknown plugin is refused")
+    root.assertEqual(root.changeCount, changesBeforeUnknown, "disabling an unknown plugin emits no change")
+    root.assertTrue(!registry.setEnabled("toString", false), "inherited object properties are not plugins")
+    root.config = {
+      version: 1,
+      bar: { id: "deleted.bar", layout: { left: [{ id: "deleted.widget" }], center: [], right: [] } },
+      plugins: [{ id: "deleted.panel" }]
+    }
+    root.assertTrue(registry.setEnabled("deleted.panel", false), "a removed plugin's plugins entry can still be disabled")
+    root.assertDeepEqual(root.config.plugins, [], "disabling a removed plugin drops its plugins entry")
+    root.assertTrue(registry.setEnabled("deleted.widget", false), "a removed plugin's bar entry can still be disabled")
+    root.assertDeepEqual(root.config.bar.layout.left, [], "disabling a removed plugin drops its bar entry")
+    root.assertTrue(registry.setEnabled("deleted.bar", false), "a removed plugin's bar id can still be disabled")
+    root.assertEqual(root.config.bar.id, undefined, "disabling a removed plugin clears its bar id")
+
     root.assertTrue(changeCount > 0, "registry emits change notifications")
     writeResult()
   }
