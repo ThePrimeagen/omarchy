@@ -82,6 +82,9 @@ wait_for_pacman_transaction() {
 
 wait_for_pacman_transaction
 
+# Keep the home-side XCompose copy in step with the package across updates.
+omarchy-refresh-xcompose >/dev/null 2>&1 || true
+
 # An older omarchy-update stays in memory across pacman -Syu when a package
 # upgrade revokes a temporary passwordless sudo grant, so re-authenticate once
 # here before running pending migrations.

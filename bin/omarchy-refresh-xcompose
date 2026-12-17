@@ -1,0 +1,35 @@
+#!/bin/bash
+
+# omarchy:summary=Refresh the home-relative XCompose include table from Omarchy's default.
+
+set -euo pipefail
+
+source_file="$OMARCHY_PATH/default/xcompose"
+include_file="$HOME/.config/xcompose/omarchy-default"
+xcompose="$HOME/.XCompose"
+
+[[ -f $source_file ]] || exit 0
+
+mkdir -p "$(dirname "$include_file")"
+changed=0
+tmp=$(mktemp "$(dirname "$include_file")/.omarchy-default.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+install -m 0644 "$source_file" "$tmp"
+if [[ -L $include_file || ! -f $include_file ]] || ! cmp -s "$tmp" "$include_file"; then
+  mv "$tmp" "$include_file"
+  changed=1
+fi
+
+if [[ -f $xcompose ]] && grep -Eq '^[[:space:]]*include[[:space:]]+"[^"]*/default/xcompose"[[:space:]]*$' "$xcompose"; then
+  real=$(readlink -f "$xcompose")
+  tmp=$(mktemp "$(dirname "$real")/.XCompose.XXXXXX")
+  sed -E 's|^([[:space:]]*include[[:space:]]+")[^"]*/default/xcompose"([[:space:]]*)$|\1%H/.config/xcompose/omarchy-default"\2|' "$real" >"$tmp"
+  chmod --reference="$real" "$tmp"
+  mv "$tmp" "$real"
+  changed=1
+fi
+trap - EXIT
+
+if (( changed )) && [[ -f $xcompose ]]; then
+  omarchy-restart-xcompose >/dev/null 2>&1 || true
+fi
