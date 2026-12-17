@@ -94,17 +94,14 @@ if [[ ! -e $CALL_LOG ]]; then
 fi
 pass "setter invokes the privileged writer when no managed dirs exist"
 
-# Refreshes go to exactly the running browsers. ps is stubbed with a process
-# table; each browser command logs its refresh.
+# Refreshes go to exactly the running browsers. ps is stubbed with a comm/exe
+# process table; each browser command logs its refresh.
 browser_bin="$TMPDIR/browser-bin"
 mkdir -p "$browser_bin"
+ps_table="$TMPDIR/ps-table"
 cat >"$browser_bin/ps" <<'FAKE'
 #!/bin/bash
-printf '%s\n' \
-  'chromium /usr/lib/chromium/chromium --type=renderer' \
-  'chrome /opt/google/chrome/chrome' \
-  'brave /opt/brave-origin-bin/brave --profile' \
-  'bash bash -c pgrep -f brave'
+cat "${PS_TABLE:?}"
 FAKE
 for command in chromium google-chrome microsoft-edge-stable brave brave-origin; do
   printf '#!/bin/bash\nprintf "%%s\\n" "%s" >>"$REFRESH_LOG"\n' "$command" >"$browser_bin/$command"
@@ -119,14 +116,39 @@ chmod +x "$browser_bin"/*
 
 printf '{"BrowserThemeColor": "#ff0000"}\n' >"$policy_tmp/color.json"
 refresh_log="$TMPDIR/refreshes"
+
+# Only Brave Origin is running, but its processes are named plain "brave".
+# It must refresh Brave Origin alone, without launching plain Brave.
+printf '%s\n' \
+  'chromium /usr/lib/chromium/chromium' \
+  'chrome /opt/google/chrome/chrome' \
+  'brave /opt/brave-origin-bin/brave' \
+  'bash /usr/bin/bash' >"$ps_table"
 HOME="$TMPDIR" PATH="$browser_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
-  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" PS_TABLE="$ps_table" \
   bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
 
 refreshed=$(sort "$refresh_log" | tr '\n' ' ')
 # Chrome running as plain google-chrome is refreshed through that name; Edge is
-# installed but not running; brave-origin matches on its binary path, and the
-# running "brave" process refreshes plain brave too.
-[[ $refreshed == "brave brave-origin chromium google-chrome " ]] ||
+# installed but not running; brave-origin matches on its executable path, and
+# the running "brave" process is Brave Origin, so plain brave is not refreshed.
+[[ $refreshed == "brave-origin chromium google-chrome " ]] ||
   fail "setter refreshes exactly the running browsers (got: $refreshed)"
 pass "setter refreshes exactly the running browsers"
+
+# Plain Brave running from its own executable path is still refreshed.
+printf '%s\n' \
+  'chromium /usr/lib/chromium/chromium' \
+  'chrome /opt/google/chrome/chrome' \
+  'brave /opt/brave-origin-bin/brave' \
+  'brave /opt/brave-bin/brave' \
+  'bash /usr/bin/bash' >"$ps_table"
+rm -f "$refresh_log"
+HOME="$TMPDIR" PATH="$browser_bin:$TMP_BIN:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_BROWSER_POLICY_DIRS="$policy_tmp" CALL_LOG="$CALL_LOG" REFRESH_LOG="$refresh_log" BROWSER_BIN="$browser_bin" PS_TABLE="$ps_table" \
+  bash "$ROOT/bin/omarchy-theme-set-browser" >/dev/null
+
+refreshed=$(sort "$refresh_log" | tr '\n' ' ')
+[[ $refreshed == "brave brave-origin chromium google-chrome " ]] ||
+  fail "setter refreshes plain Brave alongside Brave Origin (got: $refreshed)"
+pass "setter refreshes plain Brave alongside Brave Origin"
