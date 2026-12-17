@@ -346,6 +346,17 @@ reset_grant
 )
 pass "paired policy recovery rejects mismatched or unsafe rules and allows a complete duration change"
 
+for status in 3 0; do
+  : >"$test_tmp/commands"
+  result=0
+  TEST_FOREIGN=1 TEST_STATUS=$status /usr/bin/bash -p "$test_tmp/omarchy-sudo-passwordless" --disable >"$test_tmp/public.log" 2>&1 || result=$?
+  (( result == 1 )) || fail "foreign NOPASSWD rule must fail disable with status $status"
+  grep -q 'still enabled' "$test_tmp/public.log"
+  grep -q '/etc/sudoers.d/99-test-19131' "$test_tmp/public.log"
+  ! grep -q 'already DISABLED\|has been DISABLED' "$test_tmp/public.log" || fail "foreign rule must not report passwordless sudo disabled"
+done
+pass "disable fails and names the source when a foreign rule still grants passwordless sudo"
+
 : >"$test_tmp/commands"
 TEST_POLICY_FAILURE=1 TEST_STATUS=0 /usr/bin/bash -p "$test_tmp/omarchy-sudo-passwordless" --disable >"$test_tmp/public.log" 2>&1
 grep -q '^sudo -n -- .* __disable ' "$test_tmp/commands"

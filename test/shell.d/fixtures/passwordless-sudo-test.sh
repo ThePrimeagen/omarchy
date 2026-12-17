@@ -72,18 +72,37 @@ case "$name" in
   omarchy-shell) ;;
   getent) printf '%s:x:1000:1000:Test:/nonexistent:/bin/bash\n' "${TEST_ACCOUNT:-audituser}" ;;
   sudo)
+    is_disabled() {
+      local parent
+      if [[ -e $TEST_GRANT_ROOT/run/disabled.$PPID ]]; then
+        return 0
+      fi
+      parent=$(/usr/bin/ps -o ppid= -p "$PPID") || return 1
+      parent=${parent// /}
+      [[ -e $TEST_GRANT_ROOT/run/disabled.$parent ]]
+    }
     if [[ ${1:-} == -n && ${2:-} == -l ]]; then
       [[ ${TEST_POLICY_FAILURE:-0} != 1 ]] || exit 1
+      if [[ ${TEST_FOREIGN:-0} == 1 ]]; then
+        printf 'Sudoers entry:\n    Source: /etc/sudoers.d/99-test-19131\n    Options: !authenticate\n'
+        exit 0
+      fi
       default_policy='    Options: authenticate'
-      [[ ${TEST_STATUS:-3} == 3 ]] || default_policy='    Options: !authenticate'
+      [[ ${TEST_STATUS:-3} == 3 ]] || is_disabled || default_policy='    Options: !authenticate'
       printf '%s\n' "${TEST_POLICY:-$default_policy}"
       exit 0
     fi
     if [[ ${1:-} == -n ]]; then shift; fi
     if [[ ${1:-} == -kn ]]; then shift; fi
     if [[ ${1:-} == -- ]]; then shift; fi
-    [[ ${2:-} != __status ]] || exit "${TEST_STATUS:-3}"
+    if [[ ${2:-} == __status ]]; then
+      if is_disabled; then
+        exit 1
+      fi
+      exit "${TEST_STATUS:-3}"
+    fi
     [[ ${2:-} != __enable || ${TEST_ENABLE_FAIL:-0} != 1 ]] || exit 1
+    [[ ${2:-} != __disable ]] || : >"$TEST_GRANT_ROOT/run/disabled.$PPID"
     ;;
   gum)
     if [[ $1 == choose ]]; then
@@ -134,6 +153,6 @@ assert_status() {
   (( actual == expected )) || fail "expected status $expected, got $actual from $*"
 }
 reset_grant() {
-  rm -f "$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000" "$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000" "$test_tmp/run/omarchy-sudo-passwordless-package-removing"
+  rm -f "$test_tmp/etc/sudoers.d/99-omarchy-permanent-nopasswd-1000" "$test_tmp/etc/sudoers.d/99-omarchy-nopasswd-1000" "$test_tmp/run/omarchy-sudo-passwordless-package-removing" "$test_tmp/run"/disabled.*
   : >"$test_tmp/commands"
 }
