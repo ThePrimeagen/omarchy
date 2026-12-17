@@ -188,6 +188,16 @@ ShellRoot {
     root.assertTrue(!registry.isEnabled("third.panel"), "third-party plugins start disabled")
     root.assertEqual(registry.resolveEnabledId("omarchy.first-widget"), "omarchy.first-widget", "inactive clones do not replace their source id")
 
+    root.config = {
+      version: 1,
+      bar: { layout: { left: [], center: [{ id: "local.first-widget", size: 5 }], right: [] } },
+      plugins: []
+    }
+    root.assertEqual(registry.setBarWidget("omarchy.first-widget", "size", 7, {}), "", "a cloned widget accepts options through its source id")
+    root.assertEqual(root.config.bar.layout.center[0].size, 7, "setting through a source id changes the clone")
+    root.assertEqual(registry.getBarWidget("omarchy.first-widget", "size"), JSON.stringify({ found: true, value: 7 }), "get through a source id reads the clone")
+    root.assertEqual(registry.getBarWidget("omarchy.first-widget", "missing"), JSON.stringify({ found: false }), "get reports an option no instance sets")
+
     registry.setEnabled("third.bar", true)
     root.assertEqual(root.config.bar.id, "third.bar", "enabling third-party bar options writes bar id")
     root.assertTrue(registry.isEnabled("third.bar"), "selected third-party bar options are enabled")

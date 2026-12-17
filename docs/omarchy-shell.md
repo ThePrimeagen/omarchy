@@ -141,6 +141,7 @@ or `omarchy.power`. There is no `bar` target.
 | `putBarWidget <id> <placementJson>`   | place a widget only where absent (`omarchy bar put`) |
 | `moveBarWidget <id> <placementJson>`  | move a configured widget        |
 | `setBarWidget <id> <key> <valueJson> <selectorJson>` | set an inline widget option |
+| `getBarWidget <id> <key>`             | read an inline widget option     |
 | `listPlugins`                         | JSON of every discovered plugin |
 | `listShellConfig`                     | effective shell.json as JSON    |
 | `debugBarGeometry`                    | bar geometry dump for debugging |

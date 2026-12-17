@@ -388,13 +388,16 @@ QtObject {
         }
         location = { found: true, section: section, index: numericIndex }
       } else {
-        location = findBarLocation(config, id, section)
+        location = findRelativeBarLocation(config, id, section)
       }
       if (!location.found) {
         error = "could not find widget " + id
         return
       }
-      if (barEntryId(config.bar.layout[location.section][location.index]) !== String(id)) {
+      var requestedId = Util.canonicalWidgetId(String(id))
+      var foundId = barEntryId(config.bar.layout[location.section][location.index])
+      var activeClone = activeCloneFor(config, requestedId)
+      if (foundId !== requestedId && (!activeClone || foundId !== activeClone)) {
         error = "widget at " + location.section + "[" + location.index + "] is not " + id
         return
       }
@@ -409,6 +412,31 @@ QtObject {
     registryRevision++
     pluginsChanged()
     return ""
+  }
+
+  function getBarWidget(id, key) {
+    var config = shellConfigProvider ? shellConfigProvider() : null
+    if (!Util.isPlainObject(config) || !Util.isPlainObject(config.bar)
+        || !Util.isPlainObject(config.bar.layout)) return JSON.stringify({ found: false })
+    var requestedId = Util.canonicalWidgetId(String(id))
+    var clone = activeCloneFor(config, requestedId)
+    var sections = Util.barSections
+    for (var s = 0; s < sections.length; s++) {
+      var entries = config.bar.layout[sections[s]]
+      if (!Array.isArray(entries)) continue
+      for (var i = 0; i < entries.length; i++) {
+        var entry = entries[i]
+        if (!Util.isPlainObject(entry)) continue
+        var entryId = barEntryId(entry)
+        if (entryId !== requestedId && (!clone || entryId !== clone)) continue
+        var prop = String(key)
+        if (!Object.prototype.hasOwnProperty.call(entry, prop)) continue
+        var value = entry[prop]
+        if (value === undefined || value === null) continue
+        return JSON.stringify({ found: true, value: value })
+      }
+    }
+    return JSON.stringify({ found: false })
   }
 
   function ensureConfigShape(config) {

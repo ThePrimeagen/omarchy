@@ -466,10 +466,12 @@ cmd_get() {
   [[ -n $key ]] || fail "get requires a setting key"
   (( $# == 2 )) || fail "get takes a widget id and a setting key"
 
-  jq -e -r --arg id "$id" --arg key "$key" '
-    first(.bar.layout[]?[]? | select(.id == $id) | .[$key] | select(. != null))
+  local result
+  result=$(omarchy-shell shell getBarWidget "$id" "$key" 2>/dev/null) || exit 1
+  jq -e -r '
+    select(.found) | .value
     | if type == "string" then . else tojson end
-  ' "$(source_file)" 2>/dev/null || exit 1
+  ' <<<"$result" 2>/dev/null || exit 1
 }
 
 # --------------------------------------------------------------------- dispatch

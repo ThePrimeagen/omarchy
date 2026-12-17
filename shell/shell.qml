@@ -2169,6 +2169,10 @@ ShellRoot {
       }
     }
 
+    function getBarWidget(id: string, key: string): string {
+      return shell.pluginRegistry.getBarWidget(id, key)
+    }
+
     function listPlugins(): string {
       var out = []
       var plugins = shell.pluginRegistry.installedPlugins
