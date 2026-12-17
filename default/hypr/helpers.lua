@@ -242,7 +242,8 @@ function o.launch_webapp(url)
 end
 
 function o.launch_webapp_sole(name, url)
-  return "omarchy-launch-or-focus-webapp " .. shell_quote(name) .. " " .. shell_quote(url)
+  url = url or name
+  return "omarchy-launch-or-focus-webapp " .. shell_quote(url)
 end
 
 function o.launch_sole(match, command)

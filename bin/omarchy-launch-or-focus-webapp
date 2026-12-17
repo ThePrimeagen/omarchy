@@ -1,14 +1,24 @@
 #!/bin/bash
 
-# omarchy:summary=Launch or focus on a given web app identified by the window-pattern.
-# omarchy:args=<window-pattern> <url-and-flags...>
+# omarchy:summary=Launch or focus a web app identified by its URL.
+# omarchy:args=<url> [flags...]
 
 if (($# == 0)); then
-  echo "Usage: omarchy-launch-or-focus-webapp [window-pattern] [url-and-flags...]"
+  echo "Usage: omarchy-launch-or-focus-webapp [url] [flags...]"
   exit 1
 fi
 
-WINDOW_PATTERN="$1"
-shift
+if [[ $1 == *://* ]]; then
+  WINDOW_PATTERN=$(omarchy-webapp-window-class "$1") || exit 1
+  if [[ -z $WINDOW_PATTERN ]]; then
+    echo "omarchy-launch-or-focus-webapp: could not derive a window class from $1" >&2
+    exit 1
+  fi
+  # The window class is a literal string, not a regex pattern.
+  WINDOW_PATTERN=$(jq -rn --arg p "$WINDOW_PATTERN" '$p | gsub("(?<c>[\\\\.^$|?*+()\\[\\]{}])"; "\\\(.c)")') || exit 1
+else
+  WINDOW_PATTERN="$1"
+  shift
+fi
 
 exec omarchy-launch-or-focus "$WINDOW_PATTERN" -- omarchy-launch-webapp "$@"

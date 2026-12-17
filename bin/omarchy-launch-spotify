@@ -5,5 +5,5 @@
 if [[ -x /usr/bin/spotify ]]; then
   exec omarchy-launch-or-focus spotify "omarchy-launch-app -- /usr/bin/spotify"
 else
-  exec omarchy-launch-or-focus-webapp Spotify https://open.spotify.com/
+  exec omarchy-launch-or-focus-webapp https://open.spotify.com/
 fi

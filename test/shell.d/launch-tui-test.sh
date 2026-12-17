@@ -88,7 +88,7 @@ chmod +x "$test_tmp/bin/hyprctl" "$test_tmp/bin/omarchy-launch-webapp" "$test_tm
 
 marker="$test_tmp/injected"
 PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
-  "$ROOT/bin/omarchy-launch-or-focus-webapp" Calendar "https://example.com/?a=1&b=\$(touch '$marker')"
+  "$ROOT/bin/omarchy-launch-or-focus-webapp" "https://example.com/?a=1&b=\$(touch '$marker')"
 [[ ! -e $marker ]] || fail "launch-or-focus-webapp does not execute shell metacharacters in URLs"
 mapfile -d '' -t webapp_args <"$test_tmp/webapp-argv"
 [[ ${#webapp_args[@]} == 1 && ${webapp_args[0]} == "https://example.com/?a=1&b=\$(touch '$marker')" ]] ||
@@ -124,3 +124,71 @@ mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
 [[ ${#app_args[@]} == 2 && ${app_args[0]} == "--" && ${app_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${app_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
+
+cat >"$test_tmp/bin/hyprctl" <<STUB
+#!/bin/bash
+case \$1 in
+clients) printf '[{"address":"0x1","class":"foot","title":"Diagnosing Spotify issue"},{"address":"0x2","class":"chrome-photos.google.com__-Default","title":"Photos"},{"address":"0x3","class":"foot","title":"Bind cmd+ctrl+x to Signal"},{"address":"0x4","class":"chrome-example.com__a+b(c)-Default","title":"Example"}]\n' ;;
+dispatch) printf '%s\0' "\$@" >"$test_tmp/focus-argv" ;;
+esac
+STUB
+chmod +x "$test_tmp/bin/hyprctl"
+cat >"$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation" <<STUB
+#!/bin/bash
+printf '%s\0' "\$@" >"$test_tmp/signal-install-argv"
+STUB
+chmod +x "$test_tmp/bin/omarchy-launch-floating-terminal-with-presentation"
+
+rm -f "$test_tmp/focus-argv" "$test_tmp/launch-app-argv"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-launch-or-focus" spotify "omarchy-launch-app -- /usr/bin/spotify"
+[[ ! -e $test_tmp/focus-argv ]] || fail "launch-or-focus ignores a matching window title"
+mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
+[[ ${app_args[*]} == "-- /usr/bin/spotify" ]] || fail "launch-or-focus launches when only a title matches" "${app_args[*]}"
+pass "launch-or-focus matches the window class, not its title"
+
+rm -f "$test_tmp/focus-argv" "$test_tmp/webapp-argv"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-or-focus-webapp" "https://photos.google.com/"
+[[ ! -e $test_tmp/webapp-argv ]] || fail "webapp launcher focuses an existing web app"
+mapfile -d '' -t focus_args <"$test_tmp/focus-argv"
+[[ ${focus_args[1]:-} == *address:0x2* ]] || fail "webapp launcher focuses the Chromium window class derived from the URL" "${focus_args[*]}"
+pass "webapp launcher derives the window class from its URL"
+rm -f "$test_tmp/focus-argv" "$test_tmp/webapp-argv"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-launch-or-focus-webapp" "https://example.com/a+b(c)"
+[[ ! -e $test_tmp/webapp-argv ]] || fail "webapp launcher focuses a metacharacter URL window"
+mapfile -d '' -t focus_args <"$test_tmp/focus-argv"
+[[ ${focus_args[1]:-} == *address:0x4* ]] || fail "webapp launcher escapes regex metacharacters in derived classes" "${focus_args[*]}"
+pass "webapp launcher escapes regex metacharacters in derived classes"
+printf '#!/bin/bash\nexit 1\n' | install -Dm755 /dev/stdin "$test_tmp/failbin/omarchy-webapp-window-class"
+rm -f "$test_tmp/focus-argv" "$test_tmp/webapp-argv"
+if PATH="$test_tmp/failbin:$test_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-or-focus-webapp" "https://photos.google.com/" 2>/dev/null; then
+  fail "webapp launcher rejects a failed window class lookup"
+fi
+[[ ! -e $test_tmp/focus-argv && ! -e $test_tmp/webapp-argv ]] || fail "webapp launcher does not focus or launch when the window class lookup fails"
+pass "webapp launcher rejects a failed window class lookup"
+
+rm -f "$test_tmp/focus-argv" "$test_tmp/launch-app-argv" "$test_tmp/signal-install-argv"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-launch-signal"
+[[ ! -e $test_tmp/focus-argv ]] || fail "launch-signal ignores a matching window title"
+if [[ -x /usr/bin/signal-desktop ]]; then
+  mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
+  [[ ${app_args[*]} == "-- /usr/bin/signal-desktop" ]] || fail "launch-signal launches Signal" "${app_args[*]}"
+else
+  mapfile -d '' -t install_args <"$test_tmp/signal-install-argv"
+  [[ ${install_args[*]} == "omarchy-install-service-signal" ]] || fail "launch-signal starts the installer" "${install_args[*]}"
+fi
+pass "launch-signal matches the window class, not its title"
+
+rm -f "$test_tmp/focus-argv" "$test_tmp/launch-app-argv" "$test_tmp/webapp-argv"
+PATH="$test_tmp/bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-launch-spotify"
+[[ ! -e $test_tmp/focus-argv ]] || fail "launch-spotify ignores a matching window title"
+if [[ -x /usr/bin/spotify ]]; then
+  mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
+  [[ ${app_args[*]} == "-- /usr/bin/spotify" ]] || fail "launch-spotify launches the native client" "${app_args[*]}"
+else
+  mapfile -d '' -t webapp_args <"$test_tmp/webapp-argv"
+  [[ ${#webapp_args[@]} == 1 && ${webapp_args[0]} == "https://open.spotify.com/" ]] || fail "launch-spotify launches the web app" "${webapp_args[*]}"
+fi
+pass "launch-spotify ignores a matching window title and launches Spotify"
