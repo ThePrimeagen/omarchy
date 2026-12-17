@@ -83,6 +83,23 @@ publish() {
   chmod 0644 "$staged" 2>/dev/null || [[ $dest != "$SYSTEM_DIR"/* ]] || { discard_staged; return 1; }
   mv -fT -- "$staged" "$dest" || { discard_staged; return 1; }
   staged=""
+  # Type 1 systemd-boot entries boot the kernel directly, without systemd-stub,
+  # so the splash also reads the credential from a cpio archive loaded as an
+  # extra initrd.
+  if [[ $dest == */$CREDENTIAL ]]; then
+    local work archive
+    work=$(mktemp -d) || return 1
+    mkdir -p "$work/.extra/global_credentials"
+    printf '%s\n' "$colors" >"$work/.extra/global_credentials/omarchy-splash.cred"
+    archive=$(mktemp "${dest%/*}/.omarchy-splash.cpio.XXXXXXXX") || { rm -rf "$work"; return 1; }
+    if (cd "$work" && find .extra -print | cpio -o -H newc --quiet) >"$archive" &&
+      mv -fT -- "$archive" "${dest%/*}/omarchy-splash.cpio"; then
+      rm -rf "$work"
+    else
+      rm -rf "$work" "$archive"
+      return 1
+    fi
+  fi
 }
 
 # Renders the 180x180 Omarchy shutdown icon via omarchy-theme-set-splash-icon

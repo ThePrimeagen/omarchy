@@ -727,6 +727,32 @@ type1_conf_image_dir() {
   sed -nE "s|^linux[[:space:]]+/omarchy-$ns/([^/]+)/vmlinuz$|\1|p" "$conf" | sed -n 1p
 }
 
+# Type 1 entries boot the kernel directly rather than through systemd-stub, so
+# the credential the splash reads from the ESP never arrives. Pack it into a
+# cpio archive beside the credential for the entries to load as a second initrd.
+publish_splash_initrd() {
+  local dir=$BOOT/loader/credentials dst=$BOOT/loader/credentials/omarchy-splash.cpio work tmp
+  mkdir -p "$dir"
+  work=$(mktemp -d)
+  if [[ -r $dir/omarchy-splash.cred ]]; then
+    mkdir -p "$work/.extra/global_credentials"
+    cp "$dir/omarchy-splash.cred" "$work/.extra/global_credentials/omarchy-splash.cred"
+  fi
+  tmp=$(mktemp "$dst.XXXXXX")
+  if [[ -d $work/.extra ]]; then
+    (cd "$work" && find .extra -print | cpio -o -H newc --quiet) >"$tmp"
+  else
+    : | cpio -o -H newc --quiet >"$tmp"
+  fi
+  rm -rf "$work"
+  if [[ -f $dst ]] && cmp -s "$tmp" "$dst"; then
+    rm -f "$tmp"
+  else
+    mv -f "$tmp" "$dst"
+    sync "$dst" "$dir" 2>/dev/null || true
+  fi
+}
+
 publish_type1_image() {
   local ns=$1 image=$2
   local src_dir dst_dir
@@ -751,6 +777,8 @@ publish_type1_conf() {
 ' "$ns" "$image"
     printf 'initrd  /omarchy-%s/%s/initramfs.img
 ' "$ns" "$image"
+    printf 'initrd  /loader/credentials/omarchy-splash.cpio
+'
     printf 'options %s
 ' "$cmdline"
   )
@@ -784,6 +812,7 @@ render_secure_boot_entries() {
   if [[ ${OMARCHY_BOOT_DEFER_DEFAULT:-} != "1" ]]; then
     sync_signed_loader
   fi
+  publish_splash_initrd
 
   # Render every planned profile whose image is signed by our CA; fail closed if
   # a pending restore's image is unsigned.
