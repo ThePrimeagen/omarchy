@@ -34,9 +34,9 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
-# Only a private launch needs the browser's flag, and probing a Firefox-family
-# browser's --help starts the whole binary, so ordinary launches skip it and
-# leave their arguments as they are.
+# Only a private launch needs the browser's flag. Pick it from the binary name
+# rather than running the browser with --help, which starts the binary and
+# crashes some builds.
 has_private=false
 for argument in "$@"; do
   if [[ $argument == "--private" ]]; then
@@ -47,17 +47,18 @@ done
 
 private_flag="--private"
 if [[ $has_private == "true" ]]; then
-  if [[ $browser_exec =~ [Ll]adybird ]]; then
+  browser_name=$(basename "$browser_exec")
+  browser_name=${browser_name,,}
+  case $browser_name in
+  *ladybird*)
     # Ladybird has no private window and refuses to start on a flag it doesn't
     # know. A profile that is deleted when it closes is its nearest equivalent.
     private_flag="--temporary-profile"
-  elif $browser_exec --help 2>/dev/null | grep -q MOZ_LOG; then
-    private_flag="--private-window"
-  elif [[ $browser_exec =~ edge ]]; then
-    private_flag="--inprivate"
-  else
-    private_flag="--incognito"
-  fi
+    ;;
+  firefox*|zen*|librewolf*) private_flag="--private-window" ;;
+  *edge*) private_flag="--inprivate" ;;
+  *) private_flag="--incognito" ;;
+  esac
 fi
 
 launch_args=()

@@ -158,9 +158,36 @@ grep -F 'https://example.test/a--private-b' "$launch_log" >/dev/null || fail "an
 pass "an ordinary launch doesn't probe the browser's flags"
 
 launch --private
-[[ -s $help_log ]] || fail "a private launch probes the browser's private flag"
+[[ ! -e $help_log ]] || fail "a private launch doesn't probe the browser with --help"
 grep -F -- 'chromium --incognito' "$launch_log" >/dev/null || fail "a private launch passes the browser's private flag"
 pass "a private launch passes the browser's private flag"
+
+cat >"$mock_bin/zen-bin" <<'SH'
+#!/bin/bash
+exit 0
+SH
+cat >"$mock_bin/firefox" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$mock_bin/zen-bin" "$mock_bin/firefox"
+cat >"$test_home/.local/share/applications/zen.desktop" <<EOF
+[Desktop Entry]
+Exec=$mock_bin/zen-bin %U
+EOF
+cat >"$test_home/.local/share/applications/firefox.desktop" <<EOF
+[Desktop Entry]
+Exec=$mock_bin/firefox %U
+EOF
+for pair in "zen.desktop:zen-bin --private-window" "firefox.desktop:firefox --private-window"; do
+  desktop=${pair%%:*}
+  expected=${pair#*:}
+  rm -f "$launch_log"
+  OMARCHY_TEST_DEFAULT_BROWSER=$desktop launch --private
+  grep -F -- "$expected" "$launch_log" >/dev/null ||
+    fail "a private Firefox-family launch passes --private-window" "$(cat "$launch_log")"
+done
+pass "a private Firefox-family launch passes --private-window"
 
 rm -f "$launch_log"
 launch --private "https://example.test/path/--private-doc"
