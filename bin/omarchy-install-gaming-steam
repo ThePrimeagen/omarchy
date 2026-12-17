@@ -17,6 +17,16 @@ omarchy-install-gaming-gpu-lib32
 omarchy-pkg-add steam
 omarchy-lifecycle-dispatch post-install steam
 
+# Steam's uaccess rule only reaches /dev/uinput once the uinput module is
+# loaded, and a fresh boot has not loaded it. Load it and apply Steam's rule
+# before launching Steam so this session can open /dev/uinput.
+sudo udevadm control --reload-rules || true
+if ! sudo modprobe uinput; then
+  echo "Could not load the uinput module; Steam Input may not work until reboot." >&2
+fi
+sudo udevadm trigger --sysname-match=uinput || true
+sudo udevadm settle --timeout=5 || echo "Timed out waiting for udev to apply /dev/uinput permissions." >&2
+
 echo ""
 echo "Steam will start automatically now. This might take a while..."
 

@@ -24,12 +24,17 @@ cat >"$mock_bin/omarchy-font-set" <<'SH'
 printf 'font:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
 SH
 
-for command in omarchy-install-emacs omazed omarchy-theme-set-vscode omarchy-theme-refresh omarchy-install-gaming-gpu-lib32 omarchy-lifecycle-dispatch; do
+for command in omarchy-install-emacs omazed omarchy-theme-set-vscode omarchy-theme-refresh omarchy-install-gaming-gpu-lib32 omarchy-lifecycle-dispatch udevadm modprobe; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 exit 0
 SH
 done
+
+cat >"$mock_bin/sudo" <<'SH'
+#!/bin/bash
+printf 'privileged:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+SH
 
 cat >"$mock_bin/setsid" <<'SH'
 #!/bin/bash
@@ -79,6 +84,8 @@ assert_detached_installer_launch omarchy-install-editor-zed dev.zed.Zed
 assert_detached_installer_launch omarchy-install-gaming-epic epic-games-launcher
 assert_detached_installer_launch omarchy-install-gaming-heroic heroic
 assert_detached_installer_launch omarchy-install-gaming-steam steam
+[[ $(grep -E '^(pkg|privileged|launch):' "$OMARCHY_TEST_LOG") == $'pkg:steam\nprivileged:udevadm control --reload-rules\nprivileged:modprobe uinput\nprivileged:udevadm trigger --sysname-match=uinput\nprivileged:udevadm settle --timeout=5\nlaunch:omarchy-launch-app -- gtk-launch steam' ]] ||
+  fail "omarchy-install-gaming-steam loads uinput and applies its udev rule before launching Steam" "$(cat "$OMARCHY_TEST_LOG")"
 
 for script in omarchy-install-editor-emacs omarchy-install-editor-helix omarchy-install-editor-vscode omarchy-install-editor-zed; do
   if OMARCHY_TEST_PKG_STATUS=1 bash "$ROOT/bin/$script" >/dev/null 2>&1; then
