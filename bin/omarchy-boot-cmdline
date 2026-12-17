@@ -2,7 +2,7 @@
 
 # omarchy:summary=Set, remove or show a named group of kernel command line parameters
 # omarchy:args=set NAME PARAMS... | unset NAME | get NAME
-# omarchy:examples=omarchy-boot-cmdline set fred fred=on | omarchy-boot-cmdline unset fred
+# omarchy:examples=omarchy-boot-cmdline set t2-mac intel_iommu=on iommu=pt | omarchy-boot-cmdline unset t2-mac
 # omarchy:hidden=true
 # omarchy:requires-sudo=true
 

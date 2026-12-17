@@ -71,8 +71,8 @@ fi
 
 # What the boot image is built from: mkinitcpio's configuration, the module
 # options its modconf hook copies in (leaves such as nvidia.sh write them), and
-# the kernel command line each boot loader adds (leaves such as intel/fred.sh
-# add to it through omarchy-boot-cmdline): Limine's entry tool reads
+# the kernel command line each boot loader adds (leaves such as n1x.sh add to
+# it through omarchy-boot-cmdline): Limine's entry tool reads
 # /etc/default/limine and its drop-ins, systemd-boot's images take
 # /etc/kernel/cmdline and /etc/cmdline.d.
 initramfs_inputs() {
