@@ -253,14 +253,33 @@ def saved_wifi_profiles() -> list[dict]:
 
 
 def matching_wifi_profiles(ssid: str, target_iface: str) -> list[dict]:
-    """Return saved profiles for `ssid` compatible with `target_iface`, exact adapter match first."""
-    compatible = [
-        p
-        for p in saved_wifi_profiles()
-        if p["ssid"] == ssid and p["interface"] in ("", target_iface)
-    ]
-    compatible.sort(key=lambda p: (p["interface"] != target_iface, not p["active"]))
-    return compatible
+    """Return saved profiles for `ssid`, preferring exact adapter match, then unbound, then stale bindings."""
+    matches = [p for p in saved_wifi_profiles() if p["ssid"] == ssid]
+    matches.sort(
+        key=lambda p: (
+            p["interface"] not in ("", target_iface),
+            p["interface"] != target_iface,
+            not p["active"],
+        )
+    )
+    return matches
+
+
+def clear_stale_interface(profile_uuid: str, bound_iface: str, target_iface: str) -> None:
+    """Unbind a saved profile whose connection.interface-name points at another adapter."""
+    if bound_iface and bound_iface != target_iface:
+        run_cmd(
+            [
+                "nmcli",
+                "connection",
+                "modify",
+                "uuid",
+                profile_uuid,
+                "connection.interface-name",
+                "",
+            ],
+            check=True,
+        )
 
 
 def decode_iw_ssid(raw: str) -> str:
@@ -710,7 +729,7 @@ def connect_psk_via_profile(
     matches = matching_wifi_profiles(ssid, target_iface)
     created = False
     prev_km: str | None = None
-    reused: tuple[str, str, str] | None = None
+    reused: tuple[str, str, str, str] | None = None
     for p in matches:
         meta_lines = run_cmd(
             [
@@ -729,11 +748,11 @@ def connect_psk_via_profile(
         km = meta_lines[0].strip() if len(meta_lines) >= 1 else ""
         if km in ("", "wpa-psk", "sae"):
             band_raw = meta_lines[1] if len(meta_lines) >= 2 else ""
-            reused = (p["uuid"], km, band_raw)
+            reused = (p["uuid"], km, band_raw, p["interface"])
             break
 
     if reused is not None:
-        con_uuid, cur_km, band_raw = reused
+        con_uuid, cur_km, band_raw, bound_iface = reused
         pinned_band = band_from_nm(band_raw)
         detected_km = detect_psk_key_mgmt(ssid, target_iface, pinned_band=pinned_band)
         desired_km = detected_km if detected_km is not None else (cur_km if cur_km in ("wpa-psk", "sae") else "wpa-psk")
@@ -743,6 +762,7 @@ def connect_psk_via_profile(
                 ["nmcli", "connection", "modify", "uuid", con_uuid, "wifi-sec.key-mgmt", desired_km],
                 check=True,
             )
+        clear_stale_interface(con_uuid, bound_iface, target_iface)
     else:
         key_mgmt = detect_psk_key_mgmt(ssid, target_iface) or "wpa-psk"
         con_uuid = str(uuid_mod.uuid4())
@@ -900,7 +920,9 @@ def cmd_connect(args: list[str], as_json: bool) -> int:
     else:
         existing = matching_wifi_profiles(ssid, target_iface)
         if existing:
-            con_uuid = existing[0]["uuid"]
+            profile = existing[0]
+            con_uuid = profile["uuid"]
+            clear_stale_interface(con_uuid, profile["interface"], target_iface)
             try:
                 run_cmd(
                     ["nmcli", "--wait", "28", "connection", "up", "uuid", con_uuid, "ifname", target_iface],

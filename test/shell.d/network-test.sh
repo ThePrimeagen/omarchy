@@ -565,6 +565,7 @@ if stripped[:2] == ["connection", "show"]:
                 "77777777-7777-7777-7777-777777777777": ("MixedPin", ""),
                 "88888888-8888-8888-8888-888888888888": ("Quattro", "wlan1"),
                 "99999999-9999-9999-9999-999999999999": ("Office-5G", ""),
+                "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": ("StaleNet", "wlan_old"),
             }
             ssid_val, iface_val = mapping.get(uid, ("", ""))
             print(ssid_val)
@@ -606,6 +607,8 @@ if stripped[:2] == ["connection", "show"]:
         print("Quattro-wlan1:88888888-8888-8888-8888-888888888888:802-11-wireless:--:yes")
     if os.environ.get("TEST_OFFICE_CONFLICT") == "1":
         print("Office:99999999-9999-9999-9999-999999999999:802-11-wireless:--:yes")
+    if os.environ.get("TEST_SAVED_STALE") == "1":
+        print("StaleNet:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:802-11-wireless:--:yes")
     print("Wired Office:22222222-2222-2222-2222-222222222222:802-3-ethernet:eth0:yes")
     print("Quattro:44444444-4444-4444-4444-444444444444:802-3-ethernet:--:no")
     raise SystemExit(0)
@@ -838,7 +841,21 @@ printf 'wrong-psk-value\n' | TEST_SAVED_SIXONLY=1 TEST_FAIL_UP=1 wifi_cli connec
 (( status == 1 )) || fail "failed saved-profile PSK update should exit 1" "got $status"
 grep -q "connection modify uuid 66666666-6666-6666-6666-666666666666 wifi-sec.key-mgmt wpa-psk" "$NET_STATE_DIR/nmcli.log" ||
   fail "failed saved-profile security change should roll back key-mgmt" "$(cat "$NET_STATE_DIR/nmcli.log")"
-pass "wifi CLI connect keeps PSK off argv, respects pinned band security, and rolls back failed upgrades"
+
+: >"$NET_STATE_DIR/nmcli.log"
+TEST_SAVED_STALE=1 wifi_cli connect StaleNet --json >/dev/null
+grep -q "connection modify uuid aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa connection.interface-name" "$NET_STATE_DIR/nmcli.log" ||
+  fail "stale interface binding should be cleared before connecting" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection up uuid aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa ifname wlan0" "$NET_STATE_DIR/nmcli.log" ||
+  fail "stale-bound saved profile should be reused" "$(cat "$NET_STATE_DIR/nmcli.log")"
+
+: >"$NET_STATE_DIR/nmcli.log"
+printf 'stale-secret\n' | TEST_SAVED_STALE=1 wifi_cli connect StaleNet --password-stdin --json >/dev/null
+grep -q "connection modify uuid aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa connection.interface-name" "$NET_STATE_DIR/nmcli.log" ||
+  fail "stale interface binding should be cleared before updating a saved PSK profile" "$(cat "$NET_STATE_DIR/nmcli.log")"
+grep -q "connection add" "$NET_STATE_DIR/nmcli.log" &&
+  fail "stale-bound saved PSK profile should be reused instead of duplicated" "$(cat "$NET_STATE_DIR/nmcli.log")"
+pass "wifi CLI connect keeps PSK off argv, respects pinned band security, rolls back failed upgrades, and reuses stale-bound profiles"
 
 : >"$NET_STATE_DIR/nmcli.log"
 printf 'dash-secret\n' | wifi_cli connect --password-stdin -- -dash-net >/dev/null
