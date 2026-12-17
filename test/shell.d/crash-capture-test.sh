@@ -59,7 +59,11 @@ mkdir -p "$watch_bin" "$watch_home"
 
 cat >"$watch_bin/journalctl" <<'SH'
 #!/bin/bash
-cat "$JOURNAL_ENTRIES"
+if [[ " $* " == *" -k "* ]]; then
+  cat "${KERNEL_ENTRIES:-/dev/null}"
+else
+  cat "$JOURNAL_ENTRIES"
+fi
 SH
 
 cat >"$watch_bin/omarchy-default-agent" <<'SH'
@@ -393,11 +397,12 @@ pass "a mute that could not be written is not reported as one"
 # SD_MESSAGE_UNIT_OUT_OF_MEMORY with USER_UNIT, and Chrome's browser process
 # often dumps core right afterward in a sibling unit.
 oom_entry() {
-  local unit="$1" msg_id="${2:-d989611b15e44c9dbf31e3c81256e4ed}" ts="${3:-}"
+  local unit="$1" msg_id="${2:-d989611b15e44c9dbf31e3c81256e4ed}" ts="${3:-}" monotonic="${4:-}"
 
-  jq -cn --arg id "$msg_id" --arg uid "$UID" --arg unit "$unit" --arg ts "$ts" \
+  jq -cn --arg id "$msg_id" --arg uid "$UID" --arg unit "$unit" --arg ts "$ts" --arg monotonic "$monotonic" \
     '{MESSAGE_ID: $id, _UID: $uid, USER_UNIT: $unit}
-     + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)' >>"$JOURNAL_ENTRIES"
+     + (if $ts != "" then {__REALTIME_TIMESTAMP: $ts} else {} end)
+     + (if $monotonic != "" then {__MONOTONIC_TIMESTAMP: $monotonic} else {} end)' >>"$JOURNAL_ENTRIES"
 }
 
 fake_data_home="$TMPDIR/data-home"
@@ -488,3 +493,31 @@ FAKE_TERMINAL_ID=com.mitchellh.ghostty.desktop \
 grep -Fq "Closed Ghostty to free memory" "$NOTIFY_LOG" ||
   fail "an inactive OOMPolicy=continue scope reports the app closed" "$(cat "$NOTIFY_LOG")"
 pass "OOM notifications distinguish surviving OOMPolicy=continue terminal scopes and resolve xdg-terminal-exec"
+
+# A container killed inside its own memory limit is not the system running out.
+pod='libpod-test22887.scope'
+task_cgroup="/user.slice/user-$UID.slice/user@$UID.service/app.slice/$pod"
+KERNEL_ENTRIES="$TMPDIR/kernel-entries"
+
+kernel_oom() {
+  local constraint="$1" oom_memcg="$2" stamp="${3:-32000000}"
+  jq -cn --arg stamp "$stamp" --arg message "oom-kill:constraint=$constraint,nodemask=(null),cpuset=app.slice,mems_allowed=0,$oom_memcg,task_memcg=$task_cgroup/container,task=php,pid=506787,uid=$UID" \
+    '{__MONOTONIC_TIMESTAMP: $stamp, MESSAGE: $message}'
+}
+
+run_watch_with_kernel_log() {
+  OMARCHY_OOM_KERNEL_RECORD_TRIES=1 KERNEL_ENTRIES="$KERNEL_ENTRIES" \
+    XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+}
+
+reset_entries
+oom_entry "$pod" fe6faa94e7774663a0da52717891d8ef 1797010456259430 31999000
+kernel_oom CONSTRAINT_MEMCG "oom_memcg=$task_cgroup" >"$KERNEL_ENTRIES"
+run_watch_with_kernel_log
+! grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a container killed inside its own memory limit is not announced as the system running out of memory" "$(cat "$NOTIFY_LOG")"
+kernel_oom CONSTRAINT_NONE global_oom >"$KERNEL_ENTRIES"
+run_watch_with_kernel_log
+grep -Fq "Out of memory" "$NOTIFY_LOG" ||
+  fail "a system-wide OOM kill that picked a process in a container is still announced" "$(cat "$NOTIFY_LOG")"
+pass "container OOM kills are announced only when the system or a parent limit ran out"
