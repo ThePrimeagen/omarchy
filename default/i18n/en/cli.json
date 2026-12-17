@@ -103,6 +103,7 @@
   "capture.recordingLengthHours": "%1:%2:%3",
   "capture.recordingOpen": "Open",
   "capture.recordingSaved": "Screen recording saved",
+  "capture.recordingSaving": "Saving screen recording",
   "capture.recordingSizeB": "%1 B",
   "capture.recordingSizeGB": "%1 GB",
   "capture.recordingSizeKB": "%1 KB",

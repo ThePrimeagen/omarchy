@@ -808,3 +808,55 @@ if OMARCHY_PROC_ROOT="$fake_proc" "$ROOT/bin/omarchy-capture-screenrecording-pro
   fail "process helper rejects missing --pid"
 fi
 pass "process helper verifies recorders directly via OMARCHY_PROC_ROOT"
+
+# A recorder still finalizing past the old 5 second deadline keeps its file
+# growing, so stop waits for it instead of force-killing it mid-write.
+finalize_runtime="$tmp_dir/finalize-runtime"
+finalize_recording="$tmp_dir/finalize-recording.mp4"
+finalize_started="$tmp_dir/finalize-started"
+finalize_live="$tmp_dir/finalize-live"
+finalize_killed="$tmp_dir/finalize-killed"
+finalize_done="$tmp_dir/finalize-done"
+mkdir -p "$finalize_runtime"
+echo 424242 >"$finalize_runtime/omarchy-screenrecord-pid"
+echo "$finalize_recording" >"$finalize_runtime/omarchy-screenrecord-filename"
+touch "$finalize_recording" "$finalize_live"
+
+cat >"$stub_bin/omarchy-capture-screenrecording-process" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_HELPER_CALLS"
+case "$*" in
+*"--signal INT"*) : >"$OMARCHY_TEST_FINALIZE_STARTED"; exit 0 ;;
+*"--signal KILL"*) : >"$OMARCHY_TEST_FINALIZE_KILLED"; exit 0 ;;
+esac
+[[ -e $OMARCHY_TEST_FINALIZE_LIVE ]]
+SH
+chmod +x "$stub_bin/omarchy-capture-screenrecording-process"
+
+(
+  for _ in {1..100}; do
+    [[ -e $finalize_started ]] && break
+    sleep 0.05
+  done
+  for _ in {1..24}; do
+    sleep 0.25
+    [[ -e $finalize_killed ]] && break
+    printf 'x' >>"$finalize_recording"
+  done
+  [[ -e $finalize_killed ]] || : >"$finalize_done"
+  rm -f "$finalize_live" "$finalize_recording"
+) 9>&- &
+progress_pid=$!
+
+: >"$helper_calls"
+stop_status=0
+XDG_RUNTIME_DIR="$finalize_runtime" OMARCHY_TEST_HELPER_CALLS="$helper_calls" \
+  OMARCHY_TEST_FINALIZE_STARTED="$finalize_started" OMARCHY_TEST_FINALIZE_LIVE="$finalize_live" \
+  OMARCHY_TEST_FINALIZE_KILLED="$finalize_killed" OMARCHY_SCREENRECORD_DIR="$recording_dir" \
+  "$ROOT/bin/omarchy-capture-screenrecording" --stop-recording >/dev/null 2>&1 || stop_status=$?
+wait "$progress_pid"
+((stop_status == 0)) || fail "stop succeeds after waiting out a slow finalize" "$stop_status"
+[[ -e $finalize_done ]] || fail "stop waits while the recorder keeps writing past 5 seconds"
+! grep -Fq -- '--signal KILL' "$helper_calls" ||
+  fail "a recorder making progress is not force-killed" "$(<"$helper_calls")"
+pass "stop waits for a recorder still writing past the 5 second deadline"

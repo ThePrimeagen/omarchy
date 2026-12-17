@@ -481,15 +481,53 @@ select_recorder() {
   RECORDER_VERIFIED=1
 }
 
+# Samples what the recorder is doing: recording file size and mtime, plus its
+# CPU ticks from /proc, so a slow finalize is told apart from a stuck one.
+recorder_progress() {
+  local file=${1:-} pid=${2:-} size="" stamp="" cpu="" stat_line rest
+  local fields
+  if [[ -n $file && -r $file ]]; then
+    read -r size stamp < <(stat -c '%s %Y' "$file" 2>/dev/null)
+  fi
+  if [[ -n $pid && -r /proc/$pid/stat ]]; then
+    stat_line=$(<"/proc/$pid/stat") 2>/dev/null
+    # Skip "pid (comm)"; comm itself may contain spaces or parentheses.
+    if [[ $stat_line == *") "* ]]; then
+      rest=${stat_line##*) }
+      read -r -a fields <<<"$rest"
+      cpu="${fields[11]} ${fields[12]}"
+    fi
+  fi
+  echo "$size $stamp $cpu"
+}
+
 # Stops the recorder screenrecording_active selected.
 stop_screenrecording() {
   omarchy-capture-screenrecording-process "${RECORDER[@]}" --signal INT # SIGINT required to save video properly
 
-  # Wait a maximum of 5 seconds to finish before hard killing
-  local count=0
-  while omarchy-capture-screenrecording-process "${RECORDER[@]}" && ((count < 50)); do
+  local filename pid="" sample previous idle=0 ticks=0 announced=false
+  filename=$(cat "$RECORDING_FILE" 2>/dev/null)
+  [[ ${RECORDER[0]:-} == "--pid" ]] && pid=${RECORDER[1]:-}
+  sample=$(recorder_progress "$filename" "$pid")
+
+  # Wait while the recorder finalizes: it keeps writing its file or using CPU.
+  # Kill only after 5 seconds of observed idleness, or 60 seconds in all.
+  while omarchy-capture-screenrecording-process "${RECORDER[@]}" && ((ticks < 600)); do
     sleep 0.1
-    count=$((count + 1))
+    ticks=$((ticks + 1))
+    previous=$sample
+    sample=$(recorder_progress "$filename" "$pid")
+    if [[ $sample != "$previous" ]]; then
+      idle=0
+    else
+      idle=$((idle + 1))
+    fi
+    ((idle >= 50)) && [[ -n $filename || -n $pid ]] && break
+
+    if ((ticks == 50)) && ! $announced; then
+      announced=true
+      omarchy-notification-send -t 3000 "$(omarchy-i18n capture.recordingSaving)"
+    fi
   done
 
   toggle_screenrecording_indicator
