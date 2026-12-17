@@ -289,6 +289,25 @@ grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
 
+# Opera ignores --app=, so opening a web app there needs its own window flag.
+cat >"$XDG_DATA_DIRS/applications/opera.desktop" <<'EOF'
+[Desktop Entry]
+Exec=opera %U
+EOF
+cat >"$mock_bin/opera" <<'SH'
+#!/bin/bash
+exit 0
+SH
+chmod +x "$mock_bin/opera"
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=opera.desktop
+EOF
+launch_webapp
+grep -F -- '-- opera --new-window https://example.test/app' "$launch_log" >/dev/null ||
+  fail "a web app opens Opera in a new window instead of passing --app=" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app launcher passes Opera a new window instead of --app="
+
 # An update restarts the hidden browser only while none of its windows, web
 # apps included, are open, and leaves it alone when they can't be listed.
 cat >"$mock_bin/systemctl" <<'SH'

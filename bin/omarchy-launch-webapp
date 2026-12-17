@@ -40,6 +40,12 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
-if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
+launch_args=(--app="$1" "${@:2}")
+if [[ $browser == opera* ]]; then
+  # Opera ignores --app=, and a bare URL lands as a tab in whatever window is open.
+  launch_args=(--new-window "$1" "${@:2}")
+fi
+
+if ! omarchy-cmd-browser-handoff "$browser_exec" "${launch_args[@]}"; then
+  exec setsid omarchy-launch-app -- "$browser_exec" "${launch_args[@]}"
 fi
