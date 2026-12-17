@@ -5,7 +5,9 @@
 
 # Quickshell only logs to its instance runtime dir (tmpfs), so when the shell
 # dies the idle/lock event trail is gone after a reboot. The journal keeps it
-# across sessions, bounded and timestamped, under the omarchy-shell tag.
+# across sessions, bounded and timestamped, under the omarchy-shell tag. Dead
+# instance dirs are pruned on launch, and detailed logging is off so undisplayed
+# debug chatter cannot fill the runtime tmpfs, keeping the idle diagnostics.
 #
 # Backgrounded because bash defers a trap until a foreground command returns but
 # interrupts wait. systemd-cat execs, so the job is Quickshell itself.
@@ -31,9 +33,33 @@
 # xdg-desktop-portal to come up. Save the caller's value in
 # OMARCHY_CHILD_QT_QPA_PLATFORMTHEME so Util.execDetached/execArgv restore it
 # for child GUI apps launched from the shell.
+prune_dead_instances() {
+  local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+  runtime_dir=${runtime_dir%/}
+  local by_id="$runtime_dir/quickshell/by-id"
+  [[ -d $by_id ]] || return 0
+
+  local -A held=()
+  local path
+  while IFS= read -r path; do
+    [[ -n $path ]] && held["$path"]=1
+  done < <(lslocks --raw --noheadings --output PATH 2>/dev/null)
+
+  local dir link
+  for dir in "$by_id"/*; do
+    [[ -d $dir ]] || continue
+    [[ -n ${held["$dir/instance.lock"]:-} ]] && continue
+    rm -rf -- "$dir"
+  done
+  for link in "$runtime_dir/quickshell/by-pid"/*; do
+    [[ -L $link && ! -e $link ]] && rm -f -- "$link"
+  done
+}
+
 run_shell() {
   local startup_background cover_image="" no_intro=""
   local saved_platformtheme="${QT_QPA_PLATFORMTHEME:-}"
+  prune_dead_instances
   startup_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
   # Skip spawning omarchy-theme-bg-boot-intro on startup when no intro video
@@ -71,7 +97,8 @@ run_shell() {
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
+    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" \
+      --no-detailed-logs --log-rules 'quickshell.wayland.idle_notify.debug=true' &
   shell_pid=$!
 
   local status

@@ -6,6 +6,7 @@ source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 test_tmp=$(mktemp -d)
 launch_pid=""
+lock_holder_pid=""
 
 # A supervisor that fails to stop would hang the run instead of failing it.
 cleanup() {
@@ -13,6 +14,10 @@ cleanup() {
     pkill -TERM -P "$launch_pid" 2>/dev/null || true
     kill -KILL "$launch_pid" 2>/dev/null || true
     wait "$launch_pid" 2>/dev/null || true
+  fi
+  if [[ -n $lock_holder_pid ]]; then
+    kill "$lock_holder_pid" 2>/dev/null || true
+    wait "$lock_holder_pid" 2>/dev/null || true
   fi
   rm -rf "$test_tmp"
 }
@@ -141,7 +146,35 @@ launches() {
 launch_shell '0' || fail "a clean launch succeeds"
 [[ $(launches) == 1 ]] || fail "a shell that exits cleanly is not relaunched" "$(<"$qs_log")"
 grep -F -- "-n -p $shell_root/shell" "$qs_log" >/dev/null || fail "the shell launches from OMARCHY_PATH"
+grep -F -- "--no-detailed-logs --log-rules quickshell.wayland.idle_notify.debug=true" "$qs_log" >/dev/null ||
+  fail "the shell keeps only displayed logs plus idle diagnostics" "$(<"$qs_log")"
 pass "a shell that exits cleanly is left alone"
+
+# Dead instances' runtime dirs and links are removed on launch, while a live
+# instance's held lock keeps its dir.
+by_id="$launch_runtime/quickshell/by-id"
+by_pid="$launch_runtime/quickshell/by-pid"
+mkdir -p "$by_id/live" "$by_id/dead" "$by_pid"
+: >"$by_id/live/instance.lock"
+: >"$by_id/dead/instance.lock"
+ln -s "$by_id/live" "$by_pid/$$"
+ln -s "$by_id/dead" "$by_pid/deadpid"
+python3 - "$by_id/live/instance.lock" "$test_tmp/lock-held" <<'PY' &
+import fcntl, sys, time
+with open(sys.argv[1], "r+") as lock:
+  fcntl.lockf(lock, fcntl.LOCK_EX)
+  open(sys.argv[2], "w").close()
+  time.sleep(60)
+PY
+lock_holder_pid=$!
+for (( waited = 0; waited < 100; waited++ )); do
+  [[ -f $test_tmp/lock-held ]] && break
+  sleep 0.05
+done
+launch_shell '0' || fail "a shell launches beside an older live instance"
+[[ -d $by_id/live && ! -e $by_id/dead && -L $by_pid/$$ && ! -e $by_pid/deadpid ]] ||
+  fail "the launcher prunes dead Quickshell instances and keeps live ones"
+pass "the launcher prunes dead Quickshell instances and keeps live ones"
 
 # A misspelled variable would leave Quickshell hot-reloading the tree pacman
 # rewrites underneath it, which is what crashes the restart that follows.

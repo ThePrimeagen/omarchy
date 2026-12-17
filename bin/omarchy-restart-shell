@@ -112,6 +112,16 @@ fi
 # written there reveals.
 cover_socket="$runtime_dir/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/restart-cover.sock"
 
+release_cover() {
+  local cover_dir
+
+  echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null
+  wait "$cover_pid" 2>/dev/null
+  cover_dir=$(readlink -f -- "$runtime_dir/quickshell/by-pid/$cover_pid" 2>/dev/null)
+  [[ -n $cover_dir ]] && rm -rf -- "$cover_dir"
+  rm -f -- "$runtime_dir/quickshell/by-pid/$cover_pid"
+}
+
 # Without a display or runtime dir Qt aborts before the restart cover can quit.
 if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]; then
   rm -f "$cover_socket"
@@ -119,7 +129,7 @@ if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
     quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
   cover_pid=$!
-  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
+  trap release_cover EXIT
 
   deadline=$((SECONDS + 2))
   while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do
