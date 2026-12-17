@@ -1,6 +1,12 @@
+function validLevel(level) {
+  return typeof level === "number" && level >= 0 && level <= 100
+}
+
 function batteryPercentage(device) {
   if (!device || !device.isPresent) return -1
-  return Math.round(Number(device.percentage || 0) * 100)
+  var percentage = device.percentage == null ? 0 : Number(device.percentage)
+  if (!Number.isFinite(percentage) || percentage < 0 || percentage > 1) return -1
+  return Math.round(percentage * 100)
 }
 
 // Read the battery's own state, not UPower.onBattery: a dock or charger that supplies less than
@@ -65,6 +71,7 @@ function parseUsage(text) {
 // Records further apart than maxGap span a suspend: the screen was off for
 // it, and it was on external power only if it was at both ends.
 function recordUsage(hours, held, now, maxGap) {
+  if (!validLevel(now.level)) return hours
   var current = now.at - now.at % 3600
   var oldest = current - 23 * 3600
   var next = {}
@@ -93,7 +100,7 @@ function recordUsage(hours, held, now, maxGap) {
     screen: last.screen,
     plugged: last.plugged,
     // A drop since a record older than the window is mostly older drain.
-    used: (last.used || 0) + (held && held.at >= oldest ? Math.max(0, held.level - now.level) : 0),
+    used: (last.used || 0) + (held && held.at >= oldest && validLevel(held.level) ? Math.max(0, held.level - now.level) : 0),
     level: now.level
   }
   return next
