@@ -193,6 +193,24 @@ grep -q "$marker" "$(staged hyprland.lua)" || fail "a symlinked working copy is 
 
 pass "a symlinked working copy is the user's own"
 
+# A relative symlink into the user's dotfiles must be staged by content, since
+# its path text would dangle once copied under current/theme.
+mkdir -p "$home/realtheme"
+write_colors "$home/realtheme/colors.toml"
+relative="$themes/relative"
+mkdir -p "$relative"
+ln -s ../../../../realtheme/colors.toml "$relative/colors.toml"
+ln -s ../../../../missing.toml "$relative/broken.toml"
+
+set_theme relative || fail "omarchy-theme-set applies a theme whose colors.toml is a relative symlink"
+assert_staged colors.toml "a relative symlink's colors.toml is staged"
+grep -q '#7aa2f7' "$(staged colors.toml)" || fail "a relative symlink stages the file's content"
+assert_staged shell.toml "templates render from a relative symlink's colors.toml"
+assert_not_staged broken.toml "a dangling symlink is not staged"
+grep -q 'broken.toml' "$test_tmp/stderr" || fail "omarchy-theme-set warns about a dangling symlink"
+
+pass "a user theme's relative symlink is staged by content"
+
 # The name is joined into paths that get removed and copied into.
 for name in .. . "../../evil"; do
   if set_theme "$name" >/dev/null; then
