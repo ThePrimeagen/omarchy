@@ -17,7 +17,15 @@ fi
 install -m 0644 "$template" "$SNAPPER_CONFIG_PATH"
 
 mkdir -p "$(dirname "$SNAPPER_CONF_PATH")"
-printf '%s\n' 'SNAPPER_CONFIGS="root"' >"$SNAPPER_CONF_PATH"
+existing=""
+if [[ -f $SNAPPER_CONF_PATH ]]; then
+  existing="$(source "$SNAPPER_CONF_PATH" >/dev/null 2>&1; printf '%s' "${SNAPPER_CONFIGS:-}")"
+fi
+configs=(root)
+for config in $existing; do
+  [[ $config == "root" ]] || configs+=("$config")
+done
+printf 'SNAPPER_CONFIGS="%s"\n' "${configs[*]}" >"$SNAPPER_CONF_PATH"
 chmod 0644 "$SNAPPER_CONF_PATH"
 
 systemctl disable --now snapper-timeline.timer >/dev/null 2>&1 || true

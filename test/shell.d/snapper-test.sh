@@ -48,6 +48,18 @@ grep -Fx 'systemctl disable --now snapper-timeline.timer' "$test_tmp/calls.log" 
 grep -Fx 'systemctl enable --now snapper-cleanup.timer limine-snapper-sync.service' "$test_tmp/calls.log" >/dev/null || fail "snapshot configure enables cleanup and Limine snapshot sync"
 pass "snapshot configure normalizes Snapper policy and services"
 
+for seed in 'root home' 'home' 'home root'; do
+  mkdir -p "$test_tmp/etc/conf.d"
+  printf 'SNAPPER_CONFIGS="%s"\n' "$seed" >"$test_tmp/etc/conf.d/snapper"
+  configure
+  grep -Fx 'SNAPPER_CONFIGS="root home"' "$test_tmp/etc/conf.d/snapper" >/dev/null ||
+    fail "snapshot configure preserves existing configs from '$seed'" "$(cat "$test_tmp/etc/conf.d/snapper")"
+done
+configure
+grep -Fx 'SNAPPER_CONFIGS="root home"' "$test_tmp/etc/conf.d/snapper" >/dev/null ||
+  fail "snapshot configure is idempotent" "$(cat "$test_tmp/etc/conf.d/snapper")"
+pass "snapshot configure merges existing Snapper configs"
+
 for backend in systemd-boot none; do
   : >"$test_tmp/calls.log"
   BOOT_BACKEND=$backend configure
