@@ -367,3 +367,19 @@ focus(other)
 assert(cursor_timeout == 5, "a user's own cursor timeout should survive leaving a game")
 LUA
 pass "touchpad stays live while typing and an idle cursor hides only while a game has focus"
+
+# A login PATH from ~/.config/uwsm/env.d/* keeps its precedence in processes
+# Hyprland spawns; envs.lua must not reorder it.
+OMARCHY_PATH="$ROOT" HOME="$fresh_home" lua - <<'LUA' || fail "Hyprland envs keeps the login PATH for spawned processes"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local env = {}
+hl = {
+  env = function(key, value) env[key] = value end,
+  config = function() end,
+}
+o = { shell_succeeds = function() return false end, shell_quote = function(s) return s end }
+require("default.hypr.envs")
+assert(env.OMARCHY_PATH == os.getenv("OMARCHY_PATH"), "OMARCHY_PATH is exported")
+assert(env.PATH == nil, "PATH is left as the login session set it")
+LUA
+pass "Hyprland envs keeps the login PATH for spawned processes"
