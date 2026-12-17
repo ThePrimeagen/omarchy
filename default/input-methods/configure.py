@@ -16,6 +16,16 @@ ROOT = Path(os.environ["OMARCHY_PATH"])
 PRESETS = json.loads((ROOT / "default/input-methods/presets.json").read_text())
 NON_LATIN = set("af am ara bd bg by et ge gr il in iq ir kg kh kz la lk mk mm mn mv np rs ru sy th tj ua".split())
 CONTROLLER = ["busctl", "--user", "call", "org.fcitx.Fcitx5", "/controller", "org.fcitx.Fcitx.Controller1"]
+KBD_MODEL_MAP = Path("/usr/share/systemd/kbd-model-map")
+KEYMAP_XKB_EXTRA = {"colemak": ("us", "colemak"), "bg-cp1251": ("bg,us", "phonetic,"), "cz": ("cz,us", "qwerty,"), "de_CH-latin1": ("ch", ""), "kyrgyz": ("kg,us", ""), "no-latin1": ("no", ""), "pl": ("pl", ""), "ua": ("ua,us", "")}
+
+
+def keymap_xkb(keymap):
+  if keymap in KEYMAP_XKB_EXTRA:
+    return KEYMAP_XKB_EXTRA[keymap]
+  rows = (line.split() for line in read(KBD_MODEL_MAP).splitlines())
+  row = next((fields for fields in rows if len(fields) >= 4 and fields[0] == keymap), None)
+  return (row[1], "" if row[3] == "-" else row[3]) if row else ("us", "")
 
 
 def is_non_latin(layout, variant=""):
@@ -170,9 +180,13 @@ def transaction(config_home):
 def selection():
   vconsole = values(read(Path(os.environ.get("OMARCHY_VCONSOLE", "/etc/vconsole.conf"))))
   preference = values(read(Path(os.environ.get("OMARCHY_INPUT_SELECTION", "/etc/omarchy/input-method"))))
-  layout = vconsole.get("XKBLAYOUT", "us").split(",")[0] or "us"
+  layout = vconsole.get("XKBLAYOUT", "").split(",")[0]
   variant = vconsole.get("XKBVARIANT", "").split(",")[0]
-  if preference.get("XKB_LAYOUT") in ("kr", "kr:kr104", "la") and vconsole.get("XKBLAYOUT", "us") == "us" and not variant:
+  if not layout and vconsole.get("KEYMAP", ""):
+    layout, mapped = keymap_xkb(vconsole["KEYMAP"])
+    layout, variant = layout.split(",")[0], variant or mapped.split(",")[0]
+  layout = layout or "us"
+  if preference.get("XKB_LAYOUT") in ("kr", "kr:kr104", "la") and layout == "us" and not variant:
     layout, _, variant = preference["XKB_LAYOUT"].partition(":")
   method = preference.get("INPUT_METHOD", "mozc" if layout == "jp" else "none")
   if method not in PRESETS:

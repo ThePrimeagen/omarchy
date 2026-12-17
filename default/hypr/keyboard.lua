@@ -36,6 +36,32 @@ function keyboard.vconsole()
   return read_values("/etc/vconsole.conf")
 end
 
+-- Keymaps the setup form maps itself because systemd's kbd-model-map lacks them.
+-- Keep in sync with omarchy_keymap_xkb_extra in install/provisioning/setup-form.sh.
+local keymap_xkb = {
+  colemak = { "us", "colemak" }, ["bg-cp1251"] = { "bg,us", "phonetic," },
+  cz = { "cz,us", "qwerty," }, ["de_CH-latin1"] = { "ch" },
+  kyrgyz = { "kg,us" }, ["no-latin1"] = { "no" }, pl = { "pl" }, ua = { "ua,us" },
+}
+-- A console keymap and its XKB layout can have different names ("uk" is "gb").
+local function keymap_xkb_layout(keymap)
+  local extra = keymap_xkb[keymap]
+  if extra then return extra[1], extra[2] or "" end
+  local file = io.open("/usr/share/systemd/kbd-model-map", "r")
+  if file then
+    for line in file:lines() do
+      local console, layout, _, variant = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)")
+      if console == keymap then
+        file:close()
+        return layout, variant == "-" and "" or variant
+      end
+    end
+    file:close()
+  end
+  return "us", ""
+end
+keyboard.keymap_xkb_layout = keymap_xkb_layout
+
 -- Choices whose console keymap is plain US but whose desktop layout is not:
 -- Korean keeps US letters, and Lao is non-Latin, so US still leads. Korean
 -- installs take kr104, which adds Right Alt and Right Ctrl as 한/영 and 한자;
@@ -44,6 +70,12 @@ local desktop_overrides = { kr = true, ["kr:kr104"] = true, la = true }
 
 function keyboard.installed()
   local values = keyboard.vconsole()
+  -- Older vconsole.conf files can name only KEYMAP; derive its XKB layout.
+  if (values.XKBLAYOUT or "") == "" and (values.KEYMAP or "") ~= "" then
+    local layout, variant = keymap_xkb_layout(values.KEYMAP)
+    values.XKBLAYOUT = layout
+    values.XKBVARIANT = (values.XKBVARIANT or "") ~= "" and values.XKBVARIANT or variant
+  end
   local override = read_values("/etc/omarchy/input-method").XKB_LAYOUT
   if desktop_overrides[override]
     and (values.XKBLAYOUT or "us") == "us"

@@ -32,6 +32,10 @@ io.open = function(path, mode)
     return file
   end
 
+  if path == "/usr/share/systemd/kbd-model-map" then
+    return real_open(os.getenv("OMARCHY_KBD_MODEL_MAP"), mode)
+  end
+
   if path ~= "/etc/vconsole.conf" then
     return real_open(path, mode)
   end
@@ -69,6 +73,10 @@ resolved_input() {
 
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
+
+kbd_model_map=$test_tmp/kbd-model-map
+printf '%s\n' 'fr fr pc105 - -' 'uk gb pc105 - -' >"$kbd_model_map"
+export OMARCHY_KBD_MODEL_MAP=$kbd_model_map
 
 # The greeter compositor takes the layouts default/splash/greeter exports from
 # default/splash/layouts, with the greeter's own export reading a fixture.
@@ -117,6 +125,14 @@ assert_input "missing vconsole.conf falls back to us" "[us] [] [$base_options]"
 assert_input "us layout passes through" "[us] [intl] [$base_options]" 'XKBLAYOUT=us
 XKBVARIANT=intl
 '
+
+assert_input "keymap-only vconsole.conf derives the XKB layout from KEYMAP" "[fr] [] [$base_options]" $'KEYMAP=fr\n'
+assert_input "console keymap names map through kbd-model-map" "[gb] [] [$base_options]" $'KEYMAP=uk\n'
+assert_input "console keymaps kbd-model-map lacks use the setup form's layout" "[us] [colemak] [$base_options]" $'KEYMAP=colemak\n'
+assert_input "an empty XKBLAYOUT still derives the layout from KEYMAP" "[fr] [] [$base_options]" $'XKBLAYOUT=\nKEYMAP=fr\n'
+assert_input "unknown console keymaps fall back to us" "[us] [] [$base_options]" $'KEYMAP=no-such-keymap\n'
+TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n' assert_input "a KEYMAP-only legacy Korean layout keeps the desktop override" "[kr] [kr104] [$base_options]" $'KEYMAP=kr\n'
+assert_greeter_input "a KEYMAP-only vconsole.conf sets the greeter layout" "[fr,us] [] []" $'KEYMAP=fr\n'
 
 assert_input "latin layouts are left alone" "[de] [nodeadkeys] [$base_options]" 'XKBLAYOUT=de
 XKBVARIANT=nodeadkeys
@@ -174,6 +190,21 @@ kmscon_layouts=$(sed -n '/^omarchy_keymap_xkb() {/,/^}/p' "$kmscon_sh" | awk -F'
 [[ $hooks_layouts == "$kmscon_layouts" ]] ||
   fail "kmscon non-latin layout list stays in sync" "$(diff <(echo "$hooks_layouts") <(echo "$kmscon_layouts"))"
 pass "kmscon non-latin layout list stays in sync with the initramfs hook"
+
+setup_keymaps=$(sed -n '/^omarchy_keymap_xkb_extra() {/,/^}/p' "$ROOT/install/provisioning/setup-form.sh" | sed -n 's/^ *\([^ )]*\)) layout=.*/\1/p')
+setup_keymap_xkb=$(bash -c 'source "$1"; for keymap in $2; do read -r layout variant _ < <(omarchy_keymap_xkb_extra "$keymap"); echo "$keymap $layout $variant"; done' bash "$ROOT/install/provisioning/setup-form.sh" "$setup_keymaps")
+lua_keymap_xkb=$(OMARCHY_PATH="$ROOT" KEYMAPS="$setup_keymaps" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local keyboard = require("default.hypr.keyboard")
+for keymap in os.getenv("KEYMAPS"):gmatch("%S+") do
+  local layout, variant = keyboard.keymap_xkb_layout(keymap)
+  print(("%s %s %s"):format(keymap, layout, variant == "" and "-" or variant))
+end
+LUA
+)
+[[ -n $setup_keymap_xkb && $setup_keymap_xkb == "$lua_keymap_xkb" ]] ||
+  fail "the Lua keymap table stays in sync with the setup form" "$(diff <(echo "$setup_keymap_xkb") <(echo "$lua_keymap_xkb"))"
+pass "the Lua keymap table stays in sync with the setup form"
 
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\n XKB_LAYOUT="kr" # desktop only\n' assert_input "Korean selection overrides its installer US layout" "[kr] [] [$base_options]" $'XKBLAYOUT=us\n'
 TEST_INPUT_PREFERENCE=$'INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n' assert_input "Korean Right Alt selection maps 한/영 and 한자 to Right Alt and Right Ctrl" "[kr] [kr104] [$base_options]" $'XKBLAYOUT=us\n'

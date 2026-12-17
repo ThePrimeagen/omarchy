@@ -17,7 +17,7 @@ while IFS='=' read -r key value; do
   case $key in
     XKBLAYOUT | XKBVARIANT) export "OMARCHY_SPLASH_$key=$value" ;;
   esac
-done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf)
+done < <(/usr/share/omarchy/default/splash/layouts /etc/vconsole.conf --keymap-fallback)
 
 # The greeter user has no home of its own to keep caches and state in.
 export XDG_CACHE_HOME=$XDG_RUNTIME_DIR/cache XDG_STATE_HOME=$XDG_RUNTIME_DIR/state XDG_DATA_HOME=$XDG_RUNTIME_DIR/data

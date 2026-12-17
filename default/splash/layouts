@@ -15,6 +15,14 @@ set -euo pipefail
 unset KEYMAP XKBLAYOUT XKBMODEL XKBVARIANT XKBOPTIONS
 [[ ! -f $1 ]] || . "$1"
 
+# The login screen asks for KEYMAP-only layouts to derive their XKB layout.
+if [[ -z ${XKBLAYOUT:-} && ${2-} == "--keymap-fallback" && -n ${KEYMAP:-} ]]; then
+  source "$(dirname "${BASH_SOURCE[0]}")/../../install/provisioning/kmscon.sh"
+  read -r keymap_layout _ keymap_variant _ <<<"$(omarchy_keymap_xkb "$KEYMAP")"
+  XKBLAYOUT=$keymap_layout
+  [[ $keymap_variant == "-" ]] || XKBVARIANT=$keymap_variant
+fi
+
 # A console keymap with no XKB layout, which the splash leaves to the console
 # (see session).
 if [[ -z ${XKBLAYOUT:-} ]]; then

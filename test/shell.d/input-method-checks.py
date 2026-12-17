@@ -162,6 +162,15 @@ class InputMethodTest(unittest.TestCase):
     self.preference.write_text("INPUT_METHOD=none\nXKB_LAYOUT=la\n")
     self.assertEqual(setup.selection(), ("none", "us"))
 
+  def test_keymap_only_vconsole_derives_desktop_layout(self):
+    model_map = self.home / "kbd-model-map"
+    model_map.write_text("uk gb pc105 - -\n")
+    with patch.object(setup, "KBD_MODEL_MAP", model_map):
+      for preference, vconsole, expected in [("", "XKBLAYOUT=\nKEYMAP=uk\n", ("none", "gb")), ("", "KEYMAP=colemak\n", ("none", "us-colemak")), ("", "KEYMAP=no-such-keymap\n", ("none", "us")), ("INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n", "KEYMAP=kr\n", ("hangul", "kr-kr104")), ("INPUT_METHOD=hangul\nXKB_LAYOUT=kr:kr104\n", "KEYMAP=uk\n", ("hangul", "gb"))]:
+        self.preference.write_text(preference)
+        self.vconsole.write_text(vconsole)
+        self.assertEqual(setup.selection(), expected)
+
   def test_korean_preference_yields_to_a_later_keyboard_change(self):
     self.preference.write_text("INPUT_METHOD=hangul\nXKB_LAYOUT=kr\n")
     self.assertEqual(setup.selection(), ("hangul", "kr"))
