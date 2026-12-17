@@ -66,14 +66,14 @@ if [[ -f ~/.config/kitty/kitty.conf ]] || omarchy-cmd-present kitty; then
     printf '\nfont_family %s\n' "$font_name" >>~/.config/kitty/kitty.conf
   fi
   if ! $headless; then
-    pkill -USR1 kitty
+    pkill -USR1 --require-handler -x kitty
   fi
 fi
 
 if [[ -f ~/.config/ghostty/config ]]; then
   sed --follow-symlinks -i "s/font-family = \".*\"/font-family = \"$quoted_sed_font_name\"/g" ~/.config/ghostty/config
   if ! $headless; then
-    pkill -SIGUSR2 ghostty
+    pkill -SIGUSR2 --require-handler -x ghostty
   fi
 fi
 

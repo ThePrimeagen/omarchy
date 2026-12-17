@@ -148,6 +148,9 @@ set_theme beta
 for command in omarchy-restart-terminal omarchy-theme-set-foot omarchy-theme-set-tmux omarchy-restart-btop; do
   grep -qx "$command" "$log" || fail "$command retints before the switch returns, while the intro plays" "$(cat "$log")"
 done
+! grep -qx 'omarchy-restart-opencode' "$log" ||
+  fail "a theme switch leaves running opencode sessions alone" "$(cat "$log")"
+pass "a theme switch leaves running opencode sessions alone"
 ! grep -qx 'omarchy-theme-set-gnome' "$log" || fail "other apps wait for the intro to finish its reveal"
 ! grep -qx 'omarchy-theme-bg-cache' "$log" || fail "thumbnail warmup waits for the intro to finish its reveal"
 ! grep -qx 'omarchy-hook' "$log" || fail "the theme-set hook waits for the other retints"
