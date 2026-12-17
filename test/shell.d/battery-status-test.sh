@@ -86,6 +86,17 @@ unknown_rate_output=$(OMARCHY_TEST_NATIVE_PATH=CMB0 OMARCHY_POWER_SUPPLY_PATH="$
 grep -Fx $'rate\t7.3W' <<<"$unknown_rate_output" >/dev/null || fail "an unreadable current_now leaves UPower's rate in place" "$unknown_rate_output"
 pass "battery status keeps UPower's rate when the battery has no live reading"
 
+# A wrapped 16-bit current reading works out to over 1kW; UPower's rate stands.
+printf '%s\n' '-65041000' >"$tmp_dir/power/CMB0/current_now"
+printf '17343000\n' >"$tmp_dir/power/CMB0/voltage_now"
+wrapped_rate_output=$(OMARCHY_TEST_NATIVE_PATH=CMB0 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'rate\t7.3W' <<<"$wrapped_rate_output" >/dev/null || fail "an implausible current_now reading leaves UPower's rate in place" "$wrapped_rate_output"
+rm "$tmp_dir/power/CMB0/current_now"
+printf '%s\n' '-1128000000' >"$tmp_dir/power/CMB0/power_now"
+wrapped_power_output=$(OMARCHY_TEST_NATIVE_PATH=CMB0 OMARCHY_POWER_SUPPLY_PATH="$tmp_dir/power" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'rate\t7.3W' <<<"$wrapped_power_output" >/dev/null || fail "an implausible power_now reading leaves UPower's rate in place" "$wrapped_power_output"
+pass "battery status ignores implausible sysfs rates"
+
 # The Surface Pro 11's battery reads 0 cycles; its support package writes the
 # Surface EC's count to a file, which stands in for a 0 but never a real count.
 surface_dir="$tmp_dir/surface-pro-11-battery"

@@ -80,10 +80,16 @@ read_sysfs_number() {
 # UPower's energy-rate can lag the kernel telemetry by tens of seconds. Use
 # the instantaneous sysfs reading when there is one so the open panel stays
 # live; without one, UPower's rate, worked out from the falling charge, stands.
+# Firmware that reports current as 16-bit two's complement wraps it to hundreds
+# of watts, so an implausible sysfs rate leaves UPower's reading in place.
+sysfs_rate=""
 if microwatts=$(read_sysfs_number "$battery_path/power_now"); then
-  power_rate_raw=$(awk -v microwatts="$microwatts" 'BEGIN { print microwatts / 1000000 }')
+  sysfs_rate=$(awk -v microwatts="$microwatts" 'BEGIN { print microwatts / 1000000 }')
 elif microamps=$(read_sysfs_number "$battery_path/current_now") && microvolts=$(read_sysfs_number "$battery_path/voltage_now"); then
-  power_rate_raw=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
+  sysfs_rate=$(awk -v microamps="$microamps" -v microvolts="$microvolts" 'BEGIN { print microamps * microvolts / 1000000000000 }')
+fi
+if [[ -n $sysfs_rate ]] && awk -v rate="$sysfs_rate" 'BEGIN { if (rate < 0) rate = -rate; exit !(rate <= 200) }'; then
+  power_rate_raw=$sysfs_rate
 fi
 
 # Some kernels sign power_now by direction (negative while discharging on
