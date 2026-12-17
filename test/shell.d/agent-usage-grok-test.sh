@@ -100,6 +100,26 @@ expect("a single Grok account in GROK_HOME is read from there",
        [record["ready"], record["tierLabel"], record["limits"][0]["percent"]], [True, "SuperGrok", 0.42], record)
 del os.environ["GROK_HOME"]
 
+# --------------------------------------------------------------- Grok 2.x
+
+sandbox()
+unified_home = home() / "unified-grok"
+os.environ["GROK_HOME"] = str(unified_home)
+write_json(unified_home / "auth.json", {"cursor::session": {"oidc_issuer": "https://cursor.com", "key": "token-cursor", "expires_at": iso_in(3600)}})
+write_json(unified_home / "usage-reply.json", {
+  "status": "ok", "plan": "Premium", "period": "weekly", "usedPercent": 42.0, "resetsAt": PERIOD_END,
+})
+unified_cli = unified_home / "bin" / "grok"
+unified_cli.parent.mkdir()
+unified_cli.write_text('#!/bin/sh\ncat "$GROK_HOME/usage-reply.json"\n')
+unified_cli.chmod(0o755)
+with FakeHttp(mode=401) as http:
+  record = collect("grok", "--force")
+  expect("Grok 2.x reads its plan and weekly usage from its CLI without a settings cache",
+         [record["tierLabel"], record["limits"][0]["label"], record["limits"][0]["percent"], http.count],
+         ["Premium", "Weekly", 0.42, 0], record)
+del os.environ["GROK_HOME"]
+
 # ---------------------------------------------------------------- contract
 
 sandbox()
