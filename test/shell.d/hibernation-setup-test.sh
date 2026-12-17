@@ -71,6 +71,7 @@ drop_in=$rtmp/limine-entry-tool.d/resume.conf
 # Fresh state; given a drop-in line, a machine hibernation was set up on before.
 machine() {
   rm -rf "$rtmp/limine-entry-tool.d" "$rtmp/mkinitcpio.conf.d" "$rtmp/var-lib"
+  rm -f "$rtmp/default/limine"
   : >"$rtmp/sys/image_size"
   printf 'freeze mem disk\n' >"$rtmp/sys/state"
   : >"$rtmp/swapfile"
@@ -225,6 +226,7 @@ pass "an ARM computer gets hibernation when its owner asks"
 # Removing hibernation must also drop the resume parameters (Limine's drop-in
 # here, through omarchy-boot-cmdline) and pending rebuild marker so a later setup writes a fresh offset for the new swapfile.
 sed -e "s|/etc/mkinitcpio.conf.d|$rtmp/mkinitcpio.conf.d|g" \
+  -e "s|/etc/default/limine|$rtmp/default/limine|g" \
   -e "s|/etc/fstab|$rtmp/fstab|g" \
   -e "s|SWAP_SUBVOLUME=\"/swap\"|SWAP_SUBVOLUME=\"$rtmp/swap\"|g" \
   -e "s|/etc/systemd/system|$rtmp/systemd|g" \
@@ -260,6 +262,30 @@ env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_I
 [[ ! -e $drop_in && $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
   fail "hibernation remove deletes a leftover resume.conf before rebuilding" "$(<"$rtmp/rebuilds")"
 pass "hibernation remove repairs a machine left with only resume.conf"
+
+# Setups before 4.0 also wrote the resume parameters to /etc/default/limine.
+# Removal strips them from a shared line without dropping root= or other args.
+machine "$uuid_line"
+mkdir -p "$rtmp/default"
+printf '%s\n' 'KERNEL_CMDLINE[default]+=" root=/dev/mapper/root resume=/dev/mapper/root resume_offset=19670272 rw"' >"$rtmp/default/limine"
+env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove strips legacy resume parameters" "$(<"$rtmp/out")"
+[[ $(<"$rtmp/default/limine") == 'KERNEL_CMDLINE[default]+=" root=/dev/mapper/root rw"' &&
+  $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
+  fail "hibernation remove strips only the legacy resume parameters and rebuilds" "$(cat "$rtmp/default/limine" "$rtmp/rebuilds")"
+pass "hibernation remove strips legacy resume parameters from /etc/default/limine"
+
+# A machine an older remove left with only the legacy line is repaired too.
+machine
+mkdir -p "$rtmp/default"
+printf '%s\n' 'KERNEL_CMDLINE[default]+=" resume=/dev/mapper/root resume_offset=19670272"' >"$rtmp/default/limine"
+env PATH="$rtmp/bin:$ROOT/bin:$PATH" SWAP_FILE_PATH="$rtmp/swap/swapfile" DROP_IN="$drop_in" REBUILD_LOG="$rtmp/rebuilds" \
+  OMARCHY_BOOT_LIMINE_DROPINS="$rtmp/limine-entry-tool.d" OMARCHY_BOOT_CMDLINE_DIR="$rtmp/cmdline.d" \
+  bash "$rtmp/remove" >"$rtmp/out" 2>&1 || fail "hibernation remove plans repair of legacy resume parameters" "$(<"$rtmp/out")"
+[[ ! -s $rtmp/default/limine && $(<"$rtmp/rebuilds") == "built-without-drop-in" ]] ||
+  fail "hibernation remove repairs a machine left with only legacy resume parameters" "$(cat "$rtmp/default/limine" "$rtmp/rebuilds" "$rtmp/out")"
+pass "hibernation remove repairs a machine left with only legacy resume parameters"
 
 # If deleting resume.conf fails, remove stops before rebuilding the boot image.
 machine "$uuid_line"

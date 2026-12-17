@@ -4,13 +4,20 @@
 # omarchy:requires-sudo=true
 
 MKINITCPIO_CONF="/etc/mkinitcpio.conf.d/omarchy_resume.conf"
+LIMINE_DEFAULT="/etc/default/limine"
 RESUME_REBUILD_PENDING="/var/lib/omarchy/hibernation-resume-rebuild"
 SWAP_SUBVOLUME="/swap"
 SWAP_FILE="$SWAP_SUBVOLUME/swapfile"
 
+legacy_resume_present() {
+  [[ -f $LIMINE_DEFAULT ]] &&
+    grep -Eq "^[[:space:]]*KERNEL_CMDLINE\[default\][[:space:]]*\+?=.*([[:space:]\"'])resume(_offset)?=" "$LIMINE_DEFAULT"
+}
+
 # Check if hibernation is configured (including partial setup or stale resume parameters)
 if ! grep -qs "^HOOKS+=(resume)$" "$MKINITCPIO_CONF" &&
   [[ -z $(omarchy-boot-cmdline get resume) && ! -f $RESUME_REBUILD_PENDING && ! -f $SWAP_FILE ]] &&
+  ! legacy_resume_present &&
   ! grep -Fq "$SWAP_FILE" /etc/fstab 2>/dev/null; then
   echo "Hibernation is not set up"
   exit 0
@@ -66,6 +73,22 @@ if [[ -n $(omarchy-boot-cmdline get resume) || -f $RESUME_REBUILD_PENDING ]]; th
   echo "Removing resume kernel parameters"
   sudo omarchy-boot-cmdline unset resume || exit 1
   sudo rm -f "$RESUME_REBUILD_PENDING" || exit 1
+  rebuild_initramfs=true
+fi
+
+# Setups before 4.0 also appended the resume parameters to /etc/default/limine.
+# Strip only those parameters so the other boot arguments on the line stay.
+if legacy_resume_present; then
+  echo "Removing legacy resume kernel parameters"
+  sudo sed -i -E \
+    -e '/^[[:space:]]*KERNEL_CMDLINE\[default\][[:space:]]*\+?=/{
+      s/[[:space:]]+resume=[^[:space:]"]*//g
+      s/[[:space:]]+resume_offset=[^[:space:]"]*//g
+      s/"resume=[^[:space:]"]*/"/g
+      s/"resume_offset=[^[:space:]"]*/"/g
+      s/[[:space:]]+("[[:space:]]*)$/\1/
+      /^[[:space:]]*KERNEL_CMDLINE\[default\][[:space:]]*\+=[[:space:]]*""[[:space:]]*$/d
+    }' "$LIMINE_DEFAULT" || exit 1
   rebuild_initramfs=true
 fi
 
