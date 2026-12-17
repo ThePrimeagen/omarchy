@@ -47,6 +47,11 @@ done
 for command in omarchy-install-chromium-copy-url omarchy-install-chromium-ytdlp omarchy-theme-set-browser setsid; do
   printf '#!/bin/bash\nexit 0\n' >"$stub_bin/$command"
 done
+cat >"$stub_bin/systemctl" <<SH
+#!/bin/bash
+printf 'systemctl %s\n' "\$*" >>"$tmp/calls"
+[[ \${SYSTEMCTL_FAIL:-0} != 1 ]]
+SH
 printf '#!/bin/bash\n[[ -n ${STEAM_RUNNING:-} ]]\n' >"$stub_bin/pgrep"
 cat >"$stub_bin/pkill" <<SH
 #!/bin/bash
@@ -113,6 +118,46 @@ for browser in chromium brave-origin zen; do
 done
 rm -f "$tmp/fail"
 pass "x86: browser installs run no hook, even with Mac entrypoints on disk"
+
+# Brave ships no cloud voices, so its installs add the local speech backend,
+# switch Brave to speech-dispatcher, and enable its user socket.
+for browser in brave brave-origin; do
+  run x86 "$ROOT/bin/omarchy-install-browser" "$browser" || fail "x86: $browser installs with speech support" "$(cat "$tmp/output")"
+  grep -Fxq 'omarchy-pkg-add speech-dispatcher espeak-ng' "$tmp/calls" ||
+    fail "x86: $browser installs the local speech backend" "$(cat "$tmp/calls")"
+  grep -Fxq 'systemctl --user daemon-reload' "$tmp/calls" &&
+    grep -Fxq 'systemctl --user enable --now speech-dispatcher.socket' "$tmp/calls" ||
+    fail "x86: $browser enables speech-dispatcher.socket" "$(cat "$tmp/calls")"
+  [[ $(grep -Fxc -- '--enable-speech-dispatcher' "$tmp/home/.config/${flags[$browser]}") == 1 ]] ||
+    fail "x86: $browser enables the speech-dispatcher switch once" "$(cat "$tmp/home/.config/${flags[$browser]}")"
+done
+pass "Brave browsers install speech-dispatcher and enable it in their flags"
+
+setup_speech() {
+  HOME="$tmp/home" OMARCHY_PATH="$omarchy_path" PATH="$stub_bin:$ROOT/bin:$PATH" \
+    XDG_CONFIG_HOME="$tmp/home/xdg" SYSTEMCTL_FAIL=1 \
+    "$ROOT/bin/omarchy-setup-brave-speech" "$@" >"$tmp/output" 2>&1
+}
+rm -rf "$tmp/home"
+mkdir -p "$tmp/home"
+: >"$tmp/calls"
+flags_file=$tmp/home/.config/brave-flags.conf
+setup_speech "$flags_file" || fail "speech setup creates a missing Brave flags file" "$(cat "$tmp/output")"
+cmp -s "$omarchy_path/config/chromium-flags.conf" <(grep -Fxv -- '--enable-speech-dispatcher' "$flags_file") ||
+  fail "speech setup seeds a missing flags file from the shipped flags"
+grep -Fxq -- '--enable-speech-dispatcher' "$flags_file" ||
+  fail "speech setup appends the speech-dispatcher switch" "$(cat "$flags_file")"
+[[ -L $tmp/home/xdg/systemd/user/sockets.target.wants/speech-dispatcher.socket ]] ||
+  fail "speech setup falls back to a user wants symlink"
+cp "$flags_file" "$tmp/flags-before"
+setup_speech "$flags_file" || fail "speech setup is idempotent" "$(cat "$tmp/output")"
+cmp -s "$tmp/flags-before" "$flags_file" || fail "speech setup does not duplicate the switch" "$(cat "$flags_file")"
+printf -- '--ozone-platform=wayland' >"$flags_file"
+setup_speech "$flags_file" || fail "speech setup appends to a file without a trailing newline" "$(cat "$tmp/output")"
+[[ $(sed -n 1p "$flags_file") == "--ozone-platform=wayland" &&
+  $(sed -n 2p "$flags_file") == "--enable-speech-dispatcher" ]] ||
+  fail "speech setup preserves an unterminated line" "$(cat "$flags_file")"
+pass "speech setup creates missing flags, avoids duplicates, and falls back when systemd is unavailable"
 
 # ── Steam ────────────────────────────────────────────────────────────────────
 

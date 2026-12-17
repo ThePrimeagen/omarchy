@@ -96,6 +96,7 @@ brave)
 
   setup_chromium_policy_directory /etc/brave/policies/managed
   copy_chromium_flags ~/.config/brave-flags.conf
+  omarchy-setup-brave-speech ~/.config/brave-flags.conf
   seed_system_title_bar BraveSoftware/Brave-Browser
   link_widevine_cdm brave-bin
   omarchy-theme-set-browser
@@ -108,6 +109,7 @@ brave-origin)
 
   setup_chromium_policy_directory /etc/brave/policies/managed
   copy_chromium_flags ~/.config/brave-origin-flags.conf
+  omarchy-setup-brave-speech ~/.config/brave-origin-flags.conf
   seed_system_title_bar BraveSoftware/Brave-Origin
   link_widevine_cdm brave-origin-bin
   omarchy-theme-set-browser

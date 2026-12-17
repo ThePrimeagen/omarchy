@@ -1,0 +1,31 @@
+#!/bin/bash
+
+# omarchy:summary=Enable local speech voices for Brave
+# omarchy:hidden=true
+
+set -euo pipefail
+
+# Brave ships no cloud voices, so Web Speech needs speech-dispatcher and a
+# local engine; Chromium only uses the dispatcher when asked to.
+omarchy-pkg-add speech-dispatcher espeak-ng
+
+for flags_file in "$@"; do
+  if [[ ! -e $flags_file ]]; then
+    mkdir -p "$(dirname "$flags_file")"
+    cp "$OMARCHY_PATH/config/chromium-flags.conf" "$flags_file"
+  fi
+  if grep -Eq -- '(^|[[:space:]])--enable-speech-dispatcher([[:space:]]|$)' "$flags_file"; then
+    continue
+  fi
+  if [[ -n $(tail -c1 "$flags_file") ]]; then
+    echo >>"$flags_file"
+  fi
+  echo "--enable-speech-dispatcher" >>"$flags_file"
+done
+
+systemctl --user daemon-reload >/dev/null 2>&1 || true
+if ! systemctl --user enable --now speech-dispatcher.socket >/dev/null 2>&1; then
+  wants_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sockets.target.wants"
+  mkdir -p "$wants_dir"
+  ln -sfn /usr/lib/systemd/user/speech-dispatcher.socket "$wants_dir/speech-dispatcher.socket"
+fi
