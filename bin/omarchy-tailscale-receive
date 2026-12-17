@@ -12,7 +12,14 @@ if [[ ${1:-} == "--once" ]]; then
   shift
 fi
 
-dir="${1:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"
+if [[ -n ${1:-} ]]; then
+  dir="$1"
+elif [[ -n ${XDG_DOWNLOAD_DIR:-} ]]; then
+  dir="$XDG_DOWNLOAD_DIR"
+else
+  dir=$(xdg-user-dir DOWNLOAD 2>/dev/null || true)
+  dir="${dir:-$HOME/Downloads}"
+fi
 
 # Taildrop lands in a staging directory next door rather than straight in the
 # downloads directory: waiting for a delivery can take hours, and everything
