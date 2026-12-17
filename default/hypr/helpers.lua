@@ -13,6 +13,9 @@ o.shell_quote = shell_quote
 -- Chromium-based browsers. Rule classes match the whole name, so their web apps
 -- (chrome-<host>_<path>-<profile>) aren't included.
 o.chromium_browsers = "((google-)?[cC]hrom(e|ium)|[bB]rave-(browser|origin)|[mM]icrosoft-edge|Vivaldi-stable|helium)"
+-- Web apps name their class <browser>-<appid>-Default, with the host and path
+-- for --app windows or the installed app's id for a PWA.
+o.chromium_webapps = "((google-)?[cC]hrom(e|ium)|[bB]rave|[mM]icrosoft-edge|[vV]ivaldi|[hH]elium)-.+-Default"
 
 -- Apps that draw their own header with a close button: those browsers.
 -- Floating workspaces give them no titlebar, except a browser set to use the

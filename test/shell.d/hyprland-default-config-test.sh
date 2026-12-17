@@ -41,6 +41,31 @@ LUA
 done
 pass "look and feel applies optional startup settings only when the running compositor supports them"
 
+# Hyprland full-matches window classes, so the browser tag rule must include both
+# bare browser classes and web app classes (chrome-<host>__<path>-Default and
+# chrome-<appid>-Default).
+chromium_rule=$(OMARCHY_PATH="$ROOT" lua - <<'LUA'
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local rule
+hl = {
+  window_rule = function(candidate)
+    if candidate.tag == "+chromium-based-browser" then rule = candidate end
+  end,
+}
+require("default.hypr.helpers")
+require("default.hypr.apps.browser")
+print(assert(rule, "browser.lua did not tag chromium browsers").match.class)
+LUA
+)
+for class in \
+  google-chrome chromium brave-browser brave-origin microsoft-edge Vivaldi-stable helium \
+  chrome-example.com__-Default chrome-agimnkijcaahngcdmfeangaknmldooml-Default \
+  brave-outlook.office.com__mail_-Default; do
+  grep -Exq "$chromium_rule" <<<"$class" ||
+    fail "chromium browser tags match browser and web app window classes" "$class"
+done
+pass "chromium browser tags match browser and web app window classes"
+
 run_application_bindings() {
   local home="$1"
   local prelude="${2:-}"

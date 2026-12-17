@@ -1,5 +1,5 @@
 -- Browser tags and styling.
-o.window(o.chromium_browsers, { tag = "+chromium-based-browser" })
+o.window("(" .. o.chromium_browsers .. "|" .. o.chromium_webapps .. ")", { tag = "+chromium-based-browser" })
 o.window("([fF]irefox|zen|librewolf)", { tag = "+firefox-based-browser" })
 o.window({ tag = "chromium-based-browser" }, { tile = true })
 
