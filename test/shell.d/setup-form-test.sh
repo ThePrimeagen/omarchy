@@ -230,7 +230,14 @@ assert_status 0 "password prompt accepts a confirmed password"
 [[ $(field password) == "s3cret" ]] || fail "password prompt keeps the confirmed password"
 assert_notices "password prompt explains each rejection" "Passwords didn't match!
 Your password can't be blank!"
-pass "password prompt rejects mismatched and blank passwords"
+grep -qF -- '--char-limit 0' "$GUM_ARGS" || fail "password prompts turn off gum's silent character limit" "$(cat "$GUM_ARGS")"
+
+long_password=$(printf '%257s' '' | tr ' ' a)
+run_prompt omarchy_prompt_password "0:$long_password" "0:$long_password" "0:s3cret" "0:s3cret"
+assert_status 0 "password prompt rejects passwords over 256 bytes"
+[[ $(field password) == "s3cret" ]] || fail "password prompt re-asks after a password over 256 bytes"
+assert_notices "password prompt explains a password over 256 bytes" "$(jq -r '."setupForm.passwordTooLong"' "$ROOT/default/i18n/en/cli.json")"
+pass "password prompt rejects mismatched, blank, and over-256-byte passwords"
 
 run_prompt omarchy_prompt_password "0:s3cret" "1:"
 assert_status "$OMARCHY_FORM_BACK" "password prompt reports Esc on the confirmation as back"

@@ -394,6 +394,7 @@
   "setupForm.passwordMismatch": "Passwords didn't match!",
   "setupForm.passwordPlaceholder": "Used for user + root, and disk encryption",
   "setupForm.passwordPrompt": "Password> ",
+  "setupForm.passwordTooLong": "Your password can't be longer than 256 bytes (accented and non-Latin letters take more than one)!",
   "setupForm.reviewChange": "No, change it",
   "setupForm.reviewField": "Field",
   "setupForm.reviewHostname": "Hostname",

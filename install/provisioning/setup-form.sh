@@ -305,19 +305,22 @@ omarchy_prompt_username() {
 }
 
 omarchy_prompt_password() {
-  local status
+  local status bytes
   while true; do
-    password=$(gum input --placeholder "$(omarchy_form_text setupForm.passwordPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.passwordPrompt)") && status=0 || status=$?
+    password=$(gum input --char-limit 0 --placeholder "$(omarchy_form_text setupForm.passwordPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.passwordPrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
-    password_confirmation=$(gum input --placeholder "$(omarchy_form_text setupForm.confirmPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.confirmPrompt)") && status=0 || status=$?
+    password_confirmation=$(gum input --char-limit 0 --placeholder "$(omarchy_form_text setupForm.confirmPlaceholder)" --prompt.foreground="#845DF9" --password --prompt "$(omarchy_form_text setupForm.confirmPrompt)") && status=0 || status=$?
     ((status == 0)) || return $status
 
-    if [[ -n "$password" && "$password" == "$password_confirmation" ]]; then
-      return 0
-    elif [[ -z "$password" ]]; then
+    bytes=$(printf '%s' "$password" | wc -c)
+    if [[ -z "$password" ]]; then
       notice "$(omarchy_form_text setupForm.passwordBlank)" 1
-    else
+    elif ((bytes > 256)); then
+      notice "$(omarchy_form_text setupForm.passwordTooLong)" 1
+    elif [[ "$password" != "$password_confirmation" ]]; then
       notice "$(omarchy_form_text setupForm.passwordMismatch)" 1
+    else
+      return 0
     fi
   done
 }
