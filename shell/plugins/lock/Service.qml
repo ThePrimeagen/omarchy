@@ -919,19 +919,11 @@ Item {
     id: strandedLockRetryTimer
     interval: 500
     repeat: true
-    // Covers the compositor settling; screens coming back re-arm it.
-    readonly property int budget: 20
-    property int remaining: 20
-    running: !root.strandedLockResolved && remaining > 0
+    // An undetermined answer means nothing was asked yet, so keep asking
+    // until one does; it stops once the answer resolves the question.
+    running: !root.strandedLockResolved
 
-    function rearm() {
-      if (!root.strandedLockResolved) remaining = budget
-    }
-
-    onTriggered: {
-      remaining -= 1
-      root.checkStrandedLock()
-    }
+    onTriggered: root.checkStrandedLock()
   }
 
   Connections {
@@ -945,8 +937,6 @@ Item {
       root.knownScreenCount = screens
       root.requestSessionLock()
 
-      // A monitor still coming up has no workspace, so cannot answer yet.
-      strandedLockRetryTimer.rearm()
       root.checkStrandedLock()
     }
   }
@@ -973,7 +963,6 @@ Item {
 
     strandedLock = false
     strandedLockResolved = false
-    strandedLockRetryTimer.rearm()
     checkStrandedLock()
   }
 
