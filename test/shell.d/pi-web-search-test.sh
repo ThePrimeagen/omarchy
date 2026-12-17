@@ -298,11 +298,11 @@ try {
     const ext = await import(pathToFileURL(path.resolve(piDir, rel)).href);
     ext.default(fakePi);
   }
-  const tool = tools.get("web_search");
-  assert.ok(tool, "package.json extensions register the web_search tool");
+  const tool = tools.get("omarchy_search");
+  assert.ok(tool, "package.json extensions register the omarchy_search tool");
 
   const theme = { fg: (_c, s) => s, bold: (s) => s };
-  assert.match(tool.renderCall({ query: "omarchy", num_results: 3 }, theme).text, /web_search omarchy \(3\)/);
+  assert.match(tool.renderCall({ query: "omarchy", num_results: 3 }, theme).text, /omarchy_search omarchy \(3\)/);
 
   const prevSearx = process.env.SEARXNG_URL;
   try {
