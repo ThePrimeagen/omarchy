@@ -12,6 +12,14 @@ pkill -x ChatGPT || true
 echo "Removing ChatGPT Desktop..."
 omarchy-pkg-drop openai-codex-desktop
 
+# The app's artifact runtime leaves read-only directories behind, and rm cannot
+# unlink from a directory the user cannot write to.
+for dir in "$HOME/.config/Codex" "$HOME/.cache/Codex"; do
+  if [[ -d $dir ]]; then
+    find "$dir" -type d -exec chmod u+w {} +
+  fi
+done
+
 # Not ~/.cache/codex-runtimes: the Codex CLI resolves its own runtime under
 # there, and it ships in a different package that survives this one.
 rm -rf \

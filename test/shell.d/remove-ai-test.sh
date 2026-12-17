@@ -63,6 +63,21 @@ pass "ChatGPT removal keeps the Codex CLI's runtime cache"
 [[ -d $HOME/.codex ]] || fail "ChatGPT removal keeps the Codex CLI's config"
 pass "ChatGPT removal keeps the Codex CLI's config"
 
+# The app's artifact runtime leaves read-only directories behind, and rm cannot
+# unlink from a directory the user cannot write to.
+fresh_home
+mkdir -p "$HOME/.config/Codex/artifact-sessions/runtime-generations/g1/runtime/pkg" \
+  "$HOME/.cache/Codex/runtime/pkg"
+touch "$HOME/.config/Codex/artifact-sessions/runtime-generations/g1/runtime/pkg/index.js"
+chmod 500 "$HOME/.config/Codex/artifact-sessions/runtime-generations/g1/runtime/pkg" \
+  "$HOME/.config/Codex/artifact-sessions/runtime-generations/g1/runtime" \
+  "$HOME/.cache/Codex/runtime/pkg" "$HOME/.cache/Codex/runtime"
+"$ROOT/bin/omarchy-remove-ai-chatgpt" >/dev/null
+
+[[ ! -e $HOME/.config/Codex && ! -e $HOME/.cache/Codex ]] ||
+  fail "ChatGPT removal deletes read-only directories left by its artifact runtime"
+pass "ChatGPT removal deletes read-only directories left by its artifact runtime"
+
 # The Claude Code CLI ships in its own package and keeps its state in
 # ~/.claude, ~/.claude.json, and ~/.cache/claude-cli-nodejs, so removing the
 # desktop app must not take it.
