@@ -157,6 +157,17 @@ for start in "" 999999 "a[0]"; do
 done
 pass "the log check reads only the update's own output, or all of it without a usable offset"
 
+# One failed kernel next to a successful build still leaves a stale boot image,
+# and systemd-boot's hook and omarchy-boot-rebuild report failures in their own words.
+printf '%s\n' "$build" "==> Initcpio image generation successful" "==> ERROR: module not found" >"$test_tmp/analyze.log"
+[[ $(analyze) == *"may have failed"* ]] || fail "a failed kernel next to a successful build does not warn"
+boot_build="(1/1) Updating Omarchy boot images..."
+printf '%s\n' "$boot_build" "==> Initcpio image generation successful" "mkinitcpio failed for kernel linux (7.0.3)" >"$test_tmp/analyze.log"
+[[ $(analyze) == *"may have failed"* ]] || fail "a failed systemd-boot rebuild does not warn"
+printf '%s\n' "$boot_build" "==> Initcpio image generation successful" >"$test_tmp/analyze.log"
+[[ $(analyze) != *"may have failed"* ]] || fail "a successful systemd-boot build warns"
+pass "the log check warns about any failed kernel build, including systemd-boot"
+
 grep -q '^omarchy-update-system-pkgs unattended=1$' "$test_tmp/steps" ||
   fail "-y does not mark the update unattended"
 run_update </dev/null || fail "a confirmed update reports a failure"

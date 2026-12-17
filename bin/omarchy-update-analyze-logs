@@ -19,15 +19,24 @@ update_output() {
 # machine, since pacman prints the description before the hook checks for a Mac,
 # but it only builds an initramfs on one.
 if omarchy-hw-aarch64-apple; then
-  initcpio_hook="Updating linux initcpios"
+  initcpio_hooks="Updating Omarchy boot images|Updating linux initcpios"
 else
-  initcpio_hook="Updating linux initcpios\.\.\."
+  initcpio_hooks="Updating Omarchy boot images|Updating linux initcpios\.\.\."
 fi
 
-# Check for initramfs generation failure
-if update_output | grep -q "$initcpio_hook"; then
-  if ! update_output | grep -q "Initcpio image generation successful"; then
-    echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
-    echo
+# Check for initramfs generation failure. One failed kernel is enough even when
+# another kernel's build succeeded: its stale boot image can still be the one
+# that boots next.
+initramfs_failed=0
+if update_output | grep -qE 'mkinitcpio failed for kernel|errors were encountered during the build'; then
+  initramfs_failed=1
+elif update_output | grep -qE "$initcpio_hooks"; then
+  if ! update_output | grep -q "Initcpio image generation successful" ||
+    update_output | grep -q '==> ERROR:'; then
+    initramfs_failed=1
   fi
+fi
+if ((initramfs_failed)); then
+  echo -e '\e[31mError: Initramfs generation may have failed. Review logs before restart.\e[0m'
+  echo
 fi
