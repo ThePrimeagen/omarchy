@@ -3815,6 +3815,20 @@ def cursor_account_name(token: str, state_db: Path | None = None) -> str:
   return ""
 
 
+def _cursor_keyring_auth() -> dict[str, Any]:
+  """The Cursor CLI's sign-in when it keeps it in the Secret Service keyring
+  instead of auth.json."""
+  try:
+    raw = subprocess.check_output(
+      ["secret-tool", "lookup", "service", "cursor-credentials", "account", "cursor-user"],
+      text=True, stderr=subprocess.DEVNULL, timeout=3,
+    )
+    parsed = json.loads(raw) if raw.strip() else None
+  except Exception:
+    return {}
+  return parsed if isinstance(parsed, dict) else {}
+
+
 def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) -> str:
   """The token the user exported, the credential the Cursor CLI stores, or
   the editor's sign-in, in that order.
@@ -3824,6 +3838,10 @@ def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) ->
   file, so the stored token stands for the key only while it was traded for
   this one. The key itself never goes out as a bearer.
 
+  Recent Cursor CLIs keep their sign-in in the Secret Service keyring and
+  leave only `{"storedIn": "os-secret-store"}` in auth.json, so that item
+  stands in for the file.
+
   A sign-in that has lapsed gives way to the next one that hasn't: someone
   who ran the CLI once and now lives in the editor would otherwise wait on a
   token nothing renews. With all of them lapsed, the first one decides.
@@ -3832,6 +3850,8 @@ def cursor_token(auth_path: Path | None = None, state_db: Path | None = None) ->
   if bearer:
     return bearer
   auth = read_json(auth_path or cursor_auth_path())
+  if str(auth.get("storedIn") or "") == "os-secret-store":
+    auth = _cursor_keyring_auth() or auth
   key = str(os.environ.get("CURSOR_API_KEY") or "").strip()
   traded = str(auth.get("accessToken") or "").strip()
   if key:
