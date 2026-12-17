@@ -92,7 +92,10 @@ fi
 # into each harness that reads its own global instructions file.
 "$OMARCHY_PATH/bin/omarchy-agent-instructions" >/dev/null || true
 
-mkdir -p ~/Downloads ~/Pictures ~/Videos ~/.config/gtk-3.0
+mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0" # XDG dirs (Downloads, Pictures, ...) follow user-dirs.dirs below
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+user_dirs_file="$config_dir/user-dirs.dirs"
+declare -A user_dir_paths=([PROJECTS]="$HOME/Projects")
 xdg-user-dirs-update --set TEMPLATES "$HOME"
 xdg-user-dirs-update --set PUBLICSHARE "$HOME"
 xdg-user-dirs-update --set DESKTOP "$HOME"
@@ -100,15 +103,26 @@ xdg-user-dirs-update --set DESKTOP "$HOME"
 # translated folders beside the English ones Omarchy made and bookmarked. A
 # folder the user already named, in any language, stays theirs.
 for dir in DOWNLOAD:Downloads PICTURES:Pictures VIDEOS:Videos DOCUMENTS:Documents MUSIC:Music; do
-  # Created too: xdg-user-dirs resets a named folder that does not exist.
-  grep -q "^XDG_${dir%%:*}_DIR=" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2>/dev/null ||
-    { mkdir -p "$HOME/${dir#*:}" && xdg-user-dirs-update --set "${dir%%:*}" "$HOME/${dir#*:}"; }
+  key=${dir%%:*} name=${dir#*:}
+  if grep -q "^XDG_${key}_DIR=" "$user_dirs_file" 2>/dev/null; then
+    path=$(xdg-user-dir "$key" 2>/dev/null || true)
+    [[ -n $path && -d $path ]] || continue
+  else
+    # Created too: xdg-user-dirs resets a named folder that does not exist.
+    path="$HOME/$name"
+    mkdir -p "$path" 2>/dev/null && xdg-user-dirs-update --set "$key" "$path" || true
+    [[ -d $path ]] || continue
+  fi
+  user_dir_paths[$key]="$path"
 done
 rmdir ~/Templates ~/Public ~/Desktop 2>/dev/null || true
-touch ~/.config/gtk-3.0/bookmarks
-for dir in Downloads Projects Pictures Videos; do
-  bookmark="file://$HOME/$dir $dir"
-  grep -qxF "$bookmark" ~/.config/gtk-3.0/bookmarks || echo "$bookmark" >>~/.config/gtk-3.0/bookmarks
+touch "$config_dir/gtk-3.0/bookmarks"
+for dir in DOWNLOAD:Downloads PROJECTS:Projects PICTURES:Pictures VIDEOS:Videos; do
+  key=${dir%%:*} name=${dir#*:}
+  path=${user_dir_paths[$key]:-}
+  [[ -n $path ]] || continue
+  bookmark="$(jq -rn --arg p "$path" '"file://" + ($p | split("/") | map(@uri) | join("/"))') $name"
+  grep -qxF "$bookmark" "$config_dir/gtk-3.0/bookmarks" || echo "$bookmark" >>"$config_dir/gtk-3.0/bookmarks"
 done
 
 source "$OMARCHY_INSTALL/user/all.sh"

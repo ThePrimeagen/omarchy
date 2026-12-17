@@ -134,6 +134,24 @@ root_pinned etc/default/limine 'KERNEL_CMDLINE[default] += " root=UUID=abc rw"' 
 unset -f as_root
 pass "Omarchy 4 upgrade recognises exactly the root= pins that hold"
 
+user_dirs_body=$(sed -n '/^config_dir=/,/^$/p' "$upgrade_to_quattro")
+upgrade_user_home="$pin_root/upgrade-user-home"
+exercise_upgrade_user_dirs() (
+  export HOME="$upgrade_user_home"
+  unset XDG_CONFIG_HOME
+  mkdir -p "$HOME/.config" "$HOME/My Shots"
+  printf 'XDG_PICTURES_DIR="$HOME/My Shots"\nXDG_VIDEOS_DIR=""\nXDG_DOCUMENTS_DIR="/proc/nonexistent"\n' >"$HOME/.config/user-dirs.dirs"
+  xdg-user-dirs-update() { :; }
+  xdg-user-dir() { [[ $1 == PICTURES ]] && printf '%s\n' "$HOME/My Shots"; }
+  eval "$user_dirs_body"
+)
+exercise_upgrade_user_dirs || fail "Omarchy 4 upgrade finishes with custom or unusable XDG folders"
+[[ -d "$upgrade_user_home/My Shots" && ! -e $upgrade_user_home/Pictures && ! -e $upgrade_user_home/Videos && ! -e $upgrade_user_home/Documents ]] ||
+  fail "Omarchy 4 upgrade uses configured XDG folders and skips unusable ones"
+grep -qxF "file://$upgrade_user_home/My%20Shots Pictures" "$upgrade_user_home/.config/gtk-3.0/bookmarks" ||
+  fail "Omarchy 4 upgrade percent-encodes a configured XDG folder in its bookmark"
+pass "Omarchy 4 upgrade respects custom XDG folders, skips unusable ones, and bookmarks them"
+
 # Installing the limine packages can deploy limine on a machine that had no
 # limine.conf when the pin ran, so verification pins whatever the first call skipped.
 (

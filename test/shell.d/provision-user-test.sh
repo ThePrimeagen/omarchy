@@ -13,6 +13,11 @@ mkdir -p "$mock_bin" "$test_tmp/home" "$test_tmp/home/.hermes/profiles/james"
 for command in xdg-user-dirs-update xdg-settings xdg-mime; do
   printf '#!/bin/bash\nprintf "%%s %%s\\n" "${0##*/}" "$*" >>"$TEST_COMMAND_LOG"\n' >"$mock_bin/$command"
 done
+cat >"$mock_bin/xdg-user-dir" <<'SH'
+#!/bin/bash
+v=$(sed -n "s/^XDG_${1}_DIR=\"\(.*\)\"$/\1/p;s/^XDG_${1}_DIR=\([^\"]*\)$/\1/p" "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs" 2>/dev/null)
+printf '%s\n' "${v//\$HOME/$HOME}"
+SH
 export TEST_COMMAND_LOG=$test_tmp/commands.log
 chmod +x "$mock_bin"/*
 
@@ -121,6 +126,18 @@ HOME="$test_tmp/home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
 ! grep -q -- '--set DOWNLOAD ' "$TEST_COMMAND_LOG" || fail "provisioning keeps a folder the user already named"
 grep -q -- '--set PICTURES ' "$TEST_COMMAND_LOG" || fail "provisioning still names the folders the user has not"
 pass "provisioning keeps a folder the user already named, in any language"
+
+custom_home="$test_tmp/custom-home"
+mkdir -p "$custom_home/.config" "$custom_home/My Shots"
+printf 'XDG_PICTURES_DIR="$HOME/My Shots"\nXDG_VIDEOS_DIR=""\nXDG_DOCUMENTS_DIR="/proc/nonexistent"\n' >"$custom_home/.config/user-dirs.dirs"
+HOME="$custom_home" XDG_CONFIG_HOME="$custom_home/.config" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" \
+  OMARCHY_INSTALL="$test_tmp/install" bash "$ROOT/bin/omarchy-provision-user" >/dev/null ||
+  fail "omarchy-provision-user finishes with custom or unusable XDG folders"
+[[ -d "$custom_home/My Shots" && ! -e $custom_home/Pictures && ! -e $custom_home/Videos && ! -e $custom_home/Documents ]] ||
+  fail "provisioning uses configured XDG folders and skips unusable ones"
+grep -qxF "file://$custom_home/My%20Shots Pictures" "$custom_home/.config/gtk-3.0/bookmarks" ||
+  fail "provisioning percent-encodes a configured XDG folder in its bookmark"
+pass "provisioning respects custom XDG folders, skips unusable ones, and bookmarks them"
 
 cursor_home="$test_tmp/cursor-home"
 pci_device="$test_tmp/pci/0000:01:00.0"
