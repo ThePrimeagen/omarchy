@@ -9,7 +9,9 @@ set_fallback_default_browser() {
   local current_browser
   current_browser=$(omarchy-cmd-default-browser)
 
-  if [[ $current_browser != $1 ]]; then
+  # Chrome's package also installs com.google.Chrome.desktop as an alias for
+  # google-chrome.desktop, so either ID counts as Chrome here.
+  if [[ $current_browser != $1 && ! ($1 == "google-chrome.desktop" && $current_browser == "com.google.Chrome.desktop") ]]; then
     return
   fi
 

@@ -26,9 +26,17 @@ installed() {
       if [[ $line == Exec=* ]]; then
         command=${line#Exec=}
         command=${command%% *}
+        case $command in
+        \"*\" | \'*\') command=${command:1:-1} ;;
+        esac
         break
       fi
     done <"$data_dir/applications/$1"
+    # Flatpak Chrome exports the same desktop ID with a flatpak Exec, which
+    # these native Chrome launchers do not support.
+    if [[ $1 == com.google.Chrome.desktop && ${command##*/} == flatpak ]]; then
+      return 1
+    fi
     [[ -n $command ]] && command -v "$command" >/dev/null
     return
   done

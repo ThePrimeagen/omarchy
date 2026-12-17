@@ -18,6 +18,9 @@ for data_dir in "${data_dirs[@]}"; do
     if [[ -z $browser_exec && $line == Exec=* ]]; then
       browser_exec=${line#Exec=}
       browser_exec=${browser_exec%% *}
+      case $browser_exec in
+      \"*\" | \'*\') browser_exec=${browser_exec:1:-1} ;;
+      esac
     elif [[ -z $browser_class && $line == StartupWMClass=* ]]; then
       browser_class=${line#StartupWMClass=}
     fi
