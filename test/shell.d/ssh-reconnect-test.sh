@@ -118,7 +118,7 @@ EOF
   script -qec "bash '$dir/driver' $*" /dev/null | tr -d '\r' >"$dir/out"
 }
 
-disarm=$(printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?1049l\e[?25h')
+disarm=$(printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?1049l\e[?25h\e[?2004l\e[<99u\e[=0;1u\e[>4;0m\e[?1l\e>')
 
 # Launch all independent pty cases in parallel so the 2s thresholds overlap.
 run_case_dir "$fake_dir/c1" "0 255" host & worker_pids+=("$!")

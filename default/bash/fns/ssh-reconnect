@@ -40,9 +40,13 @@ ssh() {
 }
 
 # Disarm mouse tracking (1000/1002/1003, 1006 encoding), focus reporting
-# (1004), and the alternate screen (1049), and show the cursor again.
+# (1004), the alternate screen (1049), bracketed paste (2004), the kitty
+# keyboard stack, xterm modifyOtherKeys, and application cursor/keypad modes,
+# and show the cursor again. Pop the kitty stack after leaving the alternate
+# screen so it is the main screen's stack that gets emptied.
 _ssh_disarm() {
   printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?1049l\e[?25h'
+  printf '\e[?2004l\e[<99u\e[=0;1u\e[>4;0m\e[?1l\e>'
 }
 
 # True for an interactive session: a destination and no remote command. The
