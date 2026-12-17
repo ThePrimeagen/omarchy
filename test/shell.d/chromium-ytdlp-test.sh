@@ -37,6 +37,15 @@ bash -c '
   fail "yt-dlp native host rejects non-web URLs"
 pass "yt-dlp native host rejects non-web URLs"
 
+bash -c '
+  export OMARCHY_PATH="$2"
+  export LD_PRELOAD=/fake/libffmpeg.so VIVALDI_PRELOADS=/fake/libffmpeg.so
+  source "$1"
+  [[ -z ${LD_PRELOAD:-} && -z ${VIVALDI_PRELOADS:-} ]]
+' bash "$ROOT/bin/omarchy-chromium-ytdlp-host" "$ROOT" ||
+  fail "yt-dlp native host drops browser preload variables"
+pass "yt-dlp native host drops browser preload variables"
+
 host_fn() {
   OMARCHY_PATH="$ROOT" OMARCHY_YTDLP_DIR="${download_dir:-$TMPDIR}" bash -c '
     source "$1"

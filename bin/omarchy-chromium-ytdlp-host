@@ -5,6 +5,10 @@
 
 set -euo pipefail
 
+# Browsers like Vivaldi preload their bundled libffmpeg.so; letting it reach
+# yt-dlp's ffmpeg calls crashes them, so drop it before running anything.
+unset LD_PRELOAD VIVALDI_PRELOADS
+
 SCRIPT_PATH="${BASH_SOURCE[0]}"
 
 # The browser launches us without Omarchy's environment, so locate the repo from
