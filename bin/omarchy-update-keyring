@@ -8,6 +8,27 @@
 # signature errors in the middle of the main transaction.
 set -euo pipefail
 
+db_path=$(pacman-conf DBPath)
+lock_file="${db_path%/}/db.lck"
+if [[ -e $lock_file ]]; then
+  echo "$(omarchy-i18n update.packageDatabaseLocked "$lock_file")" >&2
+  exit 1
+fi
+
+# An interrupted pacman transaction can leave a package directory with no
+# desc or files, which pacman -Dk reports only when asked and pacman -Sy hits
+# later. Name the broken entry before starting any package work.
+for entry in "${db_path%/}/local"/*; do
+  [[ -d $entry ]] || continue
+  missing=()
+  [[ -f $entry/desc ]] || missing+=(desc)
+  [[ -f $entry/files ]] || missing+=(files)
+  if (( ${#missing[@]} )); then
+    echo "$(omarchy-i18n update.packageDatabaseIncomplete "${entry##*/}" "${missing[*]}")" >&2
+    exit 1
+  fi
+done
+
 gnupg_dir=/etc/pacman.d/gnupg
 keyrings_dir=/usr/share/pacman/keyrings
 omarchy_key=40DFB630FF42BCFFB047046CF0134EE680CAC571

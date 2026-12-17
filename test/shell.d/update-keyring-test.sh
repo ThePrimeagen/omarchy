@@ -257,6 +257,14 @@ SH
 printf '#!/bin/bash\nexit "${KEYRING_TEST_GPGCONF_STATUS:-0}"\n' >"$stub_bin/gpgconf"
 chmod +x "$stub_bin/gpg" "$stub_bin/gpgconf"
 
+cat >"$stub_bin/pacman-conf" <<'SH'
+#!/bin/bash
+
+[[ $1 == DBPath ]] || exit 99
+printf '%s/\n' "$KEYRING_TEST_DIR/package db"
+SH
+chmod +x "$stub_bin/pacman-conf"
+
 # The platform's keyrings list and gnupg paths are read at fixed paths; the
 # test runs a copy rewritten to read fixtures there.
 platform_keyrings="$test_tmp/platform-keyrings"
@@ -277,6 +285,40 @@ run_keyring() {
     PATH="$stub_bin:$PATH" \
     "$test_tmp/omarchy-update-keyring" "$@"
 }
+
+# An existing database lock stops the refresh without touching the lock.
+lock="$test_tmp/package db/db.lck"
+mkdir -p "${lock%/*}"
+printf 'lock fixture\n' >"$lock"
+: >"$log_file"
+if run_keyring >"$test_tmp/locked.out" 2>&1; then
+  fail "update-keyring stops when the package database is locked"
+fi
+grep -Fq "$lock" "$test_tmp/locked.out" ||
+  fail "update-keyring reports the configured lock path" "$(cat "$test_tmp/locked.out")"
+grep -Fq "package manager" "$test_tmp/locked.out" ||
+  fail "update-keyring explains what to check before retrying" "$(cat "$test_tmp/locked.out")"
+[[ $(cat "$lock") == "lock fixture" && ! -s $log_file ]] ||
+  fail "update-keyring leaves the lock alone and does not start package work"
+rm "$lock"
+pass "update-keyring reports the database lock without removing it"
+
+# An incomplete local database entry names the package before any package work.
+entry="$test_tmp/package db/local/gnutls-3.8.14-1"
+mkdir -p "$entry"
+printf 'mtree\n' >"$entry/mtree"
+: >"$log_file"
+if run_keyring >"$test_tmp/incomplete.out" 2>&1; then
+  fail "update-keyring stops when a package database entry is incomplete"
+fi
+grep -Fq "gnutls-3.8.14-1" "$test_tmp/incomplete.out" ||
+  fail "update-keyring names the package with an incomplete database entry" "$(cat "$test_tmp/incomplete.out")"
+grep -Fq "desc" "$test_tmp/incomplete.out" ||
+  fail "update-keyring names the missing database files" "$(cat "$test_tmp/incomplete.out")"
+[[ ! -s $log_file ]] ||
+  fail "update-keyring does not start package work on an incomplete database entry"
+rm -rf "${entry%/*}"
+pass "update-keyring names an incomplete package database entry"
 
 # Everything healthy: the key and package are present, the reinstall works.
 : >"$log_file"
