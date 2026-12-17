@@ -301,6 +301,33 @@ OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,040
 ! OMARCHY_PCI_DEVICES_PATH="$pci_root" "$ROOT/bin/omarchy-hw-pci" --class 0401,0403 14e4:* || fail "omarchy-hw-pci enforces class prefix"
 pass "omarchy-hw-pci matches PCI vendor/device IDs and classes from sysfs"
 
+# omarchy-hw-external-monitors ignores the tiny-dfr Touch Bar's always-connected
+# USB DRM connector on an Apple USB device, but still counts other USB displays.
+drm_root="$test_tmp/drm"
+mkdir -p "$drm_root/card0-eDP-1" "$drm_root/card2-USB-2" \
+  "$test_tmp/usb/7-6/7-6:2.1/drm/card2"
+printf 'connected\n' >"$drm_root/card0-eDP-1/status"
+printf 'connected\n' >"$drm_root/card2-USB-2/status"
+printf '05ac\n' >"$test_tmp/usb/7-6/idVendor"
+ln -s "$test_tmp/usb/7-6/7-6:2.1/drm/card2" "$drm_root/card2-USB-2/device"
+! OMARCHY_DRM_PATH="$drm_root" "$ROOT/bin/omarchy-hw-external-monitors" ||
+  fail "omarchy-hw-external-monitors ignores the Apple USB Touch Bar connector"
+
+mkdir -p "$drm_root/card3-USB-3" "$test_tmp/usb/7-7/drm/card3"
+printf 'connected\n' >"$drm_root/card3-USB-3/status"
+printf '05ac\n' >"$test_tmp/usb/7-7/idVendor"
+ln -s "$test_tmp/usb/7-7/drm/card3" "$drm_root/card3-USB-3/device"
+! OMARCHY_DRM_PATH="$drm_root" "$ROOT/bin/omarchy-hw-external-monitors" ||
+  fail "omarchy-hw-external-monitors ignores a Touch Bar bound to the whole USB device"
+
+mkdir -p "$drm_root/card4-USB-4" "$test_tmp/usb/7-8/7-8:2.0/drm/card4"
+printf 'connected\n' >"$drm_root/card4-USB-4/status"
+printf '1234\n' >"$test_tmp/usb/7-8/idVendor"
+ln -s "$test_tmp/usb/7-8/7-8:2.0/drm/card4" "$drm_root/card4-USB-4/device"
+OMARCHY_DRM_PATH="$drm_root" "$ROOT/bin/omarchy-hw-external-monitors" ||
+  fail "omarchy-hw-external-monitors still counts a non-Apple USB display"
+pass "omarchy-hw-external-monitors ignores the Apple USB Touch Bar and counts other displays"
+
 # omarchy-hw-intel-sof matches only Intel SOF DSP classes (0x040100, 0x040380)
 # and skips legacy Intel HD Audio (0x040300) and non-Intel audio controllers.
 sof_legacy="$test_tmp/pci-sof-legacy"

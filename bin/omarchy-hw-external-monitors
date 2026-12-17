@@ -7,6 +7,16 @@ drm_path="${OMARCHY_DRM_PATH:-/sys/class/drm}"
 for status in "$drm_path"/card*-*/status; do
   [[ -r $status ]] || continue
   [[ $status =~ -(eDP|LVDS|DSI)-[^/]+/status$ ]] && continue
-  [[ $(< "$status") == "connected" ]] && exit 0
+  [[ $(< "$status") == "connected" ]] || continue
+  # tiny-dfr exposes the T2 Touch Bar as an always-connected USB connector on
+  # an Apple USB device. It is part of the laptop, not an external display.
+  if [[ $status =~ -USB-[^/]+/status$ ]]; then
+    device=$(readlink -f "${status%/status}/device")
+    while [[ -n $device && $device != / && ! -r $device/idVendor ]]; do
+      device=${device%/*}
+    done
+    [[ -r $device/idVendor && $(< "$device/idVendor") == "05ac" ]] && continue
+  fi
+  exit 0
 done
 exit 1
