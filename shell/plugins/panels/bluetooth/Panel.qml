@@ -435,6 +435,8 @@ Panel {
       lastPointerPosition = Qt.point(-1, -1)
       selectCursor(visibleSections[0] || "header", 0, false)
       cursorActive = false
+    } else {
+      discoveryRetry.attempts = 0
     }
   }
 
@@ -491,13 +493,17 @@ Panel {
   // BlueZ rejects StartDiscovery while the adapter is still powering up, and
   // discovery can also time out on its own. While the panel is open, keep
   // nudging it back on so an enabled adapter is always scanning.
+  // Attempts are bounded so a controller that accepts the call but never
+  // confirms the scan cannot draw StartDiscovery fire forever.
   Timer {
     id: discoveryRetry
     interval: 1000
     repeat: true
     triggeredOnStart: true
-    running: root.opened && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering
+    property int attempts: 0
+    running: root.opened && root.adapter !== null && root.adapter.enabled && !root.adapter.discovering && attempts < 3
     onTriggered: {
+      attempts += 1
       root.owesDiscoveryStop = true
       root.adapter.discovering = true
     }
@@ -547,7 +553,11 @@ Panel {
   Connections {
     target: root.adapter
     function onDiscoveringChanged() {
-      if (!root.adapter.discovering) root.owesDiscoveryStop = false
+      if (!root.adapter.discovering) {
+        root.owesDiscoveryStop = false
+      } else {
+        discoveryRetry.attempts = 0
+      }
     }
   }
 
@@ -622,6 +632,7 @@ Panel {
   // would re-read the old state and undo the first.
   function toggleBluetooth() {
     if (!adapter) return
+    if (!adapter.enabled) discoveryRetry.attempts = 0
     Quickshell.execDetached(["omarchy-bluetooth", adapter.enabled ? "off" : "on"])
   }
 

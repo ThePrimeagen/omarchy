@@ -123,6 +123,81 @@ assert(
 )
 JS
 
+# Exercise discoveryRetry's cap and budget refills against an adapter that
+# accepts StartDiscovery but never confirms discovering.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(root + '/shell/plugins/panels/bluetooth/Panel.qml', 'utf8')
+
+const timer = source.match(/Timer \{\n    id: discoveryRetry\n([^]*?)\n  \}/)
+assert(timer, 'bluetooth panel defines discoveryRetry')
+const timerBody = timer[1]
+const attemptsInit = Number((timerBody.match(/property int attempts: (\d+)/) || [])[1] || 0)
+const running = timerBody.match(/^\s*running: (.+)$/m)[1]
+const triggerBody = timerBody.match(/onTriggered: \{([^]*?)\n    \}/)[1]
+const openedBody = source.match(/onOpenedChanged: \{([^]*?)\n  \}/)[1]
+const discoveringBody = source.match(/function onDiscoveringChanged\(\) \{([^]*?)\n    \}/)[1]
+const toggleBody = source.match(/function toggleBluetooth\(\) \{([^]*?)\n  \}/)[1]
+
+const retry = { attempts: attemptsInit }
+const rootObj = {
+  opened: true,
+  adapter: { enabled: true, discovering: false },
+  owesDiscoveryStop: false,
+  cursorActive: false,
+  expandedDiscoveryGroups: {},
+  visibleSections: ['header'],
+  lastPointerPosition: null,
+  selectCursor() {},
+}
+const Qt = { point: () => ({}) }
+const calls = { count: 0 }
+
+const isRunning = new Function('root', 'retry', `with (root) { with (retry) { return (${running}) } }`)
+const triggerSource = triggerBody.replace(/root\.adapter\.discovering\s*=\s*true/g, 'calls.count += 1')
+assert(triggerSource !== triggerBody, 'bluetooth discovery retry requests discovery on trigger')
+const trigger = new Function('root', 'retry', 'calls', `with (root) { with (retry) { ${triggerSource} } }`)
+const opened = new Function('root', 'discoveryRetry', 'Qt', `with (root) { ${openedBody} }`)
+const discovering = new Function('root', 'discoveryRetry', `with (root) { ${discoveringBody} }`)
+const toggle = new Function('root', 'discoveryRetry', 'Quickshell', `with (root) { ${toggleBody} }`)
+
+const tick = () => {
+  if (!isRunning(rootObj, retry)) return false
+  trigger(rootObj, retry, calls)
+  return true
+}
+const ticks = max => {
+  let fired = 0
+  while (fired < max && tick()) fired += 1
+  return fired
+}
+
+assertEqual(ticks(10), 3, 'bluetooth discovery retry stops after three unconfirmed attempts')
+assert(!isRunning(rootObj, retry), 'bluetooth discovery retry stays stopped once exhausted')
+
+rootObj.opened = false
+opened(rootObj, retry, Qt)
+rootObj.opened = true
+opened(rootObj, retry, Qt)
+assertEqual(ticks(10), 3, 'reopening the bluetooth panel refills the retry budget')
+
+rootObj.adapter.discovering = true
+discovering(rootObj, retry)
+rootObj.adapter.discovering = false
+discovering(rootObj, retry)
+assertEqual(ticks(10), 3, 'a confirmed scan refills the bluetooth discovery retry budget')
+
+const launched = []
+rootObj.adapter.enabled = false
+toggle(rootObj, retry, { execDetached: args => launched.push(args) })
+rootObj.adapter.enabled = true
+assertDeepEqual(launched, [['omarchy-bluetooth', 'on']], 'powering bluetooth on uses the helper')
+assertEqual(ticks(10), 3, 'powering bluetooth back on refills the discovery retry budget')
+
+rootObj.adapter = { enabled: true, discovering: false }
+assertEqual(ticks(10), 0, 'replacing the adapter does not refill an exhausted retry budget')
+JS
+
 # Turning Bluetooth off is an rfkill soft block, not a bluetoothctl power off,
 # because only the block survives a reboot. These mocks stand in for that pair:
 # rfkill moves the block, and bluetoothd powers the adapter up once it is gone.
