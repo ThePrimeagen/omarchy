@@ -172,16 +172,41 @@ source "$(dirname "$0")/base-test.sh"
 require_compositor "direct run"
 echo "ran-on-live"
 SH
+cat >"$test_dir/test/shell.d/f-direct-probe-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+if compositor_reachable; then
+  echo "ran-on-live"
+fi
+SH
+cat >"$test_dir/test/shell.d/g-direct-mention-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+cat >/dev/null <<'FIXTURE'
+if compositor_reachable; then
+  :
+fi
+FIXTURE
+echo "ran-without-compositor"
+SH
 run_direct() {
   PATH="$fake_bin:$PATH" XDG_RUNTIME_DIR="$fake_rt" WAYLAND_DISPLAY="wayland-1" HYPRLAND_INSTANCE_SIGNATURE="fake" \
-    OMARCHY_TEST_HEADLESS_ACTIVE=0 OMARCHY_TEST_USE_LIVE_COMPOSITOR="$1" \
-    bash "$test_dir/test/shell.d/e-direct-test.sh" 2>&1
+    OMARCHY_TEST_HEADLESS_ACTIVE=0 OMARCHY_TEST_USE_LIVE_COMPOSITOR="$2" \
+    bash "$test_dir/test/shell.d/$1" 2>&1
 }
 direct_status=0
-direct_out=$(run_direct 0) || direct_status=$?
+direct_out=$(run_direct e-direct-test.sh 0) || direct_status=$?
 (( direct_status == 1 )) && [[ $direct_out != *"ran-on-live"* && $direct_out == *"could not launch nested Hyprland"* ]] ||
   fail "a compositor test run directly goes to the nested compositor" "$direct_out"
-[[ $(run_direct 1) == "ran-on-live" ]] || fail "OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 runs a test file on the live compositor"
+[[ $(run_direct e-direct-test.sh 1) == "ran-on-live" ]] || fail "OMARCHY_TEST_USE_LIVE_COMPOSITOR=1 runs a test file on the live compositor"
+direct_status=0
+direct_out=$(run_direct f-direct-probe-test.sh 0) || direct_status=$?
+(( direct_status == 1 )) && [[ $direct_out != *"ran-on-live"* && $direct_out == *"could not launch nested Hyprland"* ]] ||
+  fail "a test probing the compositor directly goes to the nested compositor" "$direct_out"
+direct_status=0
+direct_out=$(run_direct g-direct-mention-test.sh 0) || direct_status=$?
+(( direct_status == 0 )) && [[ $direct_out == "ran-without-compositor" ]] ||
+  fail "a mention of compositor_reachable does not force the nested compositor" "$direct_out"
 pass "a compositor test run directly goes to the nested compositor, not the active desktop"
 
 # Group and shard filters partition the suite cleanly with zero overlap or
@@ -285,3 +310,28 @@ sn_heredoc=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=noncomp 2>&
 [[ $sc_heredoc != *"heredoc-mention-test.sh"* && $sn_heredoc == *"heredoc-mention-test.sh"* ]] ||
   fail "heredoc require_compositor fixtures stay in noncomp" "comp:\n$sc_heredoc\nnoncomp:\n$sn_heredoc"
 pass "heredoc require_compositor fixtures stay in noncomp"
+
+cat >"$shard_dir/test/shell.d/compositor-probe-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+if compositor_reachable; then
+  pass "compositor probe ran"
+fi
+SH
+sc_probe=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=comp 2>&1)
+sn_probe=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=noncomp 2>&1)
+[[ $sc_probe == *"compositor-probe-test.sh"* && $sn_probe != *"compositor-probe-test.sh"* ]] ||
+  fail "a test probing compositor_reachable directly stays in comp" "comp:\n$sc_probe\nnoncomp:\n$sn_probe"
+pass "a test probing compositor_reachable directly stays in comp"
+
+cat >"$shard_dir/test/shell.d/probe-mention-test.sh" <<'SH'
+set -euo pipefail
+source "$(dirname "$0")/base-test.sh"
+# compositor_reachable is mentioned in a comment
+pass "compositor_reachable is mentioned in prose"
+SH
+sc_mention=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=comp 2>&1)
+sn_mention=$(WAYLAND_DISPLAY="" bash "$shard_dir/test/shell" --group=noncomp 2>&1)
+[[ $sc_mention != *"probe-mention-test.sh"* && $sn_mention == *"probe-mention-test.sh"* ]] ||
+  fail "prose mentions of compositor_reachable stay in noncomp" "comp:\n$sc_mention\nnoncomp:\n$sn_mention"
+pass "prose mentions of compositor_reachable stay in noncomp"

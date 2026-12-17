@@ -81,7 +81,7 @@ done < <(awk '
     }
     next
   }
-  /^(require_compositor|require_quickshell)([[:space:]]|$)/ {
+  /^(require_compositor|require_quickshell)([[:space:]]|$)|^[[:space:]]*((if|elif|while|until)[[:space:]]+)?compositor_reachable([[:space:]]|$|[;&|)])/ {
     print FILENAME
     nextfile
   }

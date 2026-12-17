@@ -130,11 +130,34 @@ require_quickshell() {
   require_command jq
 }
 
+# Whether a test file calls a compositor guard or probes compositor_reachable,
+# skipping heredoc bodies so fixtures that only mention them do not count.
+file_uses_compositor() {
+  awk '
+    FNR == 1 { heredoc = "" }
+    heredoc != "" {
+      line = $0
+      if (strip_tabs) sub(/^\t+/, "", line)
+      if (line == heredoc) heredoc = ""
+      next
+    }
+    /<<-?[[:space:]]*['"'"'"]?[A-Za-z0-9_]+['"'"'"]?/ {
+      if (match($0, /<<(-?)[[:space:]]*['"'"'"]?([A-Za-z0-9_]+)['"'"'"]?/, m)) {
+        strip_tabs = (m[1] == "-")
+        heredoc = m[2]
+      }
+      next
+    }
+    /^(require_compositor|require_quickshell)([[:space:]]|$)|^[[:space:]]*((if|elif|while|until)[[:space:]]+)?compositor_reachable([[:space:]]|$|[;&|)])/ { found = 1; exit }
+    END { if (found) exit 0; exit 1 }
+  ' "$1"
+}
+
 # A compositor test run directly from a desktop session starts over inside
 # test/headless's hidden nested Hyprland, as ./test/shell runs it, so it never
 # opens windows on the desktop someone is using.
 if [[ ${OMARCHY_TEST_HEADLESS_ACTIVE:-0} != "1" && ${OMARCHY_TEST_USE_LIVE_COMPOSITOR:-0} != "1" && $0 == *-test.sh ]] &&
-   grep -qE '^(require_compositor|require_quickshell)([[:space:]]|$)' "$0" && compositor_reachable; then
+   file_uses_compositor "$0" && compositor_reachable; then
   exec "$ROOT/test/headless" bash "$0" "$@"
 fi
 
