@@ -57,6 +57,14 @@ grep -qF "plugin id 'acme.same' is already used by" <<<"$output" ||
   fail "plugin add leaves a target behind after refusing a duplicate id"
 pass "plugin add refuses an installed manifest id regardless of directory name"
 
+write_plugin "$test_home/.config/omarchy/plugins/acme.same" "acme.same" "Installed"
+output=$(HOME="$test_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" \
+  omarchy-plugin-add "$incoming" --yes 2>&1) &&
+  fail "plugin add re-adds an installed plugin" "$output"
+grep -qF "plugin 'acme.same' is already installed; update it with: omarchy plugin update acme.same" <<<"$output" ||
+  fail "plugin add hints how to update an installed plugin" "$output"
+pass "plugin add shows the update hint for an already-installed plugin"
+
 # --- Placement ---------------------------------------------------------------
 #
 # A placement flag enables the plugin where it says, with no prompt and no
