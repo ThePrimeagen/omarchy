@@ -127,8 +127,11 @@ printf '#!/bin/bash\ncat >"$SLURP_RECTS"\necho "$SLURP_OUT"\n' >"$stub_bin/slurp
 printf '#!/bin/bash\n' >"$stub_bin/hyprpicker"
 chmod +x "$stub_bin"/*
 
-picked=$(SLURP_OUT="2200,300 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
+picked=$(SLURP_OUT="4000,300 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
 [[ $picked == "monitor:DP-1" ]] || fail "a bare click on an unfocused monitor snaps to it (got: $picked)"
+
+picked=$(SLURP_OUT="2200,300 2x2" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
+[[ $picked == "2000,100 800x600" ]] || fail "a bare click inside a window snaps to the window, not its monitor (got: $picked)"
 
 rects=$(<"$stub_bin/rects")
 [[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
