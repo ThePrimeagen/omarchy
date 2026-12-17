@@ -227,8 +227,13 @@ else
 fi
 
 printf 'bg' >"$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png"
-bg_rows=$(HOME="$bg_home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$cache_home" \
-  "$ROOT/bin/omarchy-theme-bg-switcher" --print-rows)
+bg_rows_file="$tmp/bg-rows"
+setsid env HOME="$bg_home" OMARCHY_PATH="$ROOT" PATH="$stub_bin:$ROOT/bin:$PATH" XDG_CACHE_HOME="$cache_home" \
+  "$ROOT/bin/omarchy-theme-bg-switcher" --print-rows >"$bg_rows_file" &
+bg_group=$!
+lazy_groups+=("$bg_group")
+wait "$bg_group" || fail "background switcher --print-rows exits cleanly"
+bg_rows=$(<"$bg_rows_file")
 grep -q "$bg_home/.local/state/omarchy/current/theme/backgrounds/wall.png" <<<"$bg_rows" ||
   fail "background switcher --print-rows prints the current theme's backgrounds" "$bg_rows"
 pass "background switcher --print-rows prints the current theme's backgrounds"
@@ -257,7 +262,8 @@ pass "cancelled image menu exits 1 with no output"
 # nor start one process per image. Repeated refreshes share one worker pool.
 lazy_images="$tmp/lazy-images"
 lazy_state="$tmp/lazy-state"
-mkdir -p "$lazy_images" "$lazy_state"
+lazy_bin="$tmp/lazy-bin"
+mkdir -p "$lazy_images" "$lazy_state" "$lazy_bin"
 for (( i = 0; i < 40; i++ )); do
   printf 'image' >"$lazy_images/$i.png"
 done
@@ -267,7 +273,7 @@ cat >"$stub_bin/nproc" <<'EOF'
 #!/bin/bash
 echo "${FAKE_CORES:-2}"
 EOF
-cat >"$stub_bin/vipsthumbnail" <<'EOF'
+cat >"$lazy_bin/vipsthumbnail" <<'EOF'
 #!/bin/bash
 while (( $# > 0 )); do
   if [[ $1 == "--path" ]]; then output=${2%%\[*}; break; fi
@@ -290,10 +296,10 @@ active=$(<"$LAZY_STATE/active")
 printf '%s\n' "$((active - 1))" >"$LAZY_STATE/active"
 echo done >>"$LAZY_STATE/completed"
 EOF
-chmod +x "$stub_bin/nproc" "$stub_bin/vipsthumbnail"
+chmod +x "$stub_bin/nproc" "$lazy_bin/vipsthumbnail"
 
 lazy_rows() {
-  setsid env PATH="$stub_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \
+  setsid env PATH="$lazy_bin:$stub_bin:$PATH" XDG_CACHE_HOME="$tmp/lazy-cache-$cores" LAZY_STATE="$lazy_state" FAKE_CORES="$cores" \
     timeout --foreground 10 "$ROOT/bin/omarchy-menu-images" --lazy-thumbnails --print-rows "$lazy_images" >"$lazy_state/rows" &
   local group=$!
   lazy_groups+=("$group")
