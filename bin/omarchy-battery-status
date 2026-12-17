@@ -77,6 +77,31 @@ read_sysfs_number() {
   echo "$value"
 }
 
+# UPower can report energy-full and energy-full-design as 0 while the kernel
+# sysfs still has the capacities, so read them from sysfs, or from charge_* at
+# the design voltage.
+read_sysfs_energy() {
+  local energy charge voltage
+  if energy=$(read_sysfs_number "$battery_path/$1") && (( energy > 0 )); then
+    awk -v uwh="$energy" 'BEGIN { print uwh / 1000000 }'
+  elif charge=$(read_sysfs_number "$battery_path/$2") && voltage=$(read_sysfs_number "$battery_path/voltage_min_design") &&
+    (( charge > 0 && voltage > 0 )); then
+    awk -v charge="$charge" -v voltage="$voltage" 'BEGIN { print charge * voltage / 1000000000000 }'
+  else
+    return 1
+  fi
+}
+
+if awk -v full="$energy_full" 'BEGIN { exit !(full == "" || full + 0 <= 0) }' &&
+  sysfs_energy=$(read_sysfs_energy energy_full charge_full); then
+  energy_full=$sysfs_energy
+  capacity=$(awk -v full="$energy_full" 'BEGIN { printf "%d", full }')
+fi
+if awk -v design="$energy_full_design" 'BEGIN { exit !(design == "" || design + 0 <= 0) }' &&
+  sysfs_design_energy=$(read_sysfs_energy energy_full_design charge_full_design); then
+  energy_full_design=$sysfs_design_energy
+fi
+
 # UPower's energy-rate can lag the kernel telemetry by tens of seconds. Use
 # the instantaneous sysfs reading when there is one so the open panel stays
 # live; without one, UPower's rate, worked out from the falling charge, stands.

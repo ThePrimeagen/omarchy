@@ -287,6 +287,47 @@ once_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$h
 grep -Fx $'limit_state\tonce' <<<"$once_out" >/dev/null || fail "top-up-once marker sets limit_state=once" "$once_out"
 pass "battery status reports health, accurate limit state, and top-up-once"
 
+# UPower can report zero energy-full and design while sysfs still has the capacities.
+zero_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$zero_dir"' EXIT
+mkdir -p "$zero_dir/bin" "$zero_dir/power/BAT0"
+printf '79840000\n' >"$zero_dir/power/BAT0/energy_full"
+printf '100000000\n' >"$zero_dir/power/BAT0/energy_full_design"
+cat >"$zero_dir/bin/upower" <<'STUB'
+#!/bin/bash
+if [[ $1 == "-e" ]]; then
+  echo "/org/freedesktop/UPower/devices/battery_BAT0"
+  exit 0
+fi
+if [[ $1 == "-i" ]]; then
+  cat <<'INFO'
+  native-path:          BAT0
+  power supply:         yes
+  state:                discharging
+  energy:               20 Wh
+  energy-full:          0 Wh
+  energy-full-design:   0 Wh
+  energy-rate:          10 W
+  percentage:           27%
+  capacity:             90%
+INFO
+  exit 0
+fi
+exit 1
+STUB
+chmod +x "$zero_dir/bin/upower"
+zero_output=$(OMARCHY_POWER_SUPPLY_PATH="$zero_dir/power" PATH="$zero_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'size\t79Wh' <<<"$zero_output" >/dev/null || fail "a zero UPower energy-full falls back to sysfs energy_full" "$zero_output"
+grep -Fx $'health\t80%' <<<"$zero_output" >/dev/null || fail "a zero UPower energy-full-design falls back to sysfs energy_full_design" "$zero_output"
+rm "$zero_dir/power/BAT0/energy_full" "$zero_dir/power/BAT0/energy_full_design"
+printf '5000000\n' >"$zero_dir/power/BAT0/charge_full"
+printf '6250000\n' >"$zero_dir/power/BAT0/charge_full_design"
+printf '16000000\n' >"$zero_dir/power/BAT0/voltage_min_design"
+charge_output=$(OMARCHY_POWER_SUPPLY_PATH="$zero_dir/power" PATH="$zero_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'size\t80Wh' <<<"$charge_output" >/dev/null || fail "a zero UPower energy-full falls back to sysfs charge_full" "$charge_output"
+grep -Fx $'health\t80%' <<<"$charge_output" >/dev/null || fail "a zero UPower energy-full-design falls back to sysfs charge_full_design" "$charge_output"
+pass "battery status falls back to sysfs when UPower reports zero capacity"
+
 # Sleep drain hook: charge-based battery (voltage_min_design), S0ix wrap guard,
 # and battery-status --shell exposure.
 mkdir -p "$hwdb_dir/suspend_stats" "$hwdb_dir/cpuidle"
@@ -328,7 +369,7 @@ grep -Fx $'sleep_standby_hours\t87.3' <<<"$sleep_out" >/dev/null || fail "batter
 
 # Dual-battery standby sums remaining energy across all present system batteries.
 dual_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir"' EXIT
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$zero_dir"' EXIT
 mkdir -p "$dual_dir/power/BAT0" "$dual_dir/power/BAT1" "$dual_dir/sleep-run" "$dual_dir/sleep-state" "$dual_dir/bat-state"
 printf 'Battery\n' >"$dual_dir/power/BAT0/type"
 printf '1\n' >"$dual_dir/power/BAT0/present"
@@ -561,7 +602,7 @@ pass "omarchy-battery-limit follows UPower for firmware-only limits"
 
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
-trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir"' EXIT
+trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir" "$zero_dir"' EXIT
 mkdir -p "$usage_dir/bin" "$usage_dir/power/BAT0" "$usage_dir/power/AC" "$usage_dir/suspend_stats" "$usage_dir/cpuidle" "$usage_dir/dmi"
 printf 'Battery\n' >"$usage_dir/power/BAT0/type"
 printf '1\n' >"$usage_dir/power/BAT0/present"
