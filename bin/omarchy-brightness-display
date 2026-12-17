@@ -130,29 +130,39 @@ else
   # Current device highlighted
   device="$(omarchy-hw-display)" || exit 1
 
-  # Current brightness percentage
-  current=$(backlight_brightness "$device") || exit 1
+  # Current brightness percentage and raw range
+  current_out=$(brightnessctl -d "$device" -m 2>/dev/null) || exit 1
+  current=$(parse_brightnessctl_percent "$current_out") || exit 1
+  IFS=, read -r _ _ raw_current _ raw_max <<<"${current_out%%$'\n'*}"
+  [[ $raw_current =~ ^[0-9]+$ && $raw_max =~ ^[0-9]+$ ]] && (( raw_max > 0 )) || exit 1
 
-  # Apply non-uniform step size: 1% steps if at or below 5%, otherwise set an
-  # absolute target percentage to avoid raw backlight rounding causing uneven OSD steps.
-  if [[ $step == "+5%" ]]; then
-    if (( current < 5 )); then
+  # Apply non-uniform step size: 1% steps if at or below 5%, otherwise 5%.
+  # Write the raw target so a relative step always moves at least one raw level
+  # instead of stalling when percentage rounding lands back on the current one.
+  if [[ $step =~ ^\+([0-9]+)%$ ]]; then
+    amount=$((10#${BASH_REMATCH[1]})); (( amount > 0 )) || exit 0
+    if (( amount == 5 && current < 5 )); then
       (( target = current + 1 ))
     else
-      (( target = current + 5 ))
+      (( target = current + amount ))
     fi
 
     (( target > 100 )) && target=100
-    step="$target%"
-  elif [[ $step == "5%-" ]]; then
-    if (( current <= 5 )); then
+    (( raw_target = (target * raw_max + 50) / 100 ))
+    (( raw_target <= raw_current && raw_current < raw_max )) && raw_target=$(( raw_current + 1 ))
+    step="$raw_target"
+  elif [[ $step =~ ^([0-9]+)%-$ ]]; then
+    amount=$((10#${BASH_REMATCH[1]})); (( amount > 0 )) || exit 0
+    if (( amount == 5 && current <= 5 )); then
       (( target = current - 1 ))
     else
-      (( target = current - 5 ))
+      (( target = current - amount ))
     fi
 
     (( target < 1 )) && target=1
-    step="$target%"
+    (( raw_target = (target * raw_max + 50) / 100 ))
+    (( raw_target >= raw_current )) && raw_target=$(( raw_current > 0 ? raw_current - 1 : 0 ))
+    step="$raw_target"
   fi
 
   # Set brightness of the display device and parse the new percentage directly

@@ -147,7 +147,7 @@ elif [[ $step =~ ^\+([0-9]+)%$ ]]; then
   read -r bus current maximum < <(read_brightness) || exit 1
   [[ -n ${bus:-} && -n ${current:-} && -n ${maximum:-} ]] || exit 1
   (( percent = (current * 100 + maximum / 2) / maximum ))
-  amount="${BASH_REMATCH[1]}"
+  amount=$((10#${BASH_REMATCH[1]})); (( amount > 0 )) || exit 0
   if (( amount == 5 && percent < 5 )); then
     (( target = percent + 1 ))
   else
@@ -157,7 +157,7 @@ elif [[ $step =~ ^([0-9]+)%-$ ]]; then
   read -r bus current maximum < <(read_brightness) || exit 1
   [[ -n ${bus:-} && -n ${current:-} && -n ${maximum:-} ]] || exit 1
   (( percent = (current * 100 + maximum / 2) / maximum ))
-  amount="${BASH_REMATCH[1]}"
+  amount=$((10#${BASH_REMATCH[1]})); (( amount > 0 )) || exit 0
   if (( amount == 5 && percent <= 5 )); then
     (( target = percent - 1 ))
   else
@@ -170,10 +170,12 @@ fi
 (( target < 1 )) && target=1
 (( target > 100 )) && target=100
 (( raw_target = (target * maximum + 50) / 100 ))
+[[ $step == +* ]] && (( raw_target <= current && current < maximum )) && raw_target=$(( current + 1 ))
+[[ $step == *- ]] && (( raw_target >= current )) && raw_target=$(( current > 0 ? current - 1 : 0 ))
 
 if ! ddcutil --bus "$bus" --skip-ddc-checks --noverify setvcp 10 "$raw_target" >/dev/null 2>&1; then
   rm -f "$cache_file"
   exit 1
 fi
 
-printf '%s\n' "$target"
+printf '%s\n' "$(( (raw_target * 100 + maximum / 2) / maximum ))"

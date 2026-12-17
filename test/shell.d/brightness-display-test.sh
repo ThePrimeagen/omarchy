@@ -165,6 +165,16 @@ grep -F 'ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 5' "$call_log" >
   fail "external low brightness writes the one-percent target"
 pass "external low brightness uses a one-percent step"
 
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/DP-1.bus"
+for case in "4 89 +5% 5" "0 89 5%- 0" "1 89 5%- 0"; do
+  read -r current maximum step expected <<<"$case"
+  : >"$call_log"
+  DDC_CURRENT="$current" DDC_MAXIMUM="$maximum" run_brightness --no-osd --monitor DP-1 "$step" >/dev/null
+  [[ $(tail -n1 "$call_log") == "ddcutil --bus 7 --skip-ddc-checks --noverify setvcp 10 $expected" ]] || \
+    fail "low external maximum steps: current=$current max=$maximum $step" "actual: $(tail -n1 "$call_log")"
+done
+pass "low external maximum steps always move a raw level"
+
 cat >"$mock_bin/hyprctl" <<'SH'
 #!/bin/bash
 printf '%s\n' '[
@@ -220,3 +230,31 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+low_bin="$test_tmp/low_bin"
+mkdir -p "$low_bin"
+cat >"$low_bin/brightnessctl" <<'SH'
+#!/bin/bash
+raw=$(<"$LOW_RAW")
+max=$LOW_MAX
+if [[ $* == *" set "* ]]; then
+  raw=$(( ${@: -1} ))
+  printf '%s\n' "$raw" >"$LOW_RAW"
+fi
+printf 'acpi_video0,backlight,%s,%s%%,%s\n' "$raw" "$(( (raw * 100 + max / 2) / max ))" "$max"
+SH
+chmod +x "$low_bin/brightnessctl"
+for case in "15 0 +5% 1" "89 4 +5% 5" "9 5 5%- 4" "89 0 5%- 0" "89 1 5%- 0" "89 0 1%- 0" "89 4 +0% 4" "9 5 +5% 6"; do
+  read -r max raw step expected <<<"$case"
+  printf '%s\n' "$raw" >"$test_tmp/low_raw"
+  LOW_RAW="$test_tmp/low_raw" LOW_MAX="$max" XDG_RUNTIME_DIR="$runtime_dir" \
+    PATH="$low_bin:$mock_bin:$ROOT/bin:$PATH" "$brightness_display" --no-osd --monitor eDP-1 "$step"
+  [[ $(<"$test_tmp/low_raw") == "$expected" ]] || fail "low-resolution backlight steps: max=$max raw=$raw $step" "actual: $(<"$test_tmp/low_raw")"
+done
+pass "low-resolution backlight steps always move a raw level"
+
+run_node_test <<'JS'
+const model = requireFromRoot('shell/services/BrightnessModel.js')
+for (const [action, level, max, expected] of [['raise', 0, 15, 1], ['raise', 4, 89, 5], ['lower', 5, 9, 4], ['lower', 0, 89, 0], ['raise', 5, 9, 6]])
+  assertEqual(model.brightnessKeyTarget(action, level, max), expected, 'brightness ' + action + ' ' + level + '/' + max)
+JS
