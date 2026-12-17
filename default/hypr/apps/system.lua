@@ -4,7 +4,7 @@ o.window({ tag = "floating-window" }, { center = true })
 o.window({ tag = "floating-window" }, { size = { 875, 600 } })
 
 o.window(
-  "(org.omarchy.btop|org.omarchy.terminal|org.omarchy.bash|org.codeberg.dnkl.foot|org.gnome.NautilusPreviewer|org.gnome.Papers|Omarchy|About|TUI.float)",
+  "(org.omarchy.terminal|org.omarchy.bash|org.codeberg.dnkl.foot|org.gnome.NautilusPreviewer|org.gnome.Papers|Omarchy|About|TUI.float)",
   {
     tag = "+floating-window",
   }
@@ -26,6 +26,12 @@ o.window({
 o.window("org.omarchy.about", { float = true })
 o.window("org.omarchy.about", { center = true })
 o.window("org.omarchy.about", { size = { 920, 480 } })
+
+-- btop needs at least 80x24 cells; the standard float is too tight at larger
+-- terminal fonts.
+o.window("org.omarchy.btop", { float = true })
+o.window("org.omarchy.btop", { center = true })
+o.window("org.omarchy.btop", { size = { 1040, 672 } })
 
 -- Files' Space preview floats over the file manager, at the size it picks
 -- to fit the screen.
