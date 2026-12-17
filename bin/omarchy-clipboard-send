@@ -30,6 +30,10 @@ case "${1:-}" in
 esac
 [[ -s $payload ]] || fail
 
+if omarchy-cmd-missing tailscale; then
+  fail "$(omarchy-i18n tailscale.notInstalled)"
+fi
+
 if ! targets=$(tailscale file cp --targets 2>&1); then
   fail "$targets"
 fi
