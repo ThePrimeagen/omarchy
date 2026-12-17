@@ -115,6 +115,67 @@ for bad in "--section nowhere" "--index first" "--before a --after b" "--section
 done
 pass "plugin add refuses a bad placement before cloning"
 
+# A clone whose source is on the bar takes that source's slot, so add must not
+# ask for a section; one whose source is off the bar still asks.
+if script -qec true /dev/null >/dev/null 2>&1; then
+  clone_stubs="$TMPDIR/clone-stubs"
+  mkdir -p "$clone_stubs"
+  cp "$stub_dir/omarchy-shell" "$clone_stubs/omarchy-shell"
+  cat >"$clone_stubs/omarchy-plugin-list" <<'STUB'
+#!/bin/bash
+cat "$PLUGIN_LIST_FILE"
+STUB
+  cat >"$clone_stubs/omarchy-plugin-enable" <<STUB
+#!/bin/bash
+printf '%s\n' "\$*" >"$enable_log"
+STUB
+  choose_log="$TMPDIR/choose-log"
+  cat >"$clone_stubs/gum" <<STUB
+#!/bin/bash
+case "\$1" in
+confirm) exit 0 ;;
+choose) printf '%s\n' "\$*" >"$choose_log"; printf 'right\n' ;;
+esac
+STUB
+  chmod +x "$clone_stubs"/*
+
+  clone="$TMPDIR/clone"
+  write_plugin "$clone" "acme.clone" "Clone"
+  jq '. + {omarchy: {clonedFrom: "omarchy.monitor"}}' "$clone/manifest.json" >"$clone/manifest.tmp"
+  mv "$clone/manifest.tmp" "$clone/manifest.json"
+  git -C "$clone" init -q
+  git -C "$clone" add .
+  git -C "$clone" -c user.name=Test -c user.email=test@example.com commit -qm "Initial"
+
+  clone_home="$TMPDIR/clone-home"
+  list_file="$TMPDIR/plugin-list.json"
+  run_clone() {
+    rm -rf "$clone_home" "$enable_log" "$choose_log"
+    printf '%s\n' "$1" >"$list_file"
+    PLUGIN_LIST_FILE="$list_file" HOME="$clone_home" OMARCHY_PATH="$ROOT" \
+      PATH="$clone_stubs:$ROOT/bin:$PATH" \
+      script -qec "omarchy-plugin-add '$clone' --enable" /dev/null
+  }
+
+  output=$(run_clone '[{"id":"acme.clone","enabled":false,"clonedFrom":"omarchy.monitor"},{"id":"omarchy.monitor","enabled":true}]') ||
+    fail "plugin add installs a clone whose source is on the bar" "$output"
+  [[ ! -e $choose_log ]] ||
+    fail "plugin add asked where to place a clone whose source is on the bar"
+  [[ $(<"$enable_log") == "acme.clone" ]] ||
+    fail "plugin add gave a clone whose source is on the bar a placement: $(<"$enable_log")"
+  pass "plugin add skips placement for a clone whose source is on the bar"
+
+  output=$(run_clone '[{"id":"acme.clone","enabled":false,"clonedFrom":"omarchy.monitor"},{"id":"omarchy.monitor","enabled":false}]') ||
+    fail "plugin add installs a clone whose source is off the bar" "$output"
+  [[ -e $choose_log ]] ||
+    fail "plugin add did not ask where to place a clone whose source is off the bar"
+  [[ $(<"$enable_log") == "acme.clone --section right" ]] ||
+    fail "plugin add did not pass the chosen placement to enable: $(<"$enable_log")"
+  pass "plugin add asks placement for a clone whose source is off the bar"
+else
+  skip "script -qec unavailable; skipping clone placement prompt cases"
+fi
+
 # --- URL transport-helper guard -------------------------------------------
 #
 # The guard refuses git transport helpers (`<name>::…`) and option-shaped URLs

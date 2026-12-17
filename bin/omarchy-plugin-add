@@ -181,16 +181,26 @@ if [[ -z $enable_after ]]; then
 fi
 
 if [[ $enable_after == true ]]; then
-  select_bar_widget_placement "$id"
   discovered=0
+  plugins=""
   for (( attempt = 0; attempt < 40; attempt++ )); do
-    if omarchy-plugin-list --json | jq -e --arg id "$id" 'any(.[]; .id == $id)' >/dev/null; then
+    if plugins=$(omarchy-plugin-list --json) &&
+      jq -e --arg id "$id" 'any(.[]; .id == $id)' <<<"$plugins" >/dev/null; then
       discovered=1
       break
     fi
     sleep 0.05
   done
   (( discovered )) || fail "plugin '$id' is not known"
+  # A clone whose source is on the bar takes over its slot, so it already has
+  # a place and must not be asked for one.
+  if ! jq -e --arg id "$id" '
+    . as $plugins
+    | first($plugins[] | select(.id == $id) | .clonedFrom) // "" as $source
+    | $source != "" and any($plugins[]; .id == $source and .enabled)
+  ' <<<"$plugins" >/dev/null; then
+    select_bar_widget_placement "$id"
+  fi
   omarchy-plugin-enable "$id" "${ENABLE_PLACEMENT[@]}"
 else
   echo "Enable it later with: omarchy plugin enable $id"
