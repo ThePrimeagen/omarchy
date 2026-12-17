@@ -218,6 +218,7 @@ pass "a compositor too busy to answer is not mistaken for one that is gone"
 
 PATH="$fake_bin:$PATH" \
 OMARCHY_PATH="$shell_root" \
+XDG_RUNTIME_DIR="$launch_runtime" \
 OMARCHY_TEST_QS_LOG="$qs_log" \
 OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
 OMARCHY_TEST_QS_STATUSES=$'255\n0' \
@@ -239,6 +240,48 @@ launch_pid=""
 [[ $(launches) == 1 ]] || fail "the shell is not relaunched after the session asked to stop" "$(<"$qs_log")"
 pass "a signal during backoff stops the supervisor before it relaunches"
 
+# Quickshell's -n checks for a running instance before the new one registers,
+# so a second launch while the first is live must wait instead of starting a
+# duplicate shell.
+: >"$qs_log"
+: >"$qs_env_log"
+: >"$logger_log"
+
+PATH="$fake_bin:$PATH" \
+OMARCHY_PATH="$shell_root" \
+XDG_RUNTIME_DIR="$launch_runtime" \
+OMARCHY_TEST_QS_LOG="$qs_log" \
+OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+OMARCHY_TEST_QS_STATUSES='run' \
+OMARCHY_TEST_COMPOSITOR_GONE=0 \
+OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+  "$launch_shell_bin" &
+launch_pid=$!
+
+for (( waited = 0; waited < 100; waited++ )); do
+  [[ $(launches) == 1 ]] && break
+  sleep 0.05
+done
+[[ $(launches) == 1 ]] || fail "the first shell launched before the duplicate launch" "$(<"$qs_log")"
+
+! PATH="$fake_bin:$PATH" \
+OMARCHY_PATH="$shell_root" \
+XDG_RUNTIME_DIR="$launch_runtime" \
+OMARCHY_TEST_QS_LOG="$qs_log" \
+OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
+OMARCHY_TEST_QS_STATUSES='run' \
+OMARCHY_TEST_COMPOSITOR_GONE=0 \
+OMARCHY_TEST_LOGGER_LOG="$logger_log" \
+OMARCHY_TEST_QS_TERMINATED="$qs_terminated" \
+  timeout 10 "$launch_shell_bin" >/dev/null 2>&1 || fail "a duplicate launch reports the live shell"
+[[ $(launches) == 1 ]] || fail "a duplicate launch does not start another shell" "$(<"$qs_log")"
+
+kill -TERM "$launch_pid"
+wait "$launch_pid" || true
+launch_pid=""
+pass "a launch while the shell is live does not start a duplicate shell"
+
 # Stopping the launcher used to stop the shell, back when it exec'd Quickshell.
 : >"$qs_log"
 : >"$qs_env_log"
@@ -247,6 +290,7 @@ rm -f "$qs_terminated"
 
 PATH="$fake_bin:$PATH" \
 OMARCHY_PATH="$shell_root" \
+XDG_RUNTIME_DIR="$launch_runtime" \
 OMARCHY_TEST_QS_LOG="$qs_log" \
 OMARCHY_TEST_QS_ENV_LOG="$qs_env_log" \
 OMARCHY_TEST_QS_STATUSES='run' \

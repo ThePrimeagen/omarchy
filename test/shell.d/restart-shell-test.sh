@@ -152,6 +152,12 @@ elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
   fi
 elif [[ ${1:-} == "dispatch" && ${2:-} == hl.dsp.exec_cmd* ]]; then
   printf '%s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  if [[ -n ${OMARCHY_TEST_DISPATCH_MARKER:-} ]]; then
+    [[ ! -e $OMARCHY_TEST_DISPATCH_MARKER ]] || touch "$OMARCHY_TEST_DISPATCH_OVERLAP"
+    touch "$OMARCHY_TEST_DISPATCH_MARKER"
+    sleep 2
+    rm -f "$OMARCHY_TEST_DISPATCH_MARKER"
+  fi
   OMARCHY_PATH="$OMARCHY_TEST_SESSION_PATH" \
     env -u OMARCHY_TEST_TRANSIENT_ENV omarchy-launch-shell
   printf 'ok\n'
@@ -251,6 +257,33 @@ grep -F "ipc -n -p $restart_root/shell call -- shell ping" "$ipc_log" >/dev/null
 pass "restart replaces duplicate shell instances from the session checkout"
 [[ $(<"$test_tmp/notification-checks") == 4 ]] || fail "restart waits for the existing notification service after core IPC is ready"
 pass "restart waits for notification readiness before one-time update hooks"
+
+# Concurrent restarts serialize instead of dispatching shells simultaneously.
+rm -f "$test_tmp/dispatch-active" "$test_tmp/dispatch-overlap"
+sleep 30 &
+restart_pid_one=$!
+printf '%s\n' "$restart_pid_one" >"$restart_state"
+: >"$restart_log"
+: >"$dispatch_log"
+restart_env=(PATH="$restart_bin:$PATH" OMARCHY_PATH="$restart_root" XDG_RUNTIME_DIR="$runtime_dir"
+  OMARCHY_TEST_QS_STATE="$restart_state" OMARCHY_TEST_QS_LOG="$restart_log" OMARCHY_TEST_QS_ENV_LOG="$restart_env_log"
+  OMARCHY_TEST_IPC_LOG="$ipc_log" OMARCHY_TEST_DISPATCH_LOG="$dispatch_log" OMARCHY_TEST_SESSION_PATH="$restart_root"
+  OMARCHY_TEST_DISPATCH_MARKER="$test_tmp/dispatch-active" OMARCHY_TEST_DISPATCH_OVERLAP="$test_tmp/dispatch-overlap")
+timeout 15 env "${restart_env[@]}" "$ROOT/bin/omarchy-restart-shell" >/dev/null 2>&1 &
+restart_pid_two=$!
+for (( waited = 0; waited < 100; waited++ )); do
+  [[ -e $test_tmp/dispatch-active ]] && break
+  sleep 0.05
+done
+[[ -e $test_tmp/dispatch-active ]] || fail "a concurrent restart reaches its launch"
+timeout 15 env "${restart_env[@]}" "$ROOT/bin/omarchy-restart-shell" || fail "the second concurrent restart succeeds"
+wait "$restart_pid_two" || fail "the first concurrent restart succeeds"
+restart_pid_two=""
+[[ ! -e $test_tmp/dispatch-overlap ]] || fail "concurrent restarts do not overlap launches"
+[[ $(<"$restart_state") == 303 ]] || fail "concurrent restarts leave one fresh shell"
+wait "$restart_pid_one" 2>/dev/null || true
+restart_pid_one=""
+pass "concurrent restarts serialize their shell launches"
 
 : >"$restart_log"
 printf '303\n' >"$restart_state"

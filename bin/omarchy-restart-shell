@@ -21,6 +21,13 @@ if [[ -f $runtime_dir/omarchy-tiny ]]; then
   exit 0
 fi
 
+# Two restarts at once can each dispatch a launch before either shell registers,
+# leaving duplicate shells fighting over the notification server and polkit
+# agent. Serialize the whole restart so only one runs at a time.
+if [[ -d $runtime_dir ]] && exec 9>"$runtime_dir/omarchy-restart-shell.lock"; then
+  flock 9
+fi
+
 # A caller opened after dev link/unlink may disagree with the still-running
 # desktop. The user manager receives Hyprland's environment at session start.
 session_omarchy_path=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^OMARCHY_PATH=//p' | tail -n 1)
@@ -117,9 +124,9 @@ if (( relock == 0 )) && [[ -n ${WAYLAND_DISPLAY:-} && -d ${XDG_RUNTIME_DIR:-} ]]
   rm -f "$cover_socket"
   QT_QPA_PLATFORM=wayland \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 &
+    quickshell -n -p "$CONFIG_DIR/restart-cover.qml" >/dev/null 2>&1 9>&- &
   cover_pid=$!
-  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null' EXIT
+  trap 'echo reveal | socat - "UNIX-CONNECT:$cover_socket" 2>/dev/null 9>&-' EXIT
 
   deadline=$((SECONDS + 2))
   while (( SECONDS < deadline )) && kill -0 "$cover_pid" 2>/dev/null && [[ ! -S $cover_socket ]]; do

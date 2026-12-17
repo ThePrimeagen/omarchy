@@ -25,6 +25,15 @@
 # 16 GiB laptop. Constraining arenas, decay, and THP keeps idle RSS tight;
 # Util.execDetached/execArgv scrub MALLOC_CONF so launched apps don't inherit it.
 #
+# Quickshell's -n checks for a running instance before the new one registers,
+# so two launches close together both get through. Hold this lock for the
+# supervisor's lifetime so only one shell can be live; a waiting launch retries
+# long enough for the old supervisor to exit after a restart killed its shell.
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$UID}
+if [[ -d $runtime_dir ]] && exec 9>"$runtime_dir/omarchy-launch-shell.lock"; then
+  flock -w 5 9 || { echo "Another Omarchy shell launch is still running." >&2; exit 1; }
+fi
+
 # Unset QT_QPA_PLATFORMTHEME and disable Qt's portal backend for the shell
 # itself: libqtengine synchronously D-Bus-activates org.freedesktop.portal.Desktop
 # during QGuiApplication startup, stalling boot by 500-700ms while waiting for
@@ -71,7 +80,7 @@ run_shell() {
     QT_NO_XDG_DESKTOP_PORTAL=1 \
     MALLOC_CONF="${MALLOC_CONF:-narenas:2,tcache_max:4096,background_thread:true,dirty_decay_ms:1000,muzzy_decay_ms:0,thp:never}" \
     QS_DISABLE_FILE_WATCHER=1 QS_NO_RELOAD_POPUP=1 QS_DISABLE_CRASH_HANDLER=1 \
-    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" &
+    systemd-cat -t omarchy-shell -- quickshell -n -p "$OMARCHY_PATH/shell" 9>&- &
   shell_pid=$!
 
   local status
