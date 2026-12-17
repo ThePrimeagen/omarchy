@@ -7,6 +7,7 @@ source "$(dirname "$0")/base-test.sh"
 unset GUM_STATUS
 unset OMARCHY_UPDATE_FORCE
 unset TEST_AVAILABLE_BYTES
+unset TEST_ESP_AVAILABLE_BYTES
 unset TEST_DF_INVALID
 
 source "$SHELL_TEST_DIR/fixtures/sudo-boundary-test.sh"
@@ -51,8 +52,10 @@ SH
 write_stub df '
 if (( TEST_DF_INVALID )); then
   printf "Avail\nunknown\n"
-else
+elif [[ ${3:-} == "/" ]]; then
   printf "Avail\n%s\n" "$TEST_AVAILABLE_BYTES"
+else
+  printf "Avail\n%s\n" "${TEST_ESP_AVAILABLE_BYTES:-$TEST_AVAILABLE_BYTES}"
 fi'
 
 write_stub gum '
@@ -149,3 +152,19 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+esp_dir="$test_tmp/esp"
+mkdir -p "$esp_dir/EFI/Linux"
+truncate -s 100M "$esp_dir/EFI/Linux/test.efi"
+printf 'ESP_PATH="%s"\n' "$esp_dir" >"$test_tmp/limine.conf"
+set +e
+output=$(OMARCHY_LIMINE_CONF="$test_tmp/limine.conf" \
+  TEST_AVAILABLE_BYTES=$((10 * 1024 * 1024 * 1024)) \
+  TEST_ESP_AVAILABLE_BYTES=$((150 * 1024 * 1024)) \
+  PATH="$stub_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-update-requires-free-space" 2>&1)
+status=$?
+set -e
+(( status == 1 )) || fail "free-space helper blocks an ESP too full for two UKIs"
+[[ $output == *"$esp_dir"* ]] || fail "low ESP space warning names the ESP path"
+pass "free-space helper checks the configured ESP against its UKIs"

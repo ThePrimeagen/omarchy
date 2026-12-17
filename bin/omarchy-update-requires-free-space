@@ -7,11 +7,48 @@ set -e
 
 if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
   exit 0
-elif read -r available_bytes < <(df --output=avail --block-size=1 / 2>/dev/null | tail -n 1) &&
-  [[ $available_bytes =~ ^[0-9]+$ ]] &&
-  (( available_bytes < 10 * 1024 * 1024 * 1024 )); then
+fi
+
+free_bytes() {
+  local available
+  read -r available < <(df --output=avail --block-size=1 "$1" 2>/dev/null | tail -n 1) &&
+    [[ $available =~ ^[0-9]+$ ]] &&
+    echo "$available"
+}
+
+if available=$(free_bytes /) && (( available < 10 * 1024 * 1024 * 1024 )); then
   echo "$(omarchy-i18n update.needsFreeSpace 10)"
   exit 1
-else
-  exit 0
 fi
+
+limine_conf=${OMARCHY_LIMINE_CONF:-/etc/default/limine}
+esp=""
+if [[ -r $limine_conf ]]; then
+  esp=$(sed -n \
+    -e 's/^ESP_PATH="\([^"]*\)".*/\1/p' \
+    -e "s/^ESP_PATH='\([^']*\)'.*/\1/p" \
+    -e 's/^ESP_PATH=\([^"'\''#[:space:]]*\).*/\1/p' \
+    "$limine_conf" | tail -n 1)
+fi
+esp=${esp:-/boot}
+
+largest_uki=0
+for uki in "$esp"/EFI/Linux/*.efi; do
+  [[ -f $uki ]] || continue
+  size=$(stat -c %s "$uki" 2>/dev/null) || continue
+  if (( size > largest_uki )); then
+    largest_uki=$size
+  fi
+done
+required_bytes=$(( largest_uki * 2 ))
+if (( required_bytes < 128 * 1024 * 1024 )); then
+  required_bytes=$(( 128 * 1024 * 1024 ))
+fi
+
+if available=$(free_bytes "$esp") && (( available < required_bytes )); then
+  required_mib=$(( (required_bytes + 1024 * 1024 - 1) / (1024 * 1024) ))
+  echo "$(omarchy-i18n update.needsBootSpace "$required_mib" "$esp")"
+  exit 1
+fi
+
+exit 0
