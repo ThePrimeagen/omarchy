@@ -225,8 +225,22 @@ assert_composed "an SPI keyboard MacBook is unchanged" x86 \
 new_etc
 drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
 drop_in surface_device_modules.conf <<<"MODULES=(pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw)"
-assert_composed "a Surface keeps iGPU KMS via omarchy-kms even if nvidia.conf is present" x86 \
+assert_composed "a Surface keeps iGPU KMS via omarchy-kms" x86 \
   "$omarchy_hooks_nvidia" "pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw thunderbolt" ""
+
+surface_bin="$test_tmp/surface-bin"
+mkdir -p "$surface_bin"
+printf '#!/bin/sh\nexit 0\n' >"$surface_bin/omarchy-hw-surface"
+cp "$surface_bin/omarchy-hw-surface" "$surface_bin/omarchy-hw-x86"
+printf '#!/bin/sh\necho "pinctrl_tigerlake 1 0"\n' >"$surface_bin/lsmod"
+chmod +x "$surface_bin"/*
+new_etc
+drop_in nvidia.conf <<<"MODULES+=($nvidia_modules)"
+PATH="$surface_bin:$PATH" OMARCHY_SURFACE_MKINITCPIO_DIR="$etc/mkinitcpio.conf.d" \
+  bash "$ROOT/install/hardware/fix-surface-keyboard.sh" >/dev/null 2>&1 ||
+  fail "the Surface installer runs"
+assert_composed "the Surface installer appends its modules instead of resetting MODULES" x86 \
+  "$omarchy_hooks_nvidia" "$nvidia_modules pinctrl_tigerlake surface_aggregator surface_aggregator_registry surface_aggregator_hub surface_hid_core surface_hid surface_kbd intel_lpss_pci 8250_dw thunderbolt" ""
 
 
 # Snapdragon and other aarch64 machines build the same image as x86, whatever
