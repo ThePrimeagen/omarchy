@@ -66,6 +66,17 @@ for dev in "$usb_devices_path"/*; do
     [[ $product == *fingerprint* || $product == *biometric* || $product == *elan:arm-m4* || $product == "fpc "* ]] && exit 0
   fi
 
+  # Some readers only name their function on an interface descriptor, e.g.
+  # Broadcom's ControlVault 3+ reports product "58200" and interface
+  # "Broadcom ControlVault 3+ w/FingerPrint".
+  for intf in "$dev"/*:*; do
+    if [[ -r $intf/interface ]]; then
+      name=$(<"$intf/interface")
+      name=${name,,}
+      [[ $name == *fingerprint* || $name == *biometric* || $name == *elan:arm-m4* || $name == "fpc "* ]] && exit 0
+    fi
+  done
+
   if [[ -r $dev/idVendor ]]; then
     vendor=$(<"$dev/idVendor")
     [[ $fingerprint_vendors == *" $vendor "* ]] &&
