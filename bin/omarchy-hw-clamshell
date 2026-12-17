@@ -4,4 +4,4 @@
 # omarchy:hidden=true
 
 # Clamshell = lid closed while driving one or more external monitors.
-omarchy-hw-laptop-closed && omarchy-hw-external-monitors
+omarchy-hw-external-monitors && omarchy-hw-laptop-closed
