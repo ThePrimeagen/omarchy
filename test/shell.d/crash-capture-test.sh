@@ -99,11 +99,12 @@ reset_entries() {
 # One core dump as systemd-coredump journals it. The UID must be this user's, or
 # the watcher discards it as somebody else's crash before anything under test.
 crash_entry() {
-  local comm="$1" exe="$2"
+  local comm="$1" exe="$2" unit="${3:-}"
 
-  jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" \
+  jq -cn --arg uid "$UID" --arg comm "$comm" --arg exe "$exe" --arg unit "$unit" \
     '{_UID: $uid, COREDUMP_COMM: $comm, COREDUMP_PID: "4242",
-      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}' >>"$JOURNAL_ENTRIES"
+      COREDUMP_EXE: $exe, COREDUMP_SIGNAL_NAME: "SIGSEGV"}
+     + (if $unit != "" then {COREDUMP_USER_UNIT: $unit} else {} end)' >>"$JOURNAL_ENTRIES"
 }
 
 # The stubbed journalctl ends after the entries, so the watcher's loop ends too.
@@ -144,6 +145,18 @@ run_watch
 announced hyprland ||
   fail "a crash nobody muted still announces itself"
 pass "a crash nobody muted still announces itself"
+
+# The watcher's own health check execs another binary (quickshell), so its
+# crash is not named omarchy-crash-*; match the coredump's unit instead.
+reset_entries
+crash_entry quickshell /usr/bin/quickshell omarchy-crash-watch.service
+crash_entry nautilus /usr/bin/nautilus
+run_watch
+! announced quickshell ||
+  fail "a crash from the watcher's own unit is announced, sustaining its coredump loop"
+announced nautilus ||
+  fail "skipping the watcher's own unit also drops unrelated crashes"
+pass "a coredump from the watcher's own unit is skipped by provenance"
 
 mute hyprland on
 run_watch

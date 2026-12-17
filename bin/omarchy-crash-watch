@@ -162,7 +162,7 @@ journalctl -f -n 0 -o json \
     # A dash for a field that is empty, missing, or non-string (journalctl
     # emits non-UTF-8 values as byte arrays): tab is IFS whitespace, so an
     # empty field collapses into the next delimiter and shifts fields along.
-    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit rt_us cd_us < <(
+    IFS=$'\t' read -r msg_id uid comm pid exe signal user_unit coredump_unit rt_us cd_us < <(
       jq -r 'def field:
                if type == "string" and . != "" then
                  gsub("[\t\r\n]"; "") | if . == "" then "-" else . end
@@ -175,6 +175,7 @@ journalctl -f -n 0 -o json \
               (.COREDUMP_EXE | field),
               (.COREDUMP_SIGNAL_NAME | field),
               (.USER_UNIT | field),
+              (.COREDUMP_USER_UNIT | field),
               (.__REALTIME_TIMESTAMP | field),
               (.COREDUMP_TIMESTAMP | field)] | join("\t")' <<<"$entry" 2>/dev/null
     )
@@ -182,6 +183,11 @@ journalctl -f -n 0 -o json \
     # Only this user's events; a daemon dying is a sysadmin's problem.
     [[ $uid =~ ^[0-9]+$ ]] || continue
     ((uid == UID)) || continue
+
+    # Never announce our own machinery, or it notifies about itself. The
+    # health check runs in this unit but execs another binary (quickshell),
+    # so match the crashing unit rather than the process name.
+    [[ $coredump_unit == "omarchy-crash-watch.service" ]] && continue
 
     if [[ $msg_id == $OOMD_KILL_MESSAGE_ID || $msg_id == $OOM_KILL_MESSAGE_ID ]]; then
       # Kernel OOM events can propagate to parent slices; notify only for the
