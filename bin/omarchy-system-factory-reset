@@ -972,6 +972,11 @@ stage_full_reset() {
   [[ -f $unit_src/omarchy-provision-owner.service && -x $next/usr/bin/omarchy-provision-owner ]] ||
     fail "the factory snapshot predates provisioning support; cannot reset from it"
 
+  # The factory snapshot predates any newer installed wipe, so stage the
+  # current finisher to run on the first boot.
+  install -Dm755 "$OMARCHY_PATH/bin/omarchy-system-factory-reset-finish" \
+    "$next/usr/bin/omarchy-system-factory-reset-finish"
+
   log "Scrubbing machine identity from the factory system"
   systemd-id128 new >"$next/etc/machine-id"
   rm -f "$next"/etc/ssh/ssh_host_*

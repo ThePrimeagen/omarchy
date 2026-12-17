@@ -147,11 +147,27 @@ main() {
     delete_subvolume "$old" || abort "could not delete $(basename "$old")"
   done
 
+  # Anything else the previous owner left at the top level goes too; only the
+  # factory layout and the boot store belong there.
+  local entry name
+  for entry in "$TOP_MNT"/*; do
+    [[ -d $entry ]] || continue
+    name=$(basename "$entry")
+    case $name in
+      @|@factory|@home|@log|@pkg|@omarchy-boot) continue ;;
+    esac
+    btrfs subvolume show "$entry" >/dev/null 2>&1 || continue
+    log "deleting previous owner's subvolume $name"
+    delete_subvolume "$entry" || abort "could not delete $name"
+  done
+
   # A wipe that cannot recreate @home has not wiped anything — the seller's
-  # data would survive a "successful" factory reset.
-  log "recreating @home and @log"
+  # data would survive a "successful" factory reset. @pkg holds the same
+  # package cache the seller downloaded.
+  log "recreating @home, @log and @pkg"
   recreate_subvolume @home || abort "could not recreate @home"
   recreate_subvolume @log || abort "could not recreate @log"
+  recreate_subvolume @pkg || abort "could not recreate @pkg"
 
   repair_snapshots_dir
 
