@@ -176,6 +176,10 @@ var KEY = /^[A-Za-z0-9_-]{1,120}$/
 var LIVE_LIMIT = 100
 var HISTORY_LIMIT = 100
 var RETENTION_HOURS = 24
+// Startup restores only recent, non-empty rows, a handful of them, with
+// repeats collapsed: a stale critical backlog must not flood the next session.
+var RESTORE_LIMIT = 10
+var RESTORE_MAX_AGE = 300
 // A live row is what a restored card draws; a history row only needs to
 // come back as a short card, so its text is cut much shorter.
 var LIVE_ROW_CHARS = 16384
@@ -300,6 +304,26 @@ function parseStored(text, limit, rowChars, history) {
 
 function parseLive(text) { return parseStored(text, LIVE_LIMIT, LIVE_ROW_CHARS, false) }
 function parseHistory(text) { return parseStored(text, HISTORY_LIMIT, HISTORY_ROW_CHARS, true) }
+
+// Which persisted live rows come back at startup, oldest first: fresh enough,
+// not blank, no repeated app/summary/body, and only the newest few. Rows with
+// content that are left off the screen go back as history instead of vanishing.
+function restorePlan(entries, now) {
+  var rows = [], dropped = [], seen = Object.create(null)
+  for (var i = entries.length - 1; i >= 0; i--) {
+    var entry = entries[i]
+    if (!entry || (!entry.summary && !entry.body)) continue
+    var ts = Number(entry.ts)
+    var key = JSON.stringify([entry.app || "", entry.summary || "", entry.body || ""])
+    if (ts > 0 && now - ts <= RESTORE_MAX_AGE && !seen[key] && rows.length < RESTORE_LIMIT) {
+      seen[key] = true
+      rows.push(entry)
+    } else {
+      dropped.push(entry)
+    }
+  }
+  return { rows: rows.reverse(), dropped: dropped.reverse() }
+}
 
 function serialise(entries) { return JSON.stringify(entries) + "\n" }
 

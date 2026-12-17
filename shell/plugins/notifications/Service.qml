@@ -1425,7 +1425,10 @@ Item {
     if (liveLoaded) return
     var stored = Store.parseLive(text)
     liveLoaded = true
-    restoreRows(stored, false)
+    var plan = Store.restorePlan(stored, Date.now() / 1000)
+    restoreRows(plan.rows, false)
+    // Rows left off the screen still belong in history rather than vanishing.
+    for (var i = 0; i < plan.dropped.length; i++) storeRecord(plan.dropped[i], "expired")
     // A row with no room to come back is not on screen to close later, and
     // anything that arrived while the file was being read is newer.
     liveEntries = Store.mergeLive(stored.filter(function(entry) { return !!service.liveKeys[entry.key] }), liveEntries)

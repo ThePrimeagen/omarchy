@@ -1228,6 +1228,25 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq(merged.map(e => e.key + (e.summary ? ':' + e.summary : '')), ['a:arrived', 'b', 'c'])
 }
 
+{ // Startup restore keeps only recent, non-empty, distinct rows up to the cap,
+  // and plans the rest for history instead of dropping them.
+  const now = 1000, at = (key, extra) => Object.assign({ key, app: 'App', summary: key, body: 'Body', ts: now }, extra)
+  const plan = Store.restorePlan([
+    at('stale', { ts: now - Store.RESTORE_MAX_AGE - 1 }),
+    at('blank', { summary: '', body: '' }),
+    at('same-1', { summary: 'Same' }),
+    at('same-2', { summary: 'Same' }),
+    at('ok'),
+  ], now)
+  eq(plan.rows.map(e => e.key), ['same-2', 'ok'])
+  eq(plan.dropped.map(e => e.key), ['stale', 'same-1'])
+  const capped = Store.restorePlan(Array.from({ length: 20 }, (_, i) => at('row' + i)), now)
+  eq(capped.rows.map(e => e.key), Array.from({ length: Store.RESTORE_LIMIT }, (_, i) => 'row' + (i + 10)))
+  eq(capped.dropped.map(e => e.key), Array.from({ length: 10 }, (_, i) => 'row' + i))
+  eq(Store.restorePlan([at('edge', { ts: now - Store.RESTORE_MAX_AGE })], now).rows.map(e => e.key), ['edge'])
+  eq(Store.restorePlan([at('missing-ts', { ts: undefined })], now).rows, [])
+}
+
 { // Hostile or broken files read as nothing, never as a crash or a capability.
   for (const text of ['', '   ', 'not json', '{"key":"a"}', '"text"', '42', 'null', '[1, "a", null, [], true]',
                       '[{"summary":"no key"}]', '[{"key":"../escape"}]', '[{"key":""}]', '[{"key":7}]',
@@ -1390,20 +1409,30 @@ const eq = (actual, expected, message) => assert.deepEqual(plain(actual), plain(
   eq([s.liveEntries.length, s.historyEntries[0].summary], [0, 'Silenced update'])
 }
 
-{ // Startup restore: stored rows come back under any newer arrival, and a row
-  // with no room is not kept to haunt the next restart.
+{ // Startup restore: stored rows come back under any newer arrival, and rows
+  // that are stale or over the restore cap move from live state into history.
   const s = newCapacityScope()
   s.admit(s.fakeNotification(1, 'Arrived first'))
-  const text = Store.serialise([...Array.from({ length: 100 }, (_, i) => Store.persistable({ key: 'old' + i, summary: 'Old ' + i }))])
+  const now = Date.now() / 1000
+  const text = Store.serialise([
+    Store.persistable({ key: 'stale', summary: 'Stale', ts: now - 7200 }),
+    ...Array.from({ length: 99 }, (_, i) => Store.persistable({ key: 'old' + i, summary: 'Old ' + i, ts: now })),
+  ])
   s.loadLive(text)
   s.drainCallLater()
-  assert.equal(s.toasts.count, 100)
-  assert.equal(s.liveEntries.length, 100)
+  assert.equal(s.toasts.count, Store.RESTORE_LIMIT + 1)
+  assert.equal(s.liveEntries.length, Store.RESTORE_LIMIT + 1)
   assert.ok(s.liveEntries.every(e => s.liveKeys[e.key]))
-  assert.equal(s.liveEntries[99].summary, 'Arrived first')
+  assert.ok(!s.liveKeys.stale)
+  assert.equal(s.liveEntries[Store.RESTORE_LIMIT].summary, 'Arrived first')
   assert.ok(s.toasts.rows.filter(r => r.restored).every(r => r.duration === Store.RESTORE_GRACE))
+  assert.equal(s.historyEntries.length, 90)
+  assert.equal(s.historyEntries[0].key, 'old88')
+  assert.equal(s.historyEntries[89].key, 'stale')
+  assert.equal(s.historyEntries[89].closed_reason, 'expired')
+  assert.ok(s.unsaved.history)
   s.loadLive('[]')
-  assert.equal(s.liveEntries.length, 100, 'a second load event is ignored')
+  assert.equal(s.liveEntries.length, Store.RESTORE_LIMIT + 1, 'a second load event is ignored')
 }
 
 { // Dynamic card widths: a collapsed deck shares its front card's width, an
