@@ -36,6 +36,10 @@ else
 fi
 (( ${#browsers[@]} )) || exit 0
 
+# Close-all waits for the browser without sending it another SIGTERM.
+pids_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-browser-prewarm.pids
+printf '%s\n' "${browsers[@]}" >"$pids_file" 2>/dev/null || true
+
 kill -TERM "${browsers[@]}" 2>/dev/null
 
 # Within the user manager's 2s DefaultTimeoutStopSec, after which systemd

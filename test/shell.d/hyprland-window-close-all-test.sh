@@ -49,3 +49,43 @@ pass "empty desktop exits immediately"
 
 TEST_CLIENTS="[{\"address\":\"0xabc\",\"pid\":$first_pid},{\"address\":\"0xdef\",\"pid\":0},{\"address\":\"0x123\"}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "already exited and missing PIDs succeed"
 pass "already exited and missing PIDs succeed"
+
+: >"$hyprctl_log"
+sleep 5 &
+multi_pid=$!
+sleep 0.2 &
+single_pid=$!
+TEST_CLIENTS="[{\"address\":\"0xaaa\",\"pid\":$multi_pid},{\"address\":\"0xbbb\",\"pid\":$multi_pid},{\"address\":\"0xccc\",\"pid\":$single_pid}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "multi-window process quits when asked"
+! kill -0 "$multi_pid" 2>/dev/null || fail "multi-window process receives SIGTERM instead of per-window closes"
+cat >"$expected_log" <<'EOF'
+--batch dispatch hl.dsp.window.close({ window = "address:0xccc" })
+dispatch o.workspaces.focus(1)
+EOF
+diff -u "$expected_log" "$hyprctl_log" || fail "multi-window process windows are left to the process, other windows still close"
+pass "wait asks a multi-window process to quit as a whole"
+kill "$single_pid" 2>/dev/null
+wait "$single_pid" 2>/dev/null || true
+
+: >"$hyprctl_log"
+sleep 0.01 &
+gone_pid=$!
+wait "$gone_pid"
+TEST_CLIENTS="[{\"address\":\"0xaaa\",\"pid\":$gone_pid},{\"address\":\"0xbbb\",\"pid\":$gone_pid}]" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "a failed SIGTERM still finishes"
+cat >"$expected_log" <<'EOF'
+--batch dispatch hl.dsp.window.close({ window = "address:0xaaa" }) ; dispatch hl.dsp.window.close({ window = "address:0xbbb" })
+dispatch o.workspaces.focus(1)
+EOF
+diff -u "$expected_log" "$hyprctl_log" || fail "a failed SIGTERM falls back to per-window closes"
+pass "a failed SIGTERM closes its windows individually"
+
+: >"$hyprctl_log"
+flag="$test_tmp/terminated"
+ready="$test_tmp/ready"
+bash -c 'trap "touch \"$1\"" TERM; : >"$2"; sleep 0.4 & wait "$!"' _ "$flag" "$ready" &
+signaled_pid=$!
+while [[ ! -e $ready ]]; do sleep 0.01; done
+TEST_CLIENTS="[{\"address\":\"0xaaa\",\"pid\":$signaled_pid},{\"address\":\"0xbbb\",\"pid\":$signaled_pid}]" OMARCHY_ALREADY_SIGNALED_PIDS="$signaled_pid" timeout 1s "$ROOT/bin/omarchy-hyprland-window-close-all" --wait || fail "an already signalled process is waited for"
+[[ ! -e $flag ]] || fail "an already signalled process is not sent a second SIGTERM"
+[[ $(<"$hyprctl_log") == "dispatch o.workspaces.focus(1)" ]] || fail "an already signalled process keeps its windows"
+pass "wait does not signal or close an already signalled process twice"
+wait "$signaled_pid" 2>/dev/null || true

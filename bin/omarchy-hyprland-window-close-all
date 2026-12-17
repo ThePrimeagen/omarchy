@@ -4,18 +4,38 @@
 # omarchy:args=[--wait]
 
 clients=$(hyprctl clients -j) || exit 1
+quit_pids=""
 
 # Capture the owning processes before their windows disappear. Window closure
 # alone does not mean an application has finished writing its shutdown state.
 if [[ ${1:-} == "--wait" ]]; then
-  pids=$(jq -r '[.[].pid | select(. > 0)] | unique | join(",")' <<<"$clients")
+  # The hidden browser's ExecStop already sent the one SIGTERM it can handle.
+  quit_pids=$(grep -E '^[1-9][0-9]*$' <<<"${OMARCHY_ALREADY_SIGNALED_PIDS:-}" || true)
+  [[ -n $quit_pids ]] && quit_pids+=$'\n'
+  pids=$(jq -r --arg quit "$quit_pids" '
+    ([.[].pid | select(. > 0)] + ($quit | split("\n") | map(select(length > 0) | tonumber)))
+    | unique | join(",")' <<<"$clients")
   if [[ -n $pids ]]; then
     pidwait --euid "$UID" --pid "$pids" &
     waiter=$!
   fi
+  # Closing windows one at a time makes multi-window apps such as browsers and
+  # editors treat each close as a user close and drop those windows from the
+  # saved session. Ask a process that owns several windows to quit as a whole.
+  multi_pids=$(jq -r '[.[] | select((.pid // 0) > 0)] | group_by(.pid)[] | select(length > 1) | .[0].pid' <<<"$clients")
+  for pid in $multi_pids; do
+    [[ $'\n'"$quit_pids" == *$'\n'"$pid"$'\n'* ]] && continue
+    kill -TERM -- "$pid" 2>/dev/null && quit_pids+="$pid"$'\n'
+  done
 fi
 
-batch=$(jq -r '[.[].address | select(length > 0) | "dispatch hl.dsp.window.close({ window = \"address:\(.)\" })"] | join(" ; ")' <<<"$clients")
+batch=$(jq -r --arg quit "$quit_pids" '
+  ($quit | split("\n") | map(select(length > 0) | tonumber)) as $skip
+  | [.[]
+      | select((.address // "") != "")
+      | select(((.pid // 0) as $pid | $skip | index($pid)) == null)
+      | "dispatch hl.dsp.window.close({ window = \"address:\(.address)\" })"]
+  | join(" ; ")' <<<"$clients")
 if [[ -n $batch ]]; then
   hyprctl --batch "$batch" >/dev/null
 fi

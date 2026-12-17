@@ -104,10 +104,15 @@ exit_session() {
     osd_pid=$!
   fi
 
-  # Proceed as soon as apps exit, with a bound for unresponsive windows. The
-  # hidden browser outlives its windows, so it is stopped alongside them.
-  systemctl --user stop --no-block omarchy-browser-prewarm.service 2>/dev/null
-  timeout 2s omarchy-hyprland-window-close-all --wait
+  # Proceed as soon as apps exit, with a bound for unresponsive windows. Ask the
+  # hidden browser to quit synchronously first and pass its PIDs to close-all so
+  # it waits for them without sending a second SIGTERM.
+  prewarm_pids_file=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/omarchy-browser-prewarm.pids
+  rm -f "$prewarm_pids_file"
+  systemctl --user stop omarchy-browser-prewarm.service 2>/dev/null
+  already_signaled=$(cat "$prewarm_pids_file" 2>/dev/null)
+  rm -f "$prewarm_pids_file"
+  OMARCHY_ALREADY_SIGNALED_PIDS=$already_signaled timeout 10s omarchy-hyprland-window-close-all --wait
   if [[ -n $cover_pid ]]; then
     wait "$cover_pid"
   fi

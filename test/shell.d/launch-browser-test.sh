@@ -400,8 +400,9 @@ pass "only the browser itself, not a wrapper in its place, is kept running hidde
 own_cgroup=$(</proc/$$/cgroup)
 unit_procs="$test_tmp/cgroup/${own_cgroup#0::/}/cgroup.procs"
 mkdir -p "${unit_procs%/*}"
+mkdir -p "$test_tmp/runtime"
 stop_prewarm() { # <main-pid>
-  MAINPID="$1" OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop"
+  XDG_RUNTIME_DIR="$test_tmp/runtime" MAINPID="$1" OMARCHY_CGROUP_ROOT="$test_tmp/cgroup" bash "$ROOT/bin/omarchy-cmd-browser-prewarm-stop"
 }
 wrapper_log="$test_tmp/wrapper"
 bash -c 'trap "echo signaled >>$0" TERM; sleep 30 & child=$!; while kill -0 $child 2>/dev/null; do wait $child; done; sleep 30' "$wrapper_log" >/dev/null 2>&1 &
@@ -413,6 +414,7 @@ done
 [[ -n $browser ]] || fail "the wrapper fixture starts its browser"
 echo "$wrapper" >"$unit_procs"
 stop_prewarm "$wrapper"
+[[ $(<"$test_tmp/runtime/omarchy-browser-prewarm.pids") == "$browser" ]] || fail "stopping records the browser PID for close-all"
 ! kill -0 "$browser" 2>/dev/null || fail "the browser a vendor wrapper started is asked to quit"
 [[ ! -s $wrapper_log ]] || fail "the wrapper left in the service is not the one asked to quit"
 stop_fixtures
