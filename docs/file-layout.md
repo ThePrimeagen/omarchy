@@ -264,6 +264,7 @@ Sourced by every entry point that needs the env set:
 /etc/skel/.bashrc                              (interactive shells)
 /usr/share/uwsm/env.d/10-omarchy               (Hyprland session via omarchy-system-session)
 /usr/share/omarchy/default/bash/envs           (SSH / non-login bash)
+bin/omarchy                                     (CLI dispatch when OMARCHY_PATH is unset)
 ```
 
 Idempotent — safe to source more than once in the same shell.

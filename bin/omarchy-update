@@ -8,6 +8,10 @@
 
 set -e
 
+security_entrypoint=$(/usr/bin/readlink -e -- "${BASH_SOURCE[0]}") || exit 126
+source "${security_entrypoint%/*}/omarchy-security-functions" || exit 126
+omarchy_security_require_source_root "$0" || exit 1
+
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""
 sudo_keepalive_dir=""

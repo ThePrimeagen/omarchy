@@ -3,6 +3,7 @@
 #   /etc/skel/.bashrc                         (interactive shells)
 #   /usr/share/uwsm/env.d/10-omarchy          (Hyprland session via omarchy-system-session)
 #   /usr/share/omarchy/default/bash/envs      (bash rc chain; SSH/non-login)
+#   omarchy CLI dispatch when OMARCHY_PATH is unset
 
 # /etc/omarchy.conf is written by omarchy-dev-link and reset by
 # omarchy-dev-unlink. When absent, force the packaged default instead of

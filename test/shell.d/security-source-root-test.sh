@@ -59,3 +59,11 @@ for root in "$boundary_tmp/other-root" .; do
   [[ ! -s $SUDO_TEST_LOG ]] || fail "omarchy-update-stay-awake ran work before rejecting its root"
 done
 pass "omarchy-update-stay-awake rejects mismatched and relative roots before work"
+
+copy_boundary_file bin/omarchy-update
+reset_boundary
+if env -u OMARCHY_PATH OMARCHY_UPDATE_LOGGED=1 "$SUDO_TEST_ROOT/bin/omarchy-update" -y >"$boundary_tmp/output" 2>&1; then
+  fail "omarchy-update accepted an unset root"
+fi
+[[ ! -s $SUDO_TEST_LOG ]] || fail "omarchy-update ran work before rejecting its root"
+pass "omarchy-update rejects an unset root before work"
