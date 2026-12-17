@@ -122,6 +122,10 @@ if (( ${#eligible_explicit[@]} > 0 )); then
     ignore_pkgs="gcc14,gcc14-libs${skipped_list:+,$skipped_list}"
     echo -e "\e[32m\n$(omarchy-i18n update.aur)\e[0m"
     yay -Sua --noconfirm --cleanafter --ignore "$ignore_pkgs" || exit 1
+    if [[ $(pacman -Q zen-browser-bin 2>/dev/null) == "zen-browser-bin "* ]]; then
+      source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
+      browser_policy_setup_firefox_distribution /opt/zen-browser-bin/distribution
+    fi
     echo
   else
     echo -e "\e[31m\n$(omarchy-i18n update.aurUnavailable)\e[0m"

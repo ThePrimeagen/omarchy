@@ -331,7 +331,7 @@ if grep -nE 'chmod a\+rwx\b|chmod a\+rw\b|chmod a\+w\b|chmod o\+w|chmod ugo\+w|c
 fi
 pass "browser policy setup is not world-writable"
 
-grep -F '/opt/zen-browser/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
+grep -F '/opt/zen-browser-bin/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
   fail "the shared helper names the Zen distribution directory"
 pass "the shared helper names the Zen distribution directory"
 
@@ -365,6 +365,19 @@ browser_policy_firefox_disable_app_update "$fx_merge"
 [[ $(jq -c . "$fx_merge/policies.json") == '{"policies":{"DisableAppUpdate":true}}' ]] ||
   fail "Firefox's updater is turned off in a file with no policies yet" "$(cat "$fx_merge/policies.json")"
 pass "Firefox's updater is turned off in existing policies"
+
+fx_install=$test_tmp/fx-install
+mkdir -p "$fx_install"
+printf '%s\n' '{"policies":{"DisableAppUpdate":true,"DefaultSerialGuardSetting":3,"Preferences":{"browser.x":1}}}' >"$fx_install/policies.json"
+as_root() { unprivileged_as_root "$@"; }
+browser_policy_firefox_policy_file_ok() { [[ -f $1 && ! -L $1 ]]; }
+browser_policy_install_firefox_policies "$fx_install"
+[[ $(jq -c '.policies.DefaultSerialGuardSetting' "$fx_install/policies.json") == 3 ]] ||
+  fail "Firefox policy install keeps package policies" "$(cat "$fx_install/policies.json")"
+[[ $(jq -c '.policies.Preferences["browser.x"]' "$fx_install/policies.json") == 1 &&
+  $(jq -r '.policies.Preferences["widget.wayland.fractional-scale.enabled"].Value' "$fx_install/policies.json") == true ]] ||
+  fail "Firefox policy install merges Preferences recursively" "$(cat "$fx_install/policies.json")"
+pass "Firefox policy install merges into an existing policies.json"
 
 low_mem_dir=$test_tmp/low-mem-policy
 low_mem_info=$test_tmp/meminfo

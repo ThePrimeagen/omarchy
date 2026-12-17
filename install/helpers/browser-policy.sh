@@ -26,7 +26,7 @@ BROWSER_POLICY_PARENT_DIRS=(
 
 BROWSER_POLICY_FIREFOX_DIRS=(
   /usr/lib/firefox/distribution
-  /opt/zen-browser/distribution
+  /opt/zen-browser-bin/distribution
 )
 
 BROWSER_POLICY_DEFAULT_COLOR="#1c2027"
@@ -212,8 +212,23 @@ browser_policy_firefox_hardened() {
 browser_policy_install_firefox_policies() {
   local distribution_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/firefox/policies.json}
+  local dest=$distribution_dir/policies.json
+  local tmp=""
+  local status=0
 
-  as_root install -m 644 -o root -g root -T "$policies" "$distribution_dir/policies.json"
+  if browser_policy_firefox_policy_file_ok "$dest"; then
+    tmp=$(mktemp) || return 1
+    if jq -s '.[0] * .[1]' "$dest" "$policies" >"$tmp" 2>/dev/null; then
+      policies=$tmp
+    else
+      rm -f "$tmp"
+      tmp=""
+    fi
+  fi
+
+  as_root install -m 644 -o root -g root -T "$policies" "$dest" || status=$?
+  [[ -z $tmp ]] || rm -f "$tmp"
+  return $status
 }
 
 # Turn one boolean policy on in an existing policies.json, keeping whatever
