@@ -612,11 +612,19 @@ finalize_recording() {
   if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 "$latest" 2>/dev/null | grep -q audio; then
     # Hard-mute the first 400ms to drop the PipeWire capture-open pop (a near-clipping
     # transient around 130-200ms that a gentle fade-in can't attenuate enough), then a
-    # 50ms fade avoids a click at the boundary before loudnorm normalizes the rest.
-    #
+    # 50ms fade avoids a click at the boundary.
+    local audio_filter="volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05"
+    # Single-pass dynamic loudnorm starts at a low gain when a recording opens on
+    # silence and ramps up over the next minute. Measure the integrated loudness
+    # first, then apply that one fixed gain with a peak limiter.
+    local measured gain
+    measured=$(ffmpeg -ss 0.1 -i "$latest" -vn -af "$audio_filter,loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json" -f null - 2>&1 |
+      sed -n 's/.*"input_i" *: *"\([^"]*\)".*/\1/p' | tail -1)
+    gain=$(awk -v i="$measured" 'BEGIN { if (i ~ /^-?[0-9]+(\.[0-9]+)?$/ && i > -70) printf "%.2f", -14 - i; else print "0.00" }')
     # loudnorm declares 192 kHz output, so without -ar the AAC encoder writes
-    # 96 kHz from a 48 kHz recording.
-    args+=(-ar 48000 -af "volume=enable='lt(t,0.4)':volume=0,afade=t=in:st=0.4:d=0.05,loudnorm=I=-14:TP=-1.5:LRA=11")
+    # 96 kHz from a 48 kHz recording. The limiter holds peaks at -1.5 dBFS without
+    # changing the gain.
+    args+=(-ar 48000 -af "${audio_filter},volume=${gain}dB,alimiter=limit=0.841:level=false")
   fi
 
   local processed="${latest%.mp4}-processed.mp4"

@@ -784,6 +784,25 @@ recorder --status || status=$?
 [[ ! -s $audio_calls && -e $audio_modules ]] || fail "status preserves the audio mix created before the recorder starts"
 pass "status leaves the starting recorder's audio mix alone"
 
+# finalize_recording() applies one gain measured from the whole recording, so
+# speech after opening silence starts at the target level instead of ramping up.
+loudness_dir="$tmp_dir/loudness"
+mkdir -p "$loudness_dir"
+ffmpeg -y -loglevel quiet \
+  -f lavfi -i testsrc=size=64x64:rate=30 \
+  -f lavfi -i "aevalsrc='0.005*sin(2*PI*300*t)*gte(t,10)':s=48000" \
+  -t 20 -c:v libx264 -c:a aac -ar 48000 "$loudness_dir/raw.mp4"
+(
+  source <(sed -n '/^finalize_recording() {/,/^}/p' "$ROOT/bin/omarchy-capture-screenrecording")
+  RECORDING_FILE="$loudness_dir/latest"
+  echo "$loudness_dir/raw.mp4" >"$RECORDING_FILE"
+  finalize_recording
+)
+loudness=$(ffmpeg -ss 11 -t 4 -i "$loudness_dir/raw.mp4" -af ebur128 -f null - 2>&1 | awk '/ I:/ { v = $2 } END { print v }')
+awk -v l="$loudness" 'BEGIN { exit !(l > -22 && l < -8) }' ||
+  fail "finalize_recording normalizes speech after opening silence without ramping" "$loudness"
+pass "finalize_recording normalizes speech after opening silence without ramping"
+
 # omarchy-capture-screenrecording-process inspects OMARCHY_PROC_ROOT directly
 # without pgrep, both for explicit --pid lookups and full scans.
 fake_proc="$tmp_dir/fake-proc"
