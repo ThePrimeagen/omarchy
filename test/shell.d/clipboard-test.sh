@@ -762,11 +762,14 @@ pass "clipboard persist exits 2 when image file is missing"
 
 jq -n --arg text "$(printf 'large block line 1\nlarge block line 2\n')" '[{type:"text", text:"ignored"}, {type:"text", text:$text}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
 
-WL_COPY_OUT="$TMPDIR/copied" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copied-args" WTYPE_OUT="$TMPDIR/wtype" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
   "$ROOT/bin/omarchy-clipboard-paste-text" --shift-insert --history-index 1
 
 [[ $(<"$TMPDIR/copied") == "$(printf 'large block line 1\nlarge block line 2')" ]] || fail "clipboard paste helper copies history entry text"
 pass "clipboard paste helper copies history entry text"
+
+[[ $(<"$TMPDIR/copied-args") == "--type text/plain;charset=utf-8" ]] || fail "clipboard paste helper types history entries as UTF-8 text" "$(<"$TMPDIR/copied-args")"
+pass "clipboard paste helper types history entries as UTF-8 text"
 
 [[ $(<"$TMPDIR/wtype") == "-M shift -k Insert -m shift" ]] || fail "clipboard paste helper pastes history entries with shift insert"
 pass "clipboard paste helper pastes history entries with shift insert"
@@ -780,6 +783,16 @@ pass "clipboard paste helper copy-only copies history entry text"
 
 [[ ! -e "$TMPDIR/wtype" ]] || fail "clipboard paste helper copy-only skips typing"
 pass "clipboard paste helper copy-only skips typing"
+
+rm -f "$TMPDIR/copied-args"
+WL_COPY_OUT="$TMPDIR/copied" WL_COPY_ARGS_OUT="$TMPDIR/copied-args" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-paste-text" --copy-only $'  Тест\n'
+
+[[ $(<"$TMPDIR/copied") == "$(printf '  Тест\n')" ]] || fail "clipboard paste helper copies direct text bytes"
+pass "clipboard paste helper copies direct text bytes"
+
+[[ $(<"$TMPDIR/copied-args") == "--type text/plain;charset=utf-8" ]] || fail "clipboard paste helper types direct text as UTF-8 text" "$(<"$TMPDIR/copied-args")"
+pass "clipboard paste helper types direct text as UTF-8 text"
 
 printf 'image-data' >"$TMPDIR/image.png"
 rm -f "$TMPDIR/wtype"
