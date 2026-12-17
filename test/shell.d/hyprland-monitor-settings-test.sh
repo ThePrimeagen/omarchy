@@ -100,6 +100,19 @@ check(env.GDK_SCALE == "1", "rounds 1.25 down to 1, got " .. tostring(env.GDK_SC
 ' || fail "monitor settings round GDK_SCALE down"
 pass "monitor settings set GDK_SCALE from the lowest scale"
 
+# Unplugging the lowest-scale monitor moves GDK_SCALE to the remaining one.
+rm -f "$settings"
+run_lua '
+plug("DP-2", "Apple Computer Inc ProDisplayXDR 0x0A110A08", { width = 5120, height = 2880, refresh_rate = 60, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1, x = 2560, y = 0 })
+load_module()
+check(env.GDK_SCALE == "1", "starts on the lowest scale, got " .. tostring(env.GDK_SCALE))
+monitors = { monitors[1] }
+handlers["monitor.removed"]({ name = "eDP-1" })
+check(env.GDK_SCALE == "2", "moves GDK_SCALE to the remaining 2x monitor, got " .. tostring(env.GDK_SCALE))
+' || fail "monitor settings recompute GDK_SCALE when a monitor is unplugged"
+pass "monitor settings recompute GDK_SCALE when a monitor is unplugged"
+
 # After a save, GDK_SCALE follows without any monitor being touched: the command
 # that saved has already applied the change in its own order.
 printf '%s\t%s\t%s\t%s\n' "1920x1200@60" "0x0" "1" "LG Display 0x0804" >"$settings"
@@ -138,14 +151,15 @@ check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing with the panel'"'
 ' || fail "monitor settings stay out of the way when switched off in monitors.lua"
 pass "monitor settings stay out of the way when switched off in monitors.lua"
 
-# Until something is saved, monitors.lua alone decides, GDK_SCALE included.
+# Without saved settings, GDK_SCALE follows the connected monitors and no
+# monitor is touched.
 rm -f "$settings"
 run_lua '
-plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 2, x = 0, y = 0 })
+plug("eDP-1", "LG Display 0x0804", { width = 2880, height = 1800, refresh_rate = 120, scale = 1, x = 0, y = 0 })
 load_module()
-check(#applied == 0 and env.GDK_SCALE == nil, "applies nothing without saved settings")
-' || fail "monitor settings leave monitors.lua alone until something is saved"
-pass "monitor settings leave monitors.lua alone until something is saved"
+check(#applied == 0 and env.GDK_SCALE == "1", "follows a 1x monitor without saved settings, got " .. tostring(env.GDK_SCALE))
+' || fail "monitor settings set GDK_SCALE from the connected monitors without saved settings"
+pass "monitor settings set GDK_SCALE from the connected monitors without saved settings"
 
 # On Apple Silicon the built-in panel and Apple's wide-gamut displays map sRGB
 # into their own gamut, whatever port they're on and whenever they're plugged

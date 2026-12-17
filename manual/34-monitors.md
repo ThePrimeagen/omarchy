@@ -17,11 +17,7 @@ Your choices in the panel are saved per physical monitor in `~/.local/state/omar
 
 #### When some apps come out oversized
 
-GTK and X11 apps are the exception to per-monitor scaling. They share one scale for all screens, set by an environment variable called `GDK_SCALE`, and they start out drawn for a 2x display until you choose a scale in the display panel. So on a 1080p or 1440p display they can come out oversized.
-
-The fix is to pick 1x for that monitor in the panel, then quit and reopen the oversized apps, since the change only reaches applications started after it. (You can close all windows at once with `Ctrl + Alt + Del`!)
-
-Once you've chosen a scale, `GDK_SCALE` follows the monitor with the lowest scale, so with two different screens, these apps come out a little small on the denser one rather than oversized on the other.
+GTK and X11 apps are the exception to per-monitor scaling. They share one scale for all screens, set by an environment variable called `GDK_SCALE`, which follows the monitor with the lowest scale, so with two different screens, these apps come out a little small on the denser one rather than oversized on the other. A scale chosen in the display panel takes precedence over a monitor's running scale; quit and reopen the oversized apps to pick it up, since the change only reaches applications started after it. (You can close all windows at once with `Ctrl + Alt + Del`!)
 
 ### Making text bigger or smaller
 
