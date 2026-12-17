@@ -7,11 +7,11 @@
 set -uo pipefail
 
 # --check prints, per provider, whether adding one now would be its first
-# sign-in, an additional account, or not possible yet. --events is for the
-# agents panel: progress arrives as `@@omarchy <event> <detail>` lines mixed
-# into the CLI's own output (which carries codes the panel shows), nothing
-# waits on a terminal, and the result also lands as a notification in case
-# the panel has closed.
+# sign-in, an additional account, a replacement of its one sign-in, or not
+# possible yet. --events is for the agents panel: progress arrives as
+# `@@omarchy <event> <detail>` lines mixed into the CLI's own output (which
+# carries codes the panel shows), nothing waits on a terminal, and the result
+# also lands as a notification in case the panel has closed.
 # --reauth <account> signs an account that's already here in again, in its
 # own home, for when its sign-in has lapsed.
 check=false
@@ -50,8 +50,17 @@ if [[ $check == "true" ]]; then
       echo "$p first"
     fi
   done
-  # The rest keep one sign-in each, which signing in again replaces.
-  printf '%s first\n' agy copilot cursor deepseek fireworks minimax muse opencode openrouter synthetic zai
+  # The rest keep one sign-in each, which signing in again replaces. OpenCode
+  # keeps its old credentials, so signing in again replaces only once the
+  # helper below removes them.
+  for p in agy copilot cursor deepseek fireworks minimax muse opencode openrouter synthetic zai; do
+    if [[ $p == "opencode" ]] && omarchy-cmd-present opencode &&
+      opencode auth export 2>/dev/null | jq -e 'any(.[]?; .integrationID == "opencode")' >/dev/null 2>&1; then
+      echo "opencode replace"
+    else
+      printf '%s first\n' "$p"
+    fi
+  done
   exit 0
 fi
 
@@ -395,6 +404,22 @@ key_login() {
     opencode auth import >/dev/null 2>&1 && opencode auth switch "$opencode_provider" "$id" >/dev/null 2>&1
 }
 
+# OpenCode keeps a new credential on every sign-in instead of replacing the
+# old one. After a successful login, log out the credentials that were there
+# before it, leaving only the new one active.
+drop_previous_opencode_logins() {
+  local previous=$1 current new id
+  [[ -n $previous ]] || return 0
+  current=$(opencode auth export 2>/dev/null | jq -r '.[]? | select(.integrationID == "opencode") | .id' 2>/dev/null)
+  new=$(comm -13 <(sort -u <<<"$previous") <(sort -u <<<"$current"))
+  [[ -n $new ]] || return 0
+  while IFS= read -r id; do
+    if [[ -n $id ]] && grep -qxF "$id" <<<"$current"; then
+      opencode auth logout opencode "$id" >/dev/null 2>&1 || true
+    fi
+  done <<<"$previous"
+}
+
 # One sign-in, where the CLI always keeps it, through your normal browser:
 # adding it and signing in again are the same login. The CLI's whole output
 # goes to the panel, which shows the code it prints to confirm in the browser.
@@ -409,6 +434,10 @@ if [[ $accounts == "false" ]]; then
   elif [[ $events == "true" ]]; then
     printf '@@omarchy key %s\n@@omarchy status %s\n' "$(omarchy-i18n agents.apiKeyHint "$name")" "$(omarchy-i18n agents.apiKeyHint "$name")"
   fi
+  previous_opencode=""
+  if [[ $provider == "opencode" ]]; then
+    previous_opencode=$(opencode auth export 2>/dev/null | jq -r '.[]? | select(.integrationID == "opencode") | .id' 2>/dev/null)
+  fi
   interruptible "${login_command[@]}" 2>&1
   login_status=$?
   if (( login_status == 2 )) && [[ -n $key_provider ]]; then
@@ -417,6 +446,9 @@ if [[ $accounts == "false" ]]; then
     fail "$(omarchy-i18n agents.keyUnchecked "$name")"
   elif (( login_status != 0 )); then
     fail "$(omarchy-i18n agents.signInFailed "$name")"
+  fi
+  if [[ $provider == "opencode" ]]; then
+    drop_previous_opencode_logins "$previous_opencode"
   fi
 
   omarchy-agent-usage-update --force "$provider" >/dev/null 2>&1 &

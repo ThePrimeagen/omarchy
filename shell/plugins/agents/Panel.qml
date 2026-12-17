@@ -1159,7 +1159,7 @@ Panel {
   // talking, and only two things in it matter here: a code to confirm in the
   // browser (Grok, Muse, OpenCode), and an invitation to paste one back (Claude).
   function handleAddLine(line) {
-    var text = String(line).replace(/\u001b\[[0-9;]*m/g, "")
+    var text = String(line).replace(/\u001b\[[0-9;]*m/g, "").trim()
     var tagged = text.match(/^@@omarchy (status|progress|paste|key|done|error) (.*)$/)
     if (tagged) {
       if (tagged[1] === "paste" || tagged[1] === "key") {
@@ -2434,7 +2434,7 @@ Panel {
     id: choice
     property var entry: ({})
     readonly property string state: root.addChecks[entry.signsInAs || entry.providerId] || ""
-    readonly property bool available: !!entry.more || !!entry.terminalLogin || state === "first" || state === "additional"
+    readonly property bool available: !!entry.more || !!entry.terminalLogin || state === "first" || state === "additional" || state === "replace"
     readonly property bool hasCursor: root.hasKey("choice", entry.providerId)
     implicitHeight: choiceBody.implicitHeight + Style.space(16)
     onHasCursorChanged: if (hasCursor) root.revealItem(choice)

@@ -476,6 +476,12 @@ assertEqual(refocused, 1, 'submitting a code returns keyboard focus to the panel
 handleAddLine('Paste code here:')
 assertEqual(pasteState.addNeedsPaste, true, 'a re-prompt brings the paste field back')
 assertEqual(pasteState.addCheckingCode, false, 'a re-prompt leaves the checking state')
+// OpenCode's CLI can leave a newline before the helper's completion marker;
+// the sign-in still finishes instead of staying on the setup screen.
+pasteState.addStage = 'running'
+handleAddLine('\n@@omarchy done Signed in to OpenCode.')
+assertEqual(pasteState.addStage, '', 'a completion marker after a leading newline finishes the sign-in')
+assertEqual(pasteState.addResult, 'Signed in to OpenCode.', 'a completion marker keeps its result text')
 
 // CLI install progress lines update stage, rate, and monotonic bar fill.
 Object.assign(pasteState, {

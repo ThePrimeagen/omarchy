@@ -598,6 +598,32 @@ check=$(omarchy-agent-account-add --check)
   fail "--check says what adding would mean for each provider" "$check"
 pass "--check says what adding would mean for each provider"
 
+# OpenCode keeps each OAuth sign-in as a new credential. Signing in again
+# replaces the old ones, and --check says so instead of calling it a first login.
+opencode_bin="$test_tmp/opencode-bin"
+opencode_state="$test_tmp/opencode-auth.json"
+mkdir -p "$opencode_bin"
+echo '[{"id":"old-1","integrationID":"opencode","value":{"type":"oauth"}},{"id":"old-2","integrationID":"opencode","value":{"type":"oauth"}}]' >"$opencode_state"
+cat >"$opencode_bin/opencode" <<SH
+#!/bin/bash
+case "\$1 \$2" in
+"auth export") cat "$opencode_state" ;;
+"auth logout") jq --arg id "\$4" 'map(select(.id != \$id))' "$opencode_state" >"$opencode_state.tmp" && mv "$opencode_state.tmp" "$opencode_state" ;;
+"auth login") jq '. + [{id: "new-" + ((length + 1) | tostring), integrationID: "opencode", value: {type: "oauth"}}]' "$opencode_state" >"$opencode_state.tmp" && mv "$opencode_state.tmp" "$opencode_state" ;;
+esac
+SH
+chmod +x "$opencode_bin/opencode"
+[[ $(PATH="$opencode_bin:$PATH" omarchy-agent-account-add --check | awk '$1 == "opencode" { print $2 }') == "replace" ]] ||
+  fail "--check says signing in to OpenCode again replaces its old credential" "$(PATH="$opencode_bin:$PATH" omarchy-agent-account-add --check)"
+pass "--check says signing in to OpenCode again replaces its old credential"
+PATH="$opencode_bin:$PATH" omarchy-agent-account-add --events opencode </dev/null >"$test_tmp/opencode-signin" 2>&1 ||
+  fail "signing in to OpenCode works" "$(cat "$test_tmp/opencode-signin")"
+[[ $(jq -c 'map(.id)' "$opencode_state") == '["new-3"]' ]] ||
+  fail "signing in to OpenCode again leaves no duplicate credentials" "$(cat "$opencode_state")"
+grep -qx "@@omarchy done Signed in to OpenCode." "$test_tmp/opencode-signin" ||
+  fail "OpenCode sign-in reports done" "$(cat "$test_tmp/opencode-signin")"
+pass "signing in to OpenCode again replaces its old credential"
+
 # Pay-as-you-go providers sign in with a pasted API key: checked first, then
 # imported into OpenCode, without ever being a command argument.
 fireworks_bin="$test_tmp/fireworks-bin"
