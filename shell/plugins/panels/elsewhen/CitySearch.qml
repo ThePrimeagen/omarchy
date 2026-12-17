@@ -52,22 +52,33 @@ Column {
   readonly property bool searching: active && placesPending(query)
   // An index, not the match itself: the list is rebuilt on every keystroke.
   property int selectedIndex: 0
+  // Return pressed while the place lookup is still running.
+  property bool pickPending: false
 
   // `place` carries the coordinates and region of a geocoded city, when there are any.
   signal picked(string label, string id, var place)
   signal dismissed()
 
-  onQueryChanged: selectedIndex = 0
-  onMatchesChanged: if (selectedIndex >= matches.length) selectedIndex = 0
+  onQueryChanged: { selectedIndex = 0; pickPending = false }
+  onSearchingChanged: if (!searching && matches.length === 0) pickPending = false
+  onMatchesChanged: {
+    if (selectedIndex >= matches.length) selectedIndex = 0
+    if (pickPending && matches.length > 0) {
+      pickPending = false
+      pick(matches[Util.clamp(selectedIndex, 0, matches.length - 1)])
+    }
+  }
 
   function start() {
     selectedIndex = 0
+    pickPending = false
     active = true
     Qt.callLater(function() { field.text = ""; field.forceActiveFocus() })
   }
 
   // The hidden field would keep the keyboard, so the host takes it back on dismissed.
   function stop() {
+    pickPending = false
     active = false
     field.text = ""
     dismissed()
@@ -80,7 +91,14 @@ Column {
   }
 
   function pickSelected() {
-    if (matches.length > 0) pick(matches[Util.clamp(selectedIndex, 0, matches.length - 1)])
+    if (matches.length > 0) {
+      pickPending = false
+      pick(matches[Util.clamp(selectedIndex, 0, matches.length - 1)])
+    } else if (searching) {
+      pickPending = true
+    } else {
+      pickPending = false
+    }
   }
 
   spacing: Style.spacing.md
@@ -107,8 +125,7 @@ Column {
     placeholderText: search.placeholderText
     foreground: search.foreground
     Keys.onEscapePressed: search.stop()
-    Keys.onReturnPressed: search.pickSelected()
-    Keys.onEnterPressed: search.pickSelected()
+    onAccepted: search.pickSelected()
     Keys.onUpPressed: search.selectedIndex = Model.moveSelection(search.selectedIndex, -1, search.matches.length)
     Keys.onDownPressed: search.selectedIndex = Model.moveSelection(search.selectedIndex, 1, search.matches.length)
 
