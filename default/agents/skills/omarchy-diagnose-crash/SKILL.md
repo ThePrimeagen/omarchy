@@ -61,7 +61,7 @@ trap 'rm -f "$core"' EXIT
 coredumpctl dump <pid> --output="$core"
 DEBUGINFOD_URLS="https://debuginfod.archlinux.org" \
   gdb -q <executable> "$core" \
-  -batch -ex 'set debuginfod enabled on' -ex 'bt'
+  -batch -iex 'set debuginfod enabled on' -ex 'thread apply all bt'
 ```
 
 A core is a verbatim copy of the process's memory and can hold passwords, tokens,
@@ -69,9 +69,11 @@ and private documents. Write it to a fresh `mktemp` path rather than a predictab
 shared one, and delete it when you are done — never leave it lying in `/tmp`.
 
 Many packages publish no debug symbols. When frames stay unresolved, say so —
-never invent function names to fill the gap. An unsymbolized stack still has
-shape: which library each frame belongs to, and whether the crash came from a
-signal handler, a main loop, or a worker thread.
+never invent function names to fill the gap. An unsymbolized frame in a system
+library and one in the crashing program itself can have different causes; do not
+read unresolved frames in the program as proof it ships no debug symbols. An
+unsymbolized stack still has shape: which library each frame belongs to, and
+whether the crash came from a signal handler, a main loop, or a worker thread.
 
 ## Report
 
