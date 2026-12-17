@@ -1,0 +1,13 @@
+# bambustudio-bin ships its /opt/bambustudio-bin directories as 0700, which
+# keeps normal users from launching it. Repair the modes after it installs or
+# upgrades.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = bambustudio-bin
+
+[Action]
+Description = Repairing Bambu Studio directory permissions...
+When = PostTransaction
+Exec = /usr/bin/chmod -R u=rwX,go=rX /opt/bambustudio-bin
