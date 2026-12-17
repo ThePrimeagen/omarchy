@@ -34,6 +34,14 @@ if [[ -z $browser_exec ]]; then
   exit 1
 fi
 
+# A default entry that points back here (for example a stale omarchy-browser.desktop)
+# would launch the launcher again forever, so refuse it before probing or handing off.
+browser_path=$(type -P -- "$browser_exec")
+if [[ -n $browser_path && $(readlink -f -- "$browser_path") == "$(readlink -f -- "${BASH_SOURCE[0]}")" ]]; then
+  echo "omarchy-launch-browser: default browser points back to omarchy-launch-browser" >&2
+  exit 1
+fi
+
 # Only a private launch needs the browser's flag, and probing a Firefox-family
 # browser's --help starts the whole binary, so ordinary launches skip it and
 # leave their arguments as they are.

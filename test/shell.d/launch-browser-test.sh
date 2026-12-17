@@ -205,6 +205,24 @@ grep -F -- ' -- vivaldi https://example.test/vivaldi' "$launch_log" >/dev/null |
   fail "a browser in XDG_DATA_DIRS launches from its desktop entry" "$(cat "$launch_log")"
 pass "browser launcher reads Exec= from the data dirs the resolver searched"
 
+# A desktop entry whose Exec= points back at the launcher would launch it again forever.
+cat >"$XDG_DATA_HOME/applications/custom-browser.desktop" <<'EOF'
+[Desktop Entry]
+Exec=omarchy-launch-browser %U
+EOF
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=custom-browser.desktop
+EOF
+rm -f "$launch_log"
+status=0
+HOME="$test_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_BROWSER_LAUNCH="$launch_log" \
+  bash "$ROOT/bin/omarchy-launch-browser" "https://example.test/self" 2>/dev/null || status=$?
+(( status == 1 )) || fail "browser launcher exits 1 when the default browser points back to it" "status: $status"
+[[ ! -e $launch_log ]] || fail "browser launcher starts nothing when the default browser points back to it" "$(cat "$launch_log")"
+rm -f "$XDG_DATA_HOME/applications/custom-browser.desktop"
+pass "browser launcher refuses a default browser that points back to it"
+
 # With nothing to launch, the failure has to be visible from a keybinding,
 # where stderr goes nowhere, and must never reach uwsm-app as an empty command.
 rm -f "$XDG_CONFIG_HOME/mimeapps.list" "$test_home/.local/share/applications/chromium.desktop" "$launch_log"
