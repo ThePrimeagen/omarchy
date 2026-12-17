@@ -224,6 +224,17 @@ grep -Fxq 'planted' "$fx_link_root/attacker/policies.json" ||
   fail "replacing a Firefox distribution symlink does not delete the symlink target"
 pass "Firefox setup does not follow a planted distribution symlink"
 
+pref_root=$test_tmp/pref-root
+mkdir -p "$pref_root"
+as_root() { unprivileged_as_root "$@"; }
+browser_policy_setup_firefox_distribution "$pref_root/distribution" ||
+  fail "Firefox setup installs preferences"
+[[ -f $pref_root/browser/defaults/preferences/omarchy.js ]] ||
+  fail "Firefox setup installs omarchy.js under browser/defaults/preferences/"
+cmp -s "$ROOT/default/firefox/omarchy.js" "$pref_root/browser/defaults/preferences/omarchy.js" ||
+  fail "Firefox setup installs the shipped omarchy.js preferences"
+pass "Firefox setup installs omarchy.js under browser/defaults/preferences/"
+
 [[ $(browser_policy_theme_hex "242,240,229") == "#f2f0e5" ]] ||
   fail "theme colour converts an RGB triple to hex"
 [[ $(browser_policy_theme_hex $'14,31,41\n') == "#0e1f29" ]] ||
@@ -331,7 +342,7 @@ if grep -nE 'chmod a\+rwx\b|chmod a\+rw\b|chmod a\+w\b|chmod o\+w|chmod ugo\+w|c
 fi
 pass "browser policy setup is not world-writable"
 
-grep -F '/opt/zen-browser/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
+grep -F '/opt/zen-browser-bin/distribution' "$ROOT/install/helpers/browser-policy.sh" >/dev/null ||
   fail "the shared helper names the Zen distribution directory"
 pass "the shared helper names the Zen distribution directory"
 

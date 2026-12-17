@@ -26,7 +26,7 @@ BROWSER_POLICY_PARENT_DIRS=(
 
 BROWSER_POLICY_FIREFOX_DIRS=(
   /usr/lib/firefox/distribution
-  /opt/zen-browser/distribution
+  /opt/zen-browser-bin/distribution
 )
 
 BROWSER_POLICY_DEFAULT_COLOR="#1c2027"
@@ -244,10 +244,29 @@ browser_policy_firefox_disable_app_update() {
   browser_policy_firefox_enable "$1" DisableAppUpdate
 }
 
+# Firefox applies only one policy source, so any administrator policy at
+# /etc/firefox/policies/policies.json hides distribution/policies.json. Keep
+# Omarchy's preferences in Firefox's own defaults tree, which is always loaded.
+browser_policy_install_firefox_preferences() {
+  local dir=$1
+  local component
+  local preferences=$OMARCHY_PATH/default/firefox/omarchy.js
+
+  for component in browser defaults preferences; do
+    dir+=/$component
+    browser_policy_setup_parent "$dir"
+  done
+  if browser_policy_firefox_policy_file_ok "$dir/omarchy.js" && cmp -s "$preferences" "$dir/omarchy.js"; then
+    return 0
+  fi
+  as_root install -m 644 -o root -g root -T "$preferences" "$dir/omarchy.js"
+}
+
 browser_policy_setup_firefox_distribution() {
   local distribution_dir=$1
   local policies=${2:-$OMARCHY_PATH/default/firefox/policies.json}
 
+  browser_policy_install_firefox_preferences "${distribution_dir%/*}" || return 1
   browser_policy_setup_parent "$distribution_dir"
   browser_policy_purge_dir "$distribution_dir"
   browser_policy_install_firefox_policies "$distribution_dir" "$policies"
