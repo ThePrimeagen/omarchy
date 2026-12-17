@@ -6,6 +6,8 @@
 
 set -euo pipefail
 
+OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+
 # Looks up <key> in default/i18n/<language>/cli.json, falling back to the
 # English catalog and finally to the key itself. Catalog entries carry
 # %1-style tokens (the same convention as the shell catalogs), substituted
