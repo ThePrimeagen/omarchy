@@ -420,6 +420,18 @@ ShellRoot {
     return shell.manifestHasKind(manifest, "bar")
   }
 
+  function publicPluginEntrySettings(pluginId) {
+    var key = Util.canonicalWidgetId(pluginId)
+    var config = shell.shellConfig
+    if (!key || !config || !Array.isArray(config.plugins)) return ({})
+    for (var i = 0; i < config.plugins.length; i++) {
+      var entry = config.plugins[i]
+      if (entry && Util.canonicalWidgetId(entry.id) === key)
+        return JSON.parse(JSON.stringify(entry))
+    }
+    return ({})
+  }
+
   function publicIdleConfigFor(manifest) {
     var metadata = manifest && Util.isPlainObject(manifest.omarchy) ? manifest.omarchy : null
     if (!metadata || String(metadata.clonedFrom || "") !== "omarchy.idle") return ({})
@@ -692,6 +704,7 @@ ShellRoot {
       bar: shell.pluginBarStateFor(cacheKey, key),
       barConfig: shell.publicBarConfig(),
       idleConfig: shell.publicIdleConfigFor(manifest),
+      entrySettings: shell.publicPluginEntrySettings(key),
       _serviceLookup: function(requestedId) {
         return allowOwnService ? shell.pluginServiceFor(key, requestedId) : null
       },
@@ -960,6 +973,7 @@ ShellRoot {
       var shellManifest = descriptor ? plugins[descriptor.pluginId] : null
       shellApi.barConfig = shell.publicBarConfig()
       shellApi.idleConfig = shell.publicIdleConfigFor(shellManifest)
+      shellApi.entrySettings = shell.publicPluginEntrySettings(descriptor ? descriptor.pluginId : "")
     }
     for (var entryKey in _pluginBarEntryShellApis)
       _pluginBarEntryShellApis[entryKey].barConfig = shell.publicBarConfig()
@@ -1276,8 +1290,10 @@ ShellRoot {
     if (!foundInLayout) {
       for (var j = 0; j < copy.plugins.length; j++) {
         if (copy.plugins[j] && copy.plugins[j].id === stripped) {
-          var pnext = { id: stripped }
-          for (var pk in settings) if (pk !== "id") pnext[pk] = settings[pk]
+          var pnext = JSON.parse(JSON.stringify(copy.plugins[j]))
+          pnext.id = stripped
+          if (Util.isPlainObject(settings))
+            for (var pk in settings) if (pk !== "id") pnext[pk] = settings[pk]
           if (JSON.stringify(copy.plugins[j]) !== JSON.stringify(pnext)) {
             copy.plugins[j] = pnext
             dirty = true

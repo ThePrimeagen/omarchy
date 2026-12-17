@@ -16,6 +16,13 @@ QtObject {
   property var bar: null
   property var barConfig: ({})
   property var idleConfig: ({})
+  property var entrySettings: ({})
+  readonly property var shellConfig: ({
+    version: 1,
+    bar: JSON.parse(JSON.stringify(api.barConfig || {})),
+    plugins: api.entrySettings && api.entrySettings.id
+      ? [JSON.parse(JSON.stringify(api.entrySettings))] : []
+  })
   property bool sessionLocked: false
 
   property var _serviceLookup: null

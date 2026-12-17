@@ -33,6 +33,8 @@ ShellRoot {
     var api = apiComponent.createObject(null, {
       pluginId: caller,
       idleConfig: { screensaver: 60, lock: 120 },
+      entrySettings: { id: caller, keepKey: "kept" },
+      barConfig: { layout: { left: [{ id: "omarchy.menu" }] } },
       _serviceLookup: function(requestedId) {
         return requestedId === caller ? root.ownService : null
       },
@@ -76,6 +78,11 @@ ShellRoot {
       ownSettings: api.updateEntryInline(caller, {}) === true,
       foreignSettings: api.updateEntryInline("omarchy.lock", {}) === false,
       detachedIdleConfig: api.idleConfig.screensaver === 60 && api.idleConfig.lock === 120,
+      detachedEntrySettings: api.entrySettings.id === caller && api.entrySettings.keepKey === "kept",
+      scopedShellConfig: api.shellConfig && api.shellConfig.plugins.length === 1
+        && api.shellConfig.plugins[0].id === caller
+        && api.shellConfig.plugins[0].keepKey === "kept"
+        && api.shellConfig.bar.layout.left[0].id === "omarchy.menu",
       authStoreOwnerRetains: authStoreOwner.has("omarchy.lock") === true,
       authStoreOwnerRemembersTrust: authStoreOwner.isTrusted("omarchy.lock") === true,
       authStoreOwnerUpdatesManifest: root.ownService.manifest

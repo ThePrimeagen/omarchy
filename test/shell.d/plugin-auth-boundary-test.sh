@@ -114,8 +114,70 @@ qml_matches "$shell_qml" 'idleConfig: *shell\.publicIdleConfigFor\( *manifest *\
   fail "cloned idle services do not receive their configured timeouts"
 qml_matches "$shell_qml" 'shellApi\.idleConfig *= *shell\.publicIdleConfigFor\( *shellManifest *\)' ||
   fail "cloned idle service configuration does not refresh"
+qml_matches "$shell_qml" 'entrySettings: *shell\.publicPluginEntrySettings\( *key *\)' ||
+  fail "third-party plugin facades do not receive their own shell.json entry"
+qml_matches "$shell_qml" 'shellApi\.entrySettings *= *shell\.publicPluginEntrySettings\(' ||
+  fail "plugin shell.json entry settings do not refresh"
 qml_matches "$idle_service" 'shell *&& *shell\.idleConfig *\? *shell\.idleConfig *: *\(\{\}\)' ||
   fail "the idle service does not consume its scoped configuration"
+
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const extractFn = name => {
+  const m = source.match(new RegExp(`^( *)function ${name}\\([^)]*\\)\\s*\\{([\\s\\S]*?)\\n\\1\\}`, 'm'))
+  if (!m) throw new Error('missing function ' + name)
+  return m[0]
+}
+const Util = {
+  canonicalWidgetId: id => String(id || ''),
+  isPlainObject: value => value !== null && typeof value === 'object' && !Array.isArray(value),
+  barSections: ['left', 'centerBegin', 'center', 'centerEnd', 'right', 'tray']
+}
+const scope = {
+  Util,
+  builtinShellConfig: { version: 1, bar: { layout: {} }, plugins: [] },
+  shellConfig: {
+    version: 1,
+    bar: { layout: {} },
+    plugins: [
+      { id: 'test.s10907', keepKey: 'alive', editKey: 'old' },
+      { id: 'sibling.plugin', keepKey: 'other' }
+    ]
+  },
+  _pluginShellApis: { 'test.s10907': { entrySettings: null } },
+  _pluginShellApiDescriptors: { 'test.s10907': { pluginId: 'test.s10907' } },
+  _pluginBarEntryShellApis: {}, _pluginRegistryApis: {}, _pluginBarWidgetRegistryApis: {},
+  pluginRegistry: { installedPlugins: { 'test.s10907': { id: 'test.s10907' } }, isEnabled: () => true },
+  persistShellConfig: next => { scope.shellConfig = next },
+  prunePluginApis: () => {}, publicBarConfig: () => ({}), publicIdleConfigFor: () => ({})
+}
+scope.shell = scope
+vm.createContext(scope)
+vm.runInContext([extractFn('publicPluginEntrySettings'), extractFn('updateEntryInline'), extractFn('syncPluginApis')].join('\n'), scope)
+
+const entry = scope.publicPluginEntrySettings('test.s10907')
+assertDeepEqual(entry, { id: 'test.s10907', keepKey: 'alive', editKey: 'old' }, 'plugin read returns its own shell.json entry')
+entry.keepKey = 'tampered'
+assertEqual(scope.shellConfig.plugins[0].keepKey, 'alive', 'plugin settings read is a detached copy')
+assertDeepEqual(scope.publicPluginEntrySettings('missing.plugin'), {}, 'missing plugin entry reads as an empty object')
+scope.syncPluginApis()
+const facade = scope._pluginShellApis['test.s10907'].entrySettings
+assertEqual(facade.keepKey + '/' + facade.editKey, 'alive/old', 'facade entrySettings refreshes from shellConfig')
+scope.shellConfig = JSON.parse(JSON.stringify(scope.shellConfig))
+scope.shellConfig.plugins[0].editKey = 'changed'
+scope.syncPluginApis()
+assertEqual(scope._pluginShellApis['test.s10907'].entrySettings.editKey, 'changed', 'facade entrySettings follows later config changes')
+assertEqual(scope.updateEntryInline('test.s10907', { editKey: 'new' }), true, 'partial updateEntryInline writes a change')
+assertDeepEqual(scope.shellConfig.plugins[0], { id: 'test.s10907', keepKey: 'alive', editKey: 'new' }, 'partial updateEntryInline keeps sibling keys')
+assertDeepEqual(scope.shellConfig.plugins[1], { id: 'sibling.plugin', keepKey: 'other' }, 'a plugin update leaves other plugin entries alone')
+assertEqual(scope.updateEntryInline('test.s10907', { editKey: 'new' }), false, 'unchanged updateEntryInline reports no change')
+const current = scope.publicPluginEntrySettings('test.s10907')
+current.editKey = 'newer'
+assertEqual(scope.updateEntryInline('test.s10907', current), true, 'read-modify-write updateEntryInline writes a change')
+assertDeepEqual(scope.shellConfig.plugins[0], { id: 'test.s10907', keepKey: 'alive', editKey: 'newer' }, 'read-modify-write keeps sibling keys')
+JS
 bar_entry_shell=$(sed -n '/^  function pluginShellForBarEntry(/,/^  function pluginShellFor(/p' "$shell_qml")
 tr '\n\r\t' '   ' <<<"$bar_entry_shell" |
   grep -Eq 'var id *= *shell\.pluginRegistry\.resolveEnabledId\( *target *\)[^}]*return shell\.pluginRegistry\.installedPlugins\[id\] *\|\| *null' ||
