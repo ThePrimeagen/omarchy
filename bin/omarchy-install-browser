@@ -80,6 +80,10 @@ chrome)
   announce_browser_installed "Chrome"
   ;;
 edge)
+  if ! omarchy-hw-x86; then
+    echo "Edge is only available on x86." >&2
+    exit 1
+  fi
   echo "Installing Edge..."
   omarchy-pkg-aur-add microsoft-edge-stable-bin || exit 1
 

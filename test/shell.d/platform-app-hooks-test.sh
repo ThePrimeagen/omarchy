@@ -74,7 +74,7 @@ declare -A flags=(
   [chromium]=chromium-flags.conf [chrome]=chrome-flags.conf [edge]=microsoft-edge-stable-flags.conf
   [brave]=brave-flags.conf [brave-origin]=brave-origin-flags.conf [firefox]="" [zen]="" [ladybird]=""
 )
-for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
+for browser in chromium chrome brave brave-origin firefox zen ladybird; do
   run apple "$ROOT/bin/omarchy-install-browser" "$browser" || fail "apple: $browser installs" "$(cat "$tmp/output")"
   [[ $(grep -c '^post-install ' "$tmp/calls") == 1 ]] && grep -qx "post-install $browser" "$tmp/calls" ||
     fail "apple: a $browser install runs post-install $browser once" "$(cat "$tmp/calls")"
@@ -83,7 +83,11 @@ for browser in chromium chrome edge brave brave-origin firefox zen ladybird; do
   [[ $(grep -n . "$tmp/calls" | grep -m1 'post-install' | cut -d: -f1) -gt 1 ]] ||
     fail "apple: the $browser hook runs after its package step" "$(cat "$tmp/calls")"
 done
-pass "apple: every browser install runs post-install <browser> after its package and flags"
+if run apple "$ROOT/bin/omarchy-install-browser" edge; then
+  fail "apple: edge refuses non-x86 hosts" "$(cat "$tmp/output")"
+fi
+[[ ! -s $tmp/calls ]] || fail "apple: edge refusal skips package install and hooks" "$(cat "$tmp/calls")"
+pass "apple: every supported browser install runs post-install <browser> after its package and flags"
 
 # Both write a fresh flags file, which starts without the Snapdragon settings.
 for browser in chromium chrome; do
