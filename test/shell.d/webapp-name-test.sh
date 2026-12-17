@@ -100,6 +100,36 @@ run_remove "Example App" >/dev/null
   fail "webapp remove deletes the launcher it installed"
 pass "webapp install and remove round-trip an ordinary name"
 
+# WhatsApp Slim is only needed by the WhatsApp web app, so removing that app
+# has to take it out of the browser flags that would reload it on every start.
+for flags_file in "$tmp_dir/home/.config/"{brave-origin,chrome}-flags.conf; do
+  mkdir -p "${flags_file%/*}"
+  printf -- '--force-dark-mode\n--load-extension=/usr/share/omarchy/default/chromium/extensions/copy-url,/usr/share/omarchy/default/chromium/extensions/whatsapp-slim\n' >"$flags_file"
+done
+run_install "Other" "https://example.com" hey >/dev/null
+run_remove "Other" >/dev/null
+grep -Fq 'whatsapp-slim' "$tmp_dir/home/.config/brave-origin-flags.conf" ||
+  fail "webapp remove keeps WhatsApp Slim when removing another app"
+run_install "WhatsApp" "https://web.whatsapp.com/" hey >/dev/null
+run_remove "WhatsApp" >/dev/null
+for flags_file in "$tmp_dir/home/.config/"{brave-origin,chrome}-flags.conf; do
+  grep -Fq 'whatsapp-slim' "$flags_file" &&
+    fail "webapp remove strips WhatsApp Slim from browser flags" "$(<"$flags_file")"
+  grep -Fxq -- '--load-extension=/usr/share/omarchy/default/chromium/extensions/copy-url' "$flags_file" ||
+    fail "webapp remove keeps the other extensions in browser flags" "$(<"$flags_file")"
+done
+pass "removing WhatsApp strips its extension from browser flags"
+
+# Removing all web apps includes WhatsApp and strips the extension too.
+printf -- '--load-extension=/usr/share/omarchy/default/chromium/extensions/whatsapp-slim\n' >"$tmp_dir/home/.config/brave-origin-flags.conf"
+run_install "WhatsApp" "https://web.whatsapp.com/" hey >/dev/null
+HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" "$ROOT/bin/omarchy-webapp-remove-all" >/dev/null
+grep -Fq 'whatsapp-slim' "$tmp_dir/home/.config/brave-origin-flags.conf" &&
+  fail "webapp remove-all strips WhatsApp Slim from browser flags"
+[[ -f "$apps_dir/WhatsApp.desktop" ]] &&
+  fail "webapp remove-all deletes the WhatsApp launcher"
+pass "removing all web apps strips WhatsApp Slim when it removes WhatsApp"
+
 # Anything installed by an older version can still be nested. Removal has to
 # reach it, which a path rebuilt from the displayed name never could.
 mkdir -p "$apps_dir/http:/127.0.0.1:4000"

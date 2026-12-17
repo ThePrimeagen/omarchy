@@ -33,6 +33,19 @@ path_for_web_app() {
   done
 }
 
+remove_whatsapp_slim_extension() {
+  local file
+  for file in "$HOME"/.config/{chromium,chrome,google-chrome,brave,brave-beta,brave-nightly,brave-origin,microsoft-edge-stable}-flags.conf; do
+    [[ -f $file ]] || continue
+    sed -i --follow-symlinks -E \
+      -e '/^--load-extension=/{
+        s#,[^,]*/whatsapp-slim(,|$)#\1#g
+        s#^--load-extension=[^,]*/whatsapp-slim(,|$)#--load-extension=#
+        /^--load-extension=$/d
+      }' "$file"
+  done
+}
+
 if (( $# == 0 )); then
   if ((${#WEB_APPS[@]})); then
     mapfile -t SORTED_WEB_APPS < <(printf '%s\n' "${WEB_APPS[@]}" | sort)
@@ -57,10 +70,17 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
 fi
 
 icon_name=$(printf '%s\n' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^[:alnum:]]\+/-/g; s/^-//; s/-$//')
+removed_whatsapp=false
+if [[ $APP_NAME == "WhatsApp" ]] || { [[ -n $desktop_file ]] && grep -q '^Exec=.*web\.whatsapp\.com' "$desktop_file"; }; then
+  removed_whatsapp=true
+fi
 rm -f "${desktop_file:-$DESKTOP_DIR/$APP_NAME.desktop}"
 [[ -n $icon_name ]] && rm -f "$ICON_DIR/$icon_name.png"
 if [[ $APP_NAME != */* && $APP_NAME != "." && $APP_NAME != ".." ]]; then
   rm -f "$ICON_DIR/$APP_NAME.png" "$OLD_ICON_DIR/$APP_NAME.png"
+fi
+if [[ $removed_whatsapp == "true" ]]; then
+  remove_whatsapp_slim_extension
 fi
 
 if [[ ${OMARCHY_REMOVE_NOTIFY:-true} != "false" ]]; then
