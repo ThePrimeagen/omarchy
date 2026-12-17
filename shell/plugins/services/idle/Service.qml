@@ -133,7 +133,7 @@ Item {
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
 
-    if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
+    if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-hyprland-session-locked || omarchy-system-wake")
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false

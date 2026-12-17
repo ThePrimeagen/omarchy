@@ -26,6 +26,73 @@ trap 'rm -rf "$test_tmp"' EXIT
 test_home="$test_tmp/home"
 mkdir -p "$test_home"
 
+# Exercise cancelIdleCycle()'s real wake command against stub helpers, so a
+# locked session cannot wake the display while an unlocked one still does.
+export IDLE_TEST_TMP="$test_tmp"
+run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
+const cp = require('child_process')
+const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+
+function bodyAfter(source, marker) {
+  const start = source.indexOf(marker)
+  if (start < 0) throw new Error('Missing ' + marker)
+  const open = source.indexOf('{', start)
+  let depth = 1, end = open + 1
+  for (; depth && end < source.length; end++) {
+    if (source[end] === '{') depth++
+    if (source[end] === '}') depth--
+  }
+  return source.slice(open + 1, end - 1)
+}
+
+const timer = { stop() {} }
+let command = null
+const state = {
+  idledThisCycle: true,
+  screensaverStartedThisCycle: true,
+  screensaverTimer: timer,
+  lockTimer: timer,
+  screensaverLaunchGraceTimer: timer,
+  wakeProcess: { running: false },
+  logEvent() {},
+  runProcess(process, label, cmd) {
+    command = cmd
+    process.running = true
+    return true
+  }
+}
+state.root = state
+const context = vm.createContext(state)
+vm.runInContext('function cancelIdleCycle(reason) {' + bodyAfter(serviceQml, 'function cancelIdleCycle(reason)') + '}', context)
+context.cancelIdleCycle('activity')
+assertEqual(state.idledThisCycle, false, 'cancelling an idle cycle resets its state')
+assert(command, 'cancelling an idle cycle selects a wake command')
+
+const bin = path.join(process.env.IDLE_TEST_TMP, 'wake-bin')
+fs.mkdirSync(bin)
+fs.writeFileSync(path.join(bin, 'bash'), '#!/bin/bash\n[[ ${1:-} == "-lc" ]] && shift && set -- -c "$@"\nexec /bin/bash "$@"\n', { mode: 0o755 })
+fs.writeFileSync(path.join(bin, 'omarchy-hyprland-session-locked'), '#!/bin/bash\nexit "${IDLE_TEST_LOCKED:-1}"\n', { mode: 0o755 })
+fs.writeFileSync(path.join(bin, 'omarchy-system-wake'), '#!/bin/bash\nprintf "wake\\n" >>"${IDLE_TEST_WAKE_LOG}"\n', { mode: 0o755 })
+const wakeLog = path.join(bin, 'wake.log')
+function wakes(locked) {
+  fs.rmSync(wakeLog, { force: true })
+  const result = cp.spawnSync('bash', ['-lc', command], {
+    env: {
+      ...process.env,
+      PATH: bin + ':' + process.env.PATH,
+      IDLE_TEST_LOCKED: String(locked),
+      IDLE_TEST_WAKE_LOG: wakeLog
+    }
+  })
+  assertEqual(result.status, 0, 'the idle wake command completes')
+  return fs.existsSync(wakeLog)
+}
+assertEqual(wakes(0), false, 'a locked session does not wake the idle display')
+assertEqual(wakes(1), true, 'an unlocked session still wakes the idle display')
+JS
+
 HOME="$test_home" "$ROOT/bin/omarchy-toggle-idle" stay-awake >/dev/null
 [[ -f $test_home/.local/state/omarchy/indicators/stay-awake ]] || fail "Stay Awake toggle persists enabled state"
 
