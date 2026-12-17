@@ -631,9 +631,19 @@ function substituteGuardReaders(expression) {
   return expression
 }
 
-function guardLine(id, tag, expression) {
-  return "if { " + substituteGuardReaders(expression) + "; } >/dev/null 2>&1; then echo "
-    + id + ":" + tag + ":1; else echo " + id + ":" + tag + ":0; fi\n"
+// Parsing each guard through `eval` keeps a syntax error out of the shared
+// script's parse: it aborts the group at runtime, which is then retried with
+// every guard in its own subshell.
+function quotedGuard(expression) {
+  return "'" + substituteGuardReaders(expression).replace(/'/g, "'\\''") + "'"
+}
+
+function guardLine(id, tag, expression, isolated) {
+  var quoted = quotedGuard(expression)
+  if (isolated)
+    return "if ( eval " + quoted + " ) >/dev/null 2>&1; then echo " + id + ":" + tag + ":1; else echo " + id + ":" + tag + ":0; fi\n"
+  return "if eval " + quoted + " >/dev/null 2>&1; then __omarchy_answers+=(\""
+    + id + ":" + tag + ":1\"); else __omarchy_answers+=(\"" + id + ":" + tag + ":0\"); fi\n"
 }
 
 // How many subshells share the guards. Most of what is left of the batch is
@@ -655,31 +665,50 @@ var GUARD_GROUPS = 8
 // the menu never relied on: each names its row, and each is one short write
 // to the pipe, which the kernel never interleaves.
 //
-// A group that dies part way (a guard tripping a login shell's `set -u`, say)
-// has left its remaining rows unanswered, and the menu keeps the last full
-// set only when the batch fails. So each group is waited for by pid, and the
-// batch's status is nonzero if any of them was.
+// A group earns its answers in a subshell with an EXIT trap that turns an
+// early exit (a guard's `exit`, a parse error, a login shell's `set -u`) into
+// a failure before anything is printed. The group then reruns its guards with
+// each one in a subshell of its own, so a broken guard only affects its own
+// row. Each group is still waited for by pid, and the batch's status is
+// nonzero if any of them failed even after that retry.
 function guardScript(items) {
   var lines = []
+  var retries = []
   var ids = Object.keys(items || {})
+
+  function addLine(id, tag, expression) {
+    lines.push(guardLine(id, tag, expression, false))
+    retries.push(guardLine(id, tag, expression, true))
+  }
 
   for (var i = 0; i < ids.length; i++) {
     var entry = items[ids[i]]
     if (!entry) continue
-    if (entry.when) lines.push(guardLine(ids[i], "w", entry.when))
-    if (entry.checked) lines.push(guardLine(ids[i], "c", entry.checked))
-    if (entry.disabled) lines.push(guardLine(ids[i], "d", entry.disabled))
+    if (entry.when) addLine(ids[i], "w", entry.when)
+    if (entry.checked) addLine(ids[i], "c", entry.checked)
+    if (entry.disabled) addLine(ids[i], "d", entry.disabled)
   }
   if (lines.length === 0) return ""
 
   var groups = []
+  var fallbacks = []
   for (var j = 0; j < lines.length; j++) {
     var group = j % GUARD_GROUPS
     groups[group] = (groups[group] || "") + lines[j]
+    fallbacks[group] = (fallbacks[group] || "") + retries[j]
   }
 
   var script = guardPrelude(lines.join("")) + "__omarchy_groups=()\n"
-  for (var k = 0; k < groups.length; k++) script += "{\n" + groups[k] + "} &\n__omarchy_groups+=($!)\n"
+  for (var k = 0; k < groups.length; k++) {
+    script += "{\n(\n__omarchy_answers=()\ntrap 'exit 1' EXIT\n"
+      + groups[k]
+      + "trap - EXIT\n"
+      + 'for __omarchy_answer in "${__omarchy_answers[@]}"; do printf "%s\\n" "$__omarchy_answer"; done\n'
+      + ") || {\n"
+      + fallbacks[k]
+      + "}\n"
+      + "} &\n__omarchy_groups+=($!)\n"
+  }
   return script + "__omarchy_failed=0\n"
     + 'for __omarchy_group in "${__omarchy_groups[@]}"; do wait "$__omarchy_group" || __omarchy_failed=1; done\n'
     + "((__omarchy_failed == 0))\n"

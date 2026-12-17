@@ -31,6 +31,25 @@ assertDeepEqual(
 )
 assertEqual(menu.guardScript({ plain: items.plain }), '', 'guard script is empty when no item carries a guard')
 
+// A guard that exits or fails to parse stays contained to its own row: its
+// groupmates still answer, and the batch still succeeds.
+for (const bad of ['exit 0', 'exit 3', '[[ -n ']) {
+  const rows = { bad: { id: 'bad', when: bad } }
+  for (let i = 0; i < 23; i++) rows[`row${i}`] = { id: `row${i}`, when: 'true', checked: 'true' }
+  const result = require('child_process').spawnSync('bash', ['-c', menu.guardScript(rows)], {
+    encoding: 'utf8',
+    env: { ...process.env, XDG_RUNTIME_DIR: '' }
+  })
+  const expected = [`bad:w:${bad === 'exit 0' ? 1 : 0}`]
+  for (let i = 0; i < 23; i++) expected.push(`row${i}:w:1`, `row${i}:c:1`)
+  assertEqual(result.status, 0, `a guard with "${bad}" leaves the batch successful`)
+  assertDeepEqual(
+    (result.stdout || '').trim().split('\n').sort(),
+    expected.sort(),
+    `a guard with "${bad}" leaves every other row answered`
+  )
+}
+
 // The cost the menu is paying is per fork, not per expression, so what makes
 // the batch fast is asking each command once however many rows want it.
 assertEqual(
@@ -43,7 +62,7 @@ assert(
   'guard script substitutes the captured answer into the expression'
 )
 assert(
-  script.indexOf('__omarchy_read_') < script.indexOf('if { omarchy-pkg-present'),
+  script.indexOf('__omarchy_read_') < script.indexOf("if eval 'omarchy-pkg-present"),
   'guard script captures readers before any guard runs, since $() would trap a lazy memo in its subshell'
 )
 
@@ -266,21 +285,25 @@ slow_output=$(bash -c "$slow_script")
 grep -qx 'row7:w:1' <<<"$slow_output" || fail "guard batch waits for its slowest group" "row7 missing"
 pass "guard batch exits only after its slowest group has answered"
 
-# A group that dies part way leaves its remaining rows unanswered, and the
-# menu keeps its last complete answers only when the batch fails. Under a
-# login shell's `set -u` an unset variable kills the group mid-guard.
+# A group that dies part way under a login shell's `set -u` is rerun with each
+# guard in its own subshell, so only the row that tripped it loses its answer
+# and the rest of the menu keeps theirs.
 nounset_script=$(menu_js '
   const items = {}
   for (let i = 0; i < 20; i++) items[`row${i}`] = { id: `row${i}`, when: i === 3 ? "[[ -n $OMARCHY_TEST_UNSET ]]" : "true" }
   return menu.guardScript(items)
 ')
 nounset_status=0
-env -u OMARCHY_TEST_UNSET bash -u -c "$nounset_script" >/dev/null 2>&1 || nounset_status=$?
-((nounset_status != 0)) || fail "a guard group that dies part way fails the batch"
+nounset_output=$(env -u OMARCHY_TEST_UNSET bash -u -c "$nounset_script") || nounset_status=$?
+((nounset_status == 0)) || fail "a guard group that dies part way still completes" "status $nounset_status"
+[[ $(sort -u <<<"$nounset_output" | wc -l) == 20 ]] ||
+  fail "a guard group that dies part way answers every row" "got: $nounset_output"
+grep -qx 'row3:w:0' <<<"$nounset_output" ||
+  fail "the guard that tripped set -u answers false" "got: $nounset_output"
 bash -c "$nounset_script" >/dev/null 2>&1 || fail "a batch whose groups all finish succeeds"
 OMARCHY_TEST_UNSET=set bash -u -c "$nounset_script" >/dev/null 2>&1 ||
   fail "the batch itself runs under set -u when no guard trips it"
-pass "a guard group that dies part way fails the whole batch, so the menu keeps its last answers"
+pass "a guard group that dies part way is retried without losing its other rows"
 
 # Update > Extra Themes runs omarchy-theme-update, which pulls the themes that
 # came from a git clone and skips everything else, so the guard has to answer
