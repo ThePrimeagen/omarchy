@@ -27,6 +27,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -401,26 +402,36 @@ def agy_usage(agy_bin):
     with tempfile.TemporaryDirectory(prefix="omarchy-agy-") as no_browser:
       (Path(no_browser) / "xdg-open").symlink_to("/usr/bin/true")
       env = {**os.environ, "PATH": no_browser + os.pathsep + os.environ.get("PATH", os.defpath)}
-      proc = subprocess.run(
+      # agy leaves its MCP servers running, so start it in its own process
+      # group and kill the whole group once the probe returns or times out.
+      proc = subprocess.Popen(
         [agy_bin, "-p", "/usage", "--output-format", "json", "--log-file", "/dev/null"],
-        env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20,
+        env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
       )
+      try:
+        stdout, stderr = proc.communicate(timeout=20)
+      finally:
+        try:
+          os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+          pass
+        proc.wait()
   except subprocess.TimeoutExpired as err:
     output = (err.stdout or b"") + (err.stderr or b"")
     return None, "auth" if auth_prompt.encode() in output.lower() else "transport"
   except (OSError, ValueError, subprocess.SubprocessError):
     return None, "error"
-  if auth_prompt in (proc.stdout + proc.stderr).lower():
+  if auth_prompt in (stdout + stderr).lower():
     return None, "auth"
   try:
-    payload = json.loads(proc.stdout) if proc.stdout.strip() else None
+    payload = json.loads(stdout) if stdout.strip() else None
   except ValueError:
     return None, "error"
   if not isinstance(payload, dict):
     return None, "error"
   status = str(payload.get("status") or "").upper()
   if proc.returncode != 0 or (status and status != "SUCCESS"):
-    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {proc.stderr or ''}".lower()
+    err = f"{payload.get('error') or ''} {payload.get('response') or ''} {stderr or ''}".lower()
     if any(word in err for word in ("auth", "login", "sign in", "sign-in", "unauthenticated", "unauthorized", "401", "403")):
       return None, "auth"
     if any(word in err for word in ("timeout", "timed out", "connection", "dial", "lookup", "dns", "network", "unreachable", "eof")):
