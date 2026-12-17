@@ -1294,7 +1294,7 @@ run_final_system_package_upgrade() {
     --overwrite '/etc/mkinitcpio.conf.d/thunderbolt_module.conf' \
     --overwrite '/etc/modprobe.d/omarchy-usb-autosuspend.conf' \
     --overwrite '/etc/sudoers.d/omarchy-asdcontrol' \
-    --overwrite '/etc/sudoers.d/omarchy-passwd-tries' \
+    --overwrite '/etc/sudoers.d/10-omarchy-passwd-tries' \
     --overwrite '/etc/sudoers.d/omarchy-tzupdate' \
     --overwrite '/etc/sysctl.d/90-omarchy-file-watchers.conf' \
     --overwrite '/etc/sysctl.d/99-omarchy-sysctl.conf' \
@@ -1558,6 +1558,7 @@ EOF
   as_root rm -f /etc/udev/rules.d/99-dell-xps-haptic-touchpad.rules
   as_root rm -f /etc/omarchy-dell-haptic-touchpad.env
   as_root rm -f /etc/pacman.d/hooks/walker-restart.hook
+  as_root rm -f /etc/sudoers.d/omarchy-passwd-tries
   as_root rm -f \
     /etc/systemd/system.conf.d/99-omarchy-nofile.conf \
     /etc/systemd/user.conf.d/99-omarchy-nofile.conf
