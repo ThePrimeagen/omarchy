@@ -35,6 +35,7 @@ registry = {
     'pt-BR': {'formatLocale': 'pt-BR', 'decimal': ',', 'zeroDigit': '0', 'direction': 'ltr'},
     'fa': {'formatLocale': 'fa-IR', 'decimal': '٫', 'zeroDigit': '۰', 'direction': 'rtl'},
     'fr': {'formatLocale': 'fr-FR', 'decimal': ',', 'zeroDigit': '0', 'direction': 'ltr'},
+    'es-MX': {'formatLocale': 'es-MX', 'decimal': '.', 'zeroDigit': '0', 'direction': 'ltr'},
 }
 english = {
     'language': 'en', 'locale': 'en-US', 'number': '13.5', 'rtl': False,
@@ -66,7 +67,7 @@ def write_json(path, data):
 
 
 class Probe:
-    def __init__(self, language=None, malformed=False, malformed_english=False):
+    def __init__(self, language=None, malformed=False, malformed_english=False, env_extra=None):
         self.tmp = tempfile.TemporaryDirectory(prefix='omarchy-i18n-startup-')
         self.path = Path(self.tmp.name)
         self.config = self.path / 'config'
@@ -98,7 +99,7 @@ class Probe:
         self.log_path = self.path / 'quickshell.log'
         self.log = self.log_path.open('w')
         env = os.environ.copy()
-        for key in ('WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE', 'DISPLAY'):
+        for key in ('WAYLAND_DISPLAY', 'HYPRLAND_INSTANCE_SIGNATURE', 'DISPLAY', 'LANG', 'LC_TIME', 'LC_ALL'):
             env.pop(key, None)
         env.update({
             'OMARCHY_PATH': str(self.path / 'install'), 'OMARCHY_LANGUAGE_FILE': str(self.language),
@@ -108,6 +109,7 @@ class Probe:
             'XDG_STATE_HOME': str(self.path / 'state'), 'QT_QPA_PLATFORM': 'offscreen',
             'QT_QPA_PLATFORMTHEME': '', 'QT_STYLE_OVERRIDE': 'Fusion', 'QT_QUICK_BACKEND': 'software',
         })
+        env.update(env_extra or {})
         self.process = subprocess.Popen(['quickshell', '--no-color', '-p', str(self.config)],
                                         env=env, stdout=self.log, stderr=subprocess.STDOUT)
 
@@ -158,6 +160,8 @@ try:
     startup('regional plugin catalogs fall back through the base language and English', portuguese, language='pt-BR\n')
     startup('RTL direction and localized digits are ready on the first binding', persian, language='fa\n')
     startup('invalid language selection falls back to English', english, language='not a language\n')
+    startup('Formats LC_TIME names the locale even when its language differs from the interface',
+            dict(english, locale='es-MX'), env_extra={'LC_TIME': 'es_MX.UTF-8', 'LANG': 'en_US.UTF-8'})
     startup('missing selected catalogs fall back to English', french_fallback, language='fr\n')
     startup('malformed selected catalogs fall back to English', french_fallback, language='fr\n', malformed=True)
     startup('a malformed English catalog does not hide valid selected translations',

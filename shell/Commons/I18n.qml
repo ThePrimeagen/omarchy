@@ -21,7 +21,15 @@ QtObject {
 
   readonly property string language: languageCode(languageFile.text)
   readonly property var localeSettings: parseCatalog(registryFile.text)[root.language] || ({})
-  readonly property string formatLocale: localeSettings.formatLocale || "en-US"
+  // Setup > Region > Formats sets LC_TIME (51-omarchy-region) apart from LANG,
+  // so dates follow it even when it names another language than the interface.
+  // A LANG left over from an earlier language is ignored.
+  readonly property string regionLocale: {
+    var lcTime = String(Quickshell.env("LC_TIME") || "").trim()
+    if (lcTime === "" || lcTime === Quickshell.env("LANG")) return ""
+    return localeCode(lcTime)
+  }
+  readonly property string formatLocale: root.regionLocale || localeSettings.formatLocale || "en-US"
   // From the registry: how numbers are written and which way text runs.
   readonly property string decimal: localeSettings.decimal || "."
   readonly property string zeroDigit: localeSettings.zeroDigit || "0"
@@ -31,6 +39,10 @@ QtObject {
   // also rebuild the maps when a watched catalog changes.
   readonly property var englishStrings: parseCatalog(englishCatalogFile.text)
   readonly property var languageStrings: parseCatalog(languageCatalogFile.text)
+  // The date-pattern catalog for the locale the dates are written in. It
+  // differs from the interface catalog when Formats names another language.
+  readonly property string formatLanguage: catalogLanguage(root.formatLocale)
+  readonly property var formatStrings: parseCatalog(formatCatalogFile.text)
   readonly property var strings: {
     var merged = ({})
     for (var k in root.englishStrings) merged[k] = root.englishStrings[k]
@@ -79,6 +91,39 @@ QtObject {
     return code
   }
 
+  // A glibc locale name (es_MX.UTF-8) as a BCP 47 one (es-MX); empty for C,
+  // POSIX and anything that is not a language and optional region.
+  function localeCode(raw) {
+    var value = String(raw || "").trim().replace(/@.*$/, "").replace(/\..*$/, "")
+    if (value === "C" || value === "POSIX") return ""
+    var parts = value.split("_")
+    if (!/^[a-z]{2,3}$/i.test(parts[0] || "")) return ""
+    if (parts.length === 1) return parts[0].toLowerCase()
+    if (parts.length !== 2 || !/^[A-Za-z]{2}$/.test(parts[1])) return ""
+    return parts[0].toLowerCase() + "-" + parts[1].toUpperCase()
+  }
+
+  // The catalog code whose format locale is locale, such as es-MX or pt for
+  // pt-PT, falling back to the bare language when it is a regional English one.
+  function catalogLanguage(locale) {
+    var locales = parseCatalog(registryFile.text)
+    for (var code in locales) {
+      if (locales[code].formatLocale === locale) return code
+    }
+    var base = locale.split("-")[0]
+    return locales[base] ? base : "en"
+  }
+
+  // A catalog date pattern in the locale the dates are written in. Qt patterns
+  // are positional, so an English pattern would keep English word order under
+  // another Formats language ("diciembre 9" instead of "9 de diciembre").
+  function datePattern(key) {
+    if (root.formatLocale === (localeSettings.formatLocale || "en-US")) return root.t(key)
+    var pattern = root.formatStrings[key]
+    if (typeof pattern === "string" && pattern.length > 0) return pattern
+    return root.t(key)
+  }
+
   // The catalogs are small local files, read synchronously (WatchedFile) so
   // the first binding to call t() already gets the string rather than the raw key.
   property WatchedFile languageFile: WatchedFile {
@@ -93,6 +138,10 @@ QtObject {
 
   property WatchedFile languageCatalogFile: WatchedFile {
     path: root.omarchyPath + "/default/i18n/" + root.language + "/shell.json"
+  }
+
+  property WatchedFile formatCatalogFile: WatchedFile {
+    path: root.omarchyPath + "/default/i18n/" + root.formatLanguage + "/shell.json"
   }
 
   property WatchedFile registryFile: WatchedFile {
