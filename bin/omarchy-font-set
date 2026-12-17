@@ -87,10 +87,12 @@ if [[ -f ~/.config/foot/foot.ini ]]; then
 fi
 
 # fontconfig is the canonical source of truth — the omarchy shell, Qt apps,
-# and anything resolving "monospace" all read from here. This file is loaded
+# and anything resolving "monospace" all read from here. The drop-in is loaded
 # after the package-owned default, and prepend_first puts the chosen family at
-# the head of the list so it wins over the family that default prefers.
-fontconfig_file="$HOME/.config/fontconfig/fonts.conf"
+# the head of the list so it wins over the family that default prefers, while
+# the user's own fonts.conf still loads last.
+fontconfig_dir="$HOME/.config/fontconfig"
+fontconfig_file="$fontconfig_dir/conf.d/50-omarchy-monospace.conf"
 xml_font_name=$(xml_escape "$font_name")
 mkdir -p "$(dirname "$fontconfig_file")"
 cat >"$fontconfig_file" <<XML
@@ -107,6 +109,34 @@ cat >"$fontconfig_file" <<XML
   </match>
 </fontconfig>
 XML
+
+# Older releases wrote that rule into the user's fonts.conf, which loads after
+# the drop-in and would keep overriding it. Remove only the exact rule they
+# wrote, leaving the rest of the user's file untouched.
+legacy_fontconfig_file="$fontconfig_dir/fonts.conf"
+if [[ -f $legacy_fontconfig_file ]]; then
+  python3 - "$legacy_fontconfig_file" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text()
+rule = re.compile(
+    r'  <match target="pattern">\n'
+    r'    <test name="family" qual="any">\n'
+    r'      <string>monospace</string>\n'
+    r'    </test>\n'
+    r'    <edit name="family" mode="prepend_first" binding="strong">\n'
+    r'      <string>[^<\n]*</string>\n'
+    r'    </edit>\n'
+    r'  </match>\n'
+)
+cleaned, count = rule.subn('', text)
+if count:
+    path.write_text(cleaned)
+PY
+fi
 
 if ! $headless; then
   omarchy-restart-shell
