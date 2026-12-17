@@ -28,6 +28,11 @@ QtObject {
   // { pluginId: manifest } — manifests have source/trust metadata stamped in.
   property var installedPlugins: ({})
   property int registryRevision: 0
+  // QML caches compiled components and JS modules by URL. A full plugin
+  // reload points plugins through a fresh per-revision symlink tree so every
+  // file in the plugin, entry point or sibling, gets a fresh URL.
+  property int reloadRevision: 0
+  readonly property string reloadRoot: (Quickshell.env("XDG_RUNTIME_DIR") || (home + "/.cache")) + "/omarchy-plugin-reload"
   property bool scanning: false
   property bool rescanQueued: false
   property bool destroying: false
@@ -124,6 +129,17 @@ QtObject {
     }
   }
 
+  function reloadUrlBase(dir) {
+    if (registry.reloadRevision <= 0) return ""
+    var rev = registry.reloadRoot + "/" + registry.reloadRevision
+    var user = registry.pluginsDir.replace(/\/+$/, "")
+    var first = String(registry.firstPartyDir || "").replace(/\/+$/, "")
+    var source = String(dir || "").replace(/\/+$/, "")
+    if (user && source.indexOf(user + "/") === 0) return rev + "/user" + source.slice(user.length)
+    if (first && source.indexOf(first + "/") === 0) return rev + "/first" + source.slice(first.length)
+    return ""
+  }
+
   function entryPointUrl(manifest, kind) {
     if (!Util.isPlainObject(manifest)) return ""
     var ep = manifest.entryPoints ? manifest.entryPoints[kind] : null
@@ -138,7 +154,8 @@ QtObject {
       console.warn("PluginRegistry: entry point escapes sourceDir: " + resolved)
       return ""
     }
-    return Util.fileUrl(resolved)
+    var base = reloadUrlBase(dir)
+    return Util.fileUrl(base ? base + "/" + String(ep) : resolved)
   }
 
   // Enabled = the plugin id is referenced somewhere in shell.json. That can
@@ -683,6 +700,27 @@ QtObject {
     scanning = false
     pluginsChanged()
     scanFinished()
+  }
+
+  property Process reloadPrepProcess: Process {
+    onExited: function(exitCode) {
+      if (registry.destroying) return
+      if (exitCode !== 0) console.warn("PluginRegistry: could not prepare reload URL tree")
+      registry.rescan()
+    }
+  }
+
+  function prepareReload() {
+    if (registry.reloadRevision <= 0) {
+      registry.rescan()
+      return
+    }
+    reloadPrepProcess.command = ["bash", "-c",
+      "mkdir -p -- \"$1\" && ln -sfn -- \"$2\" \"$1/user\""
+        + " && { [[ -z $3 ]] || ln -sfn -- \"$3\" \"$1/first\"; }",
+      "plugin-reload", registry.reloadRoot + "/" + registry.reloadRevision,
+      registry.pluginsDir, String(registry.firstPartyDir || "")]
+    reloadPrepProcess.running = true
   }
 
   property Process scanProcess: Process {

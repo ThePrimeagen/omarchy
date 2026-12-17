@@ -172,6 +172,16 @@ ShellRoot {
     root.assertEqual(registry.installedPlugins["omarchy.grouped-panel"].__sourceDir, "/first/panels/grouped", "grouped plugin source paths are preserved")
     root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.panel"], "panel"), "file:///third/panel/Panel.qml", "entryPointUrl resolves plugin-relative paths")
     root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "file:///third/widget/Widget.qml", "entryPointUrl resolves bar widget paths")
+    root.assertTrue(registry.reloadRevision === 0, "registry starts at reload revision zero")
+    if (registry.reloadRevision !== undefined) {
+      registry.pluginsDir = "/third"
+      registry.reloadRevision = 1
+      root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "file://" + registry.reloadRoot + "/1/user/widget/Widget.qml", "entryPointUrl moves plugins under a fresh reload directory")
+      registry.reloadRevision = 2
+      root.assertEqual(registry.entryPointUrl(registry.installedPlugins["third.widget"], "barWidget"), "file://" + registry.reloadRoot + "/2/user/widget/Widget.qml", "each reload changes the directory shared by sibling modules")
+      registry.reloadRevision = 0
+      registry.pluginsDir = Quickshell.env("HOME") + "/.config/omarchy/plugins"
+    }
 
     root.assertTrue(!has("omarchy.reserved"), "third-party omarchy namespace ids are rejected")
     root.assertTrue(!has("omarchy.injected-auth"), "third-party manifests cannot inject first-party scan headers")
