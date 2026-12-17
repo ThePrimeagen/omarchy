@@ -79,6 +79,21 @@ printf 'o.workspace_mode({ workspace = "4", mode = "floating" })\n' >"$modes_dir
   fail "a saved floating mode is reported, though Hyprland cannot report it"
 pass "the layout of a workspace comes from its saved mode before Hyprland's"
 
+# `[a-z]` is a collation range, and in Turkish it leaves out i, so a saved
+# floating mode would read as empty and fall back to the tiled layout.
+turkish=$(locale -a 2>/dev/null | grep -i -m1 -E '^tr_TR\.utf-?8$' || true)
+if [[ -n $turkish ]]; then
+  [[ $(run env LC_ALL=$turkish omarchy-hyprland-workspace-layout-current 4) == "floating" ]] ||
+    fail "a saved mode is read in a Turkish locale"
+  printf 'o.workspace_mode({ default = "floating" })\n' >"$modes_dir/default.lua"
+  [[ $(run env LC_ALL=$turkish omarchy-hyprland-workspace-layout-default) == "floating" ]] ||
+    fail "a saved default mode is read in a Turkish locale"
+  rm -f "$modes_dir/default.lua"
+  pass "saved layout modes are read whatever the desktop locale"
+else
+  skip "no Turkish locale installed; skipping the locale probe"
+fi
+
 # --- The default layout -------------------------------------------------------
 
 [[ $(run omarchy-hyprland-workspace-layout-default) == "dwindle" ]] || fail "the default layout starts as tiling"

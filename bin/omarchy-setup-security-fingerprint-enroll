@@ -141,7 +141,7 @@ status() {
   if omarchy-cmd-present fprintd-list; then
     for attempt in 1 2 3; do
       if listed=$(fprintd-list "$(id -un)" 2>/dev/null); then
-        sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/finger \1/p' <<<"$listed"
+        LC_ALL=C sed -n 's/^ - #[0-9]*: \([a-z-]*\)$/finger \1/p' <<<"$listed"
         break
       fi
       sleep 0.5
