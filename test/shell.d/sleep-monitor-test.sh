@@ -24,11 +24,11 @@ done
 exec "$@"
 SH
 
-cat >"$mock_bin/dbus-monitor" <<'SH'
+cat >"$mock_bin/gdbus" <<'SH'
 #!/bin/bash
 
 echo "$$" >"$PRODUCER_PID_FILE"
-printf '   boolean true\n'
+printf '/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (true,)\n'
 exec sleep 30
 SH
 
@@ -40,7 +40,7 @@ SH
 
 chmod +x \
   "$mock_bin/systemd-inhibit" \
-  "$mock_bin/dbus-monitor" \
+  "$mock_bin/gdbus" \
   "$mock_omarchy/bin/omarchy-system-sleep-lock"
 ln -s "$sleep_monitor" "$mock_omarchy/bin/omarchy-system-sleep-monitor"
 
@@ -70,14 +70,14 @@ pass "sleep monitor reaps its event producer"
 
 # Terminating the monitor must also clean up the producer instead of orphaning
 # it under the user systemd instance.
-cat >"$mock_bin/dbus-monitor" <<'SH'
+cat >"$mock_bin/gdbus" <<'SH'
 #!/bin/bash
 
 sleep 0.1
 echo "$$" >"$PRODUCER_PID_FILE"
 exec sleep 30
 SH
-chmod +x "$mock_bin/dbus-monitor"
+chmod +x "$mock_bin/gdbus"
 rm -f "$producer_pid_file"
 
 OMARCHY_PATH="$mock_omarchy" \
