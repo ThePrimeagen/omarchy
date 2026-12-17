@@ -60,6 +60,8 @@ rebuild() {
     OMARCHY_BOOT_MKINITCPIO="$test_tmp/bin/mkinitcpio" OMARCHY_BOOT_HOOKS_DIR="$test_tmp/hooks" \
     OMARCHY_BOOT_STORE="$test_tmp/store" OMARCHY_BOOT_REBUILD_LOCK="$test_tmp/rebuild.lock" \
     OMARCHY_PACMAN_LOCK="$test_tmp/pacman.lck" OMARCHY_PACMAN_LOCAL_DB="$test_tmp/pacman-local" \
+    OMARCHY_BOOT_LIMINE_CONF="$test_tmp/limine.conf" OMARCHY_BOOT_LIMINE_DROP_INS="$test_tmp/limine.d" \
+    OMARCHY_BOOT_RUNNING_KERNEL="${RUNNING_KERNEL:-7.2.1}" \
     bash "$ROOT/bin/omarchy-boot-rebuild" "$@" >"$test_tmp/out" 2>&1
 }
 
@@ -234,3 +236,37 @@ rebuild --initramfs "linux-omarchy=$test_tmp/prebuilt.img" linux-omarchy ||
   fail "prebuilt import forwards vmlinuz.efi.signed as 5th argument" "$(cat "$test_tmp/calls")"
 rm -f "$test_tmp/modules/7.2.1/vmlinuz.efi.signed"
 pass "omarchy-boot-rebuild passes vmlinuz.efi.signed to import and handles its pacman trigger"
+
+# limine-mkinitcpio prints Building before each image and exits 0 after
+# skipping a failed kernel. A skipped recovery kernel is reported without
+# failing once a boot kernel's image built; a skipped boot kernel by running
+# kernel or BOOT_ORDER, or no boot image, still fails.
+rm -rf "$test_tmp/modules/7.2.2" "$test_tmp/modules/6.12.9"
+mkdir -p "$test_tmp/modules/7.3.6" "$test_tmp/limine.d"
+printf 'linux-lts\n' >"$test_tmp/modules/7.3.6/pkgbase"
+touch "$test_tmp/modules/7.3.6/.owned" "$test_tmp/modules/7.3.6/vmlinuz"
+printf 'BOOT_ORDER="linux-omarchy, linux-omarchy-*, *, *fallback, Snapshots"\n' >"$test_tmp/limine.conf"
+cat >"$test_tmp/bin/limine-mkinitcpio" <<'SH'
+#!/bin/bash
+for k in ${LIMINE_KERNELS:-}; do
+  name=${k%%=*}; ver=${k#*=}
+  echo "Building UKI for $name ($ver)"
+  if [[ " ${LIMINE_FAIL:-} " == *" $name "* ]]; then
+    echo "ERROR: mkinitcpio failed for kernel $ver, skipping."
+  else
+    echo "EFI entry added to Limine: /EFI/Linux/omarchy_$name.efi"
+  fi
+done
+SH
+printf '#!/bin/bash\necho limine\n' >"$test_tmp/bin/omarchy-boot-backend"
+chmod +x "$test_tmp/bin/limine-mkinitcpio" "$test_tmp/bin/omarchy-boot-backend"
+LIMINE_KERNELS="linux-omarchy=7.2.1 linux-lts=7.3.6" LIMINE_FAIL=linux-lts rebuild ||
+  fail "a skipped recovery kernel does not fail the rebuild" "$(cat "$test_tmp/out")"
+grep -q 'Some kernel images were not rebuilt' "$test_tmp/out" || fail "a skipped recovery kernel is reported" "$(cat "$test_tmp/out")"
+if LIMINE_KERNELS="linux-lts=7.3.6" LIMINE_FAIL=linux-lts rebuild; then fail "a rebuild with no boot kernel image built fails"; fi
+if LIMINE_KERNELS="linux-omarchy=7.2.1 linux-lts=7.3.6" LIMINE_FAIL=linux-omarchy rebuild; then fail "a skipped boot kernel fails"; fi
+printf 'BOOT_ORDER="linux-lts, *"\n' >"$test_tmp/limine.conf"
+if LIMINE_KERNELS="linux-omarchy=7.2.1 linux-lts=7.3.6" LIMINE_FAIL=linux-lts rebuild; then fail "a skipped BOOT_ORDER boot kernel fails even if the running kernel built"; fi
+printf 'BOOT_ORDER="linux-omarchy, *"\n' >"$test_tmp/limine.conf"
+if RUNNING_KERNEL=7.3.6 LIMINE_KERNELS="linux-omarchy=7.2.1 linux-lts=7.3.6" LIMINE_FAIL=linux-lts rebuild; then fail "a skipped running kernel fails even if the BOOT_ORDER kernel built"; fi
+pass "a skipped recovery kernel does not fail the rebuild"

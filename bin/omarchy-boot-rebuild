@@ -31,6 +31,8 @@ PREBUILT_MARKER=$STORE/prebuilt-initramfs
 REBUILD_LOCK=${OMARCHY_BOOT_REBUILD_LOCK:-/run/omarchy-boot-rebuild.lock}
 PACMAN_LOCK=${OMARCHY_PACMAN_LOCK:-/var/lib/pacman/db.lck}
 PACMAN_LOCAL_DB=${OMARCHY_PACMAN_LOCAL_DB:-/var/lib/pacman/local}
+LIMINE_CONF=${OMARCHY_BOOT_LIMINE_CONF:-/etc/default/limine}
+LIMINE_DROP_INS=${OMARCHY_BOOT_LIMINE_DROP_INS:-/etc/limine-entry-tool.d}
 DEFER_ON_PACMAN=0
 declare -A PREBUILT=()
 
@@ -64,12 +66,52 @@ installed_kernels() {
   ((${#owned[@]} == 0)) || printf '%s\n' "${owned[@]}"
 }
 
+# The effective Limine BOOT_ORDER patterns, last assignment wins.
+boot_patterns() {
+  local file value order="*, *fallback, Snapshots"
+  for file in /usr/share/limine-entry-tool.d/*.conf /etc/limine-entry-tool.conf "$LIMINE_DROP_INS"/*.conf "$LIMINE_CONF"; do
+    [[ -r $file ]] || continue
+    value=$(sed -nE "s/^[[:space:]]*BOOT_ORDER[[:space:]]*=[[:space:]]*[\"']?([^\"'#]*)[\"']?[[:space:]]*(#.*)?$/\1/p" "$file" | tail -n1)
+    [[ -z $value ]] || order=$value
+  done
+  tr ', ' '\n' <<<"$order" | sed '/^$/d'
+}
+
+# The running kernel and the first installed kernel BOOT_ORDER names.
+boot_kernels() {
+  local running=${OMARCHY_BOOT_RUNNING_KERNEL:-$(uname -r)} kernels pkgbase kver pattern
+  kernels=$(installed_kernels)
+  while read -r pkgbase kver; do
+    [[ $kver == "$running" ]] && printf '%s %s\n' "$pkgbase" "$kver"
+  done <<<"$kernels"
+  while read -r pattern; do
+    [[ $pattern == '*' || $pattern == '*fallback' || $pattern == Snapshots ]] && continue
+    while read -r pkgbase kver; do
+      [[ $pkgbase == $pattern ]] && { printf '%s %s\n' "$pkgbase" "$kver"; return; }
+    done <<<"$kernels"
+  done < <(boot_patterns)
+}
+
+# limine-mkinitcpio prints Building before each image and returns 0 after
+# logging 'mkinitcpio failed for kernel <version>, skipping.' A skipped
+# recovery kernel is reported, but not fatal when a boot kernel's image was
+# built; a failed boot kernel or no boot image built is a failure.
 rebuild_limine() {
-  local log status=0
+  local log status=0 failed pkgbase kver fatal=0 built=0
   log=$(mktemp)
   limine-mkinitcpio "$@" 2>&1 | tee "$log" || status=$?
-  if grep -q 'mkinitcpio failed for kernel' "$log"; then
-    status=1
+  if ((status == 0)) && grep -q 'mkinitcpio failed for kernel' "$log"; then
+    failed=$(sed -n 's/.*mkinitcpio failed for kernel \([^,[:space:]]*\).*/\1/p' "$log" | tr '\n' ' ')
+    [[ -n ${failed// /} ]] || fatal=1
+    while read -r pkgbase kver; do
+      if [[ " $failed " == *" $pkgbase "* || " $failed " == *" $kver "* ]]; then fatal=1; fi
+      if [[ " $failed " != *" $kver "* ]] && grep -qF -- " for $pkgbase ($kver)" "$log"; then built=1; fi
+    done < <(boot_kernels)
+    if ((fatal || built == 0)); then
+      status=1
+    else
+      echo "Some kernel images were not rebuilt; continuing with the boot kernel's image" >&2
+    fi
   fi
   rm -f "$log"
   return "$status"
