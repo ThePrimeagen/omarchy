@@ -169,6 +169,60 @@ if grep -Fq $'	Calculator' <<<"$variable_output"; then
 fi
 pass "preinstalled binding variable skips optional application bindings"
 
+# Keyboards that emit KP_Enter get the same application binds, unnamed so the
+# keybindings menu leaves them out, and behind the same preinstalled guard.
+for preinstalled in true false; do
+  OMARCHY_PREINSTALLED="$preinstalled" OMARCHY_REGION_FILE="$tmpdir/no-region" \
+    HOME="$fresh_home" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "KP_Enter mirrors the application RETURN bindings"
+package.path = os.getenv("OMARCHY_PATH") .. "/?.lua;" .. package.path
+local preinstalled = os.getenv("OMARCHY_PREINSTALLED") == "true"
+_G.omarchy_preinstalled_bindings = preinstalled
+local binds = {}
+hl = {
+  get_active_window = function() return nil end,
+  exec_cmd = function() end,
+  dsp = {
+    exec_cmd = function(command)
+      return { kind = "exec", arg = command }
+    end,
+  },
+  bind = function(keys, dispatcher, opts)
+    opts = opts or {}
+    binds[keys] = { dispatcher = dispatcher, description = opts.description }
+  end,
+}
+require("default.hypr.helpers")
+require("default.hypr.bindings.applications")
+
+local function command_of(binding)
+  local dispatcher = binding.dispatcher
+  if type(dispatcher) == "function" then
+    return o.bind_commands[dispatcher]
+  end
+  return dispatcher.arg
+end
+
+local function check(return_key, kp_key, expected)
+  local return_bind = assert(binds[return_key], "missing " .. return_key)
+  local kp_bind = assert(binds[kp_key], "missing " .. kp_key)
+  assert(kp_bind.description == nil, kp_key .. " should stay unnamed in the keybindings menu")
+  assert(command_of(kp_bind) == expected, kp_key .. " does not run " .. expected)
+  assert(command_of(kp_bind) == command_of(return_bind), kp_key .. " does not mirror " .. return_key)
+end
+
+check("SUPER + RETURN", "SUPER + KP_Enter", "omarchy-launch-terminal")
+check("SUPER + SHIFT + RETURN", "SUPER + SHIFT + KP_Enter", "omarchy-launch-browser")
+if preinstalled then
+  check("SUPER + ALT + RETURN", "SUPER + ALT + KP_Enter", "omarchy-launch-terminal-tmux")
+  check("SUPER + CTRL + RETURN", "SUPER + CTRL + KP_Enter", "omarchy-launch-terminal-herdr")
+else
+  assert(binds["SUPER + ALT + KP_Enter"] == nil and binds["SUPER + CTRL + KP_Enter"] == nil,
+    "preinstall removal skips the KP_Enter TUI binds")
+end
+LUA
+done
+pass "KP_Enter mirrors the application RETURN bindings without adding menu rows"
+
 echo cn >"$tmpdir/region-cn"
 region_output=$(OMARCHY_REGION_FILE="$tmpdir/region-cn" run_application_bindings "$fresh_home")
 grep -Fq $'SUPER + SHIFT + Q	Calculator' <<<"$region_output" || fail "a region keeps the hotkeys that aren't web apps"

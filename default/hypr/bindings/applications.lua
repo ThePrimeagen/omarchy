@@ -2,7 +2,11 @@ local keyboard = require("default.hypr.keyboard")
 
 -- Essential application bindings.
 o.bind("SUPER + RETURN", "Terminal", o.launch_terminal())
+-- Keyboards whose Enter emits KP_Enter (including numpad Enter) get the same
+-- binds, unnamed so the keybindings menu keeps one row per action.
+o.bind("SUPER + KP_Enter", nil, o.launch_terminal())
 o.bind("SUPER + SHIFT + RETURN", "Browser", { omarchy = "browser" })
+o.bind("SUPER + SHIFT + KP_Enter", nil, { omarchy = "browser" })
 o.bind("SUPER + SHIFT + F", "File manager", { omarchy = "files" })
 o.bind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { omarchy = "files-cwd" })
 o.bind("SUPER + SHIFT + B", "Browser", { omarchy = "browser" })
@@ -12,7 +16,9 @@ o.bind("SUPER + SHIFT + N", "Editor", { omarchy = "editor" })
 if o.preinstalled_bindings_enabled() then
   -- Bindings for preinstalled Omarchy applications, TUIs, and web apps.
   o.bind("SUPER + ALT + RETURN", "Tmux", { omarchy = "terminal-tmux" })
+  o.bind("SUPER + ALT + KP_Enter", nil, { omarchy = "terminal-tmux" })
   o.bind("SUPER + CTRL + RETURN", "Herdr", { omarchy = "terminal-herdr" })
+  o.bind("SUPER + CTRL + KP_Enter", nil, { omarchy = "terminal-herdr" })
   o.bind("SUPER + SHIFT + Q", "Calculator", "omacalc")
   o.bind("XF86Calculator", "Calculator", "omacalc")
   o.bind("SUPER + SHIFT + ALT + M", "Music TUI", { tui = "cliamp", focus = true })

@@ -67,7 +67,9 @@ o.bind("SUPER + CTRL + PRINT", "Extract text (OCR) from screenshot", "omarchy-ca
 local selection_layers = 0
 local selection_keys = {
   ["RETURN"] = "--take-window",
+  ["KP_Enter"] = "--take-window",
   ["CTRL + RETURN"] = "--take-fullscreen",
+  ["CTRL + KP_Enter"] = "--take-fullscreen",
   ["TAB"] = "--select-window next",
   ["CTRL + TAB"] = "--select-window prev",
   ["LEFT"] = "--select-window left",
