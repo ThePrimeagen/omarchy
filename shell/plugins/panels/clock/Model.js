@@ -213,7 +213,7 @@ function parseLifeExpectancy(value) {
   var text = String(value === undefined || value === null ? "" : value).replace(/^\s+|\s+$/g, "")
   if (!/^\d+$/.test(text)) return DEFAULT_LIFE_EXPECTANCY
   var years = parseInt(text, 10)
-  if (!isFinite(years) || years <= 0 || years > 150) return DEFAULT_LIFE_EXPECTANCY
+  if (!isFinite(years) || years <= 0) return DEFAULT_LIFE_EXPECTANCY
   return years
 }
 
