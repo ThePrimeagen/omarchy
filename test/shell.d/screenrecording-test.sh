@@ -28,6 +28,13 @@ case "$1" in
   printf '\t%s\n' "/dev/video20"
   printf '\t%s\n' "/dev/video21"
 
+  if [[ ${OMARCHY_TEST_AMD_ISP4_WEBCAM:-false} == "true" ]]; then
+    # An AMD ISP4 camera: an I/O MC output node behind a fixed media link that
+    # streams ready-to-use frames.
+    printf '\n%s\n' "amd_isp_capture (platform:amd_isp_capture):"
+    printf '\t%s\n' "/dev/video22"
+  fi
+
   if [[ ${OMARCHY_TEST_RAW_WEBCAM:-false} != "true" ]]; then
     printf '\n%s\n' "Built-in Webcam: Integrated Camera"
     printf '\t%s\n' "/dev/video42"
@@ -53,15 +60,21 @@ case "$1" in
   *) device_capability="Video Capture" ;;
   esac
 
+  driver_name="uvcvideo"
+  if [[ $2 == "/dev/video22" ]]; then
+    driver_name="amd_isp_capture"
+  fi
+
   printf '%s\n' \
     "Driver Info:" \
+    $'\tDriver name      : '"$driver_name" \
     $'\tCapabilities     : 0x84a00001' \
     $'\t\tVideo Capture' \
     $'\tDevice Caps      : 0x04200001' \
     $'\t\t'"$device_capability"
 
   case "$2" in
-  /dev/video20 | /dev/video21) printf '%s\n' $'\t\tI/O MC' ;;
+  /dev/video20 | /dev/video21 | /dev/video22) printf '%s\n' $'\t\tI/O MC' ;;
   esac
   ;;
 esac
@@ -117,6 +130,13 @@ expected_dual_node="/dev/video42  Built-in Webcam: Integrated Camera
 [[ $dual_node == "$expected_dual_node" ]] ||
   fail "webcam detection falls through to a later capture-capable node in a group" "$dual_node"
 pass "webcam detection falls through to a later capture-capable node in a group"
+
+expected_amd_isp4="/dev/video22  amd_isp_capture (platform:amd_isp_capture):"
+amd_isp4=$(OMARCHY_TEST_RAW_WEBCAM=true OMARCHY_TEST_AMD_ISP4_WEBCAM=true omarchy-capture-webcam-list) ||
+  fail "webcam listing exits zero for an AMD ISP4 camera despite I/O MC"
+[[ $amd_isp4 == "$expected_amd_isp4" ]] ||
+  fail "webcam detection takes an AMD ISP4 output node and still filters raw I/O MC nodes" "expected: $expected_amd_isp4\nactual:   $amd_isp4"
+pass "webcam detection takes an AMD ISP4 output node and still filters raw I/O MC nodes"
 
 # A video node udev recorded nothing for sends the guard to v4l2-ctl, which is
 # what the stubbed answers below exercise.

@@ -10,11 +10,17 @@ capture_capable() {
   # stream) is one stage of a media-controller pipeline: it has no picture of its
   # own until the pipeline is configured, and plain apps cannot open it as a
   # camera. The camera is the libcamera relay or loopback node built on top.
+  # amd_isp_capture is the exception: its single output node sits behind a fixed,
+  # already-enabled link to the ISP and streams NV12 as-is.
   v4l2-ctl --device "$device" --info 2>/dev/null | awk '
+    /^[[:space:]]*Driver name[[:space:]]*:/ {
+      driver = $0
+      sub(/^[^:]*:[[:space:]]*/, "", driver)
+    }
     /^[[:space:]]*Device Caps[[:space:]]*:/ { inspect = 1; next }
     inspect && /^[[:space:]]*Video Capture/ { found = 1 }
     inspect && /^[[:space:]]*I\/O MC/ { io_mc = 1 }
-    END { exit !(found && !io_mc) }
+    END { exit !(found && (!io_mc || driver == "amd_isp_capture")) }
   '
 }
 
