@@ -281,6 +281,15 @@ function parseStatus(raw, tr) {
     var selfIps = filterIPv4(self.TailscaleIPs || data.TailscaleIPs || [])
     var peers = []
     var exitNodes = []
+    var health = [], dnsUnreachable = false, routesNotAccepted = false
+    var rawHealth = backendState === "Running" ? (data.Health || []) : []
+    for (var h = 0; h < rawHealth.length; h++) {
+      var message = String(rawHealth[h] || "").trim()
+      if (message === "") continue
+      health.push(message)
+      if (/DNS servers/i.test(message)) dnsUnreachable = true
+      if (/--accept-routes is false/i.test(message)) routesNotAccepted = true
+    }
     var rawPeers = data.Peer || {}
 
     for (var id in rawPeers) {
@@ -311,6 +320,9 @@ function parseStatus(raw, tr) {
       selfDnsName: cleanDnsName(self.DNSName),
       selfIp: selfIps.length > 0 ? selfIps[0] : "",
       selfUserId: String(self.UserID || ""),
+      health: health,
+      dnsUnreachable: dnsUnreachable,
+      routesNotAccepted: routesNotAccepted,
       fileSharing: hasFileSharing(self),
       peers: peers,
       exitNodes: exitNodes

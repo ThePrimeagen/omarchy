@@ -12,6 +12,9 @@ Item {
   property bool installed: false
   property bool running: false
   property bool needsLogin: false
+  property var health: []
+  property bool dnsUnreachable: false
+  property bool routesNotAccepted: false
 
   // Optimistic off state so the UI reacts the instant you click, rather than
   // waiting for the next status refresh. _desired is -1 while we just follow
@@ -258,6 +261,8 @@ Item {
   function resetUnavailable(message) {
     running = false
     needsLogin = false
+    health = []
+    dnsUnreachable = routesNotAccepted = false
     _desired = -1
     backendState = "Unavailable"
     statusText = message
@@ -302,6 +307,9 @@ Item {
     // Reality caught up to the pending toggle — stop overriding.
     if (_desired !== -1 && running === (_desired === 1)) _desired = -1
     needsLogin = parsed.needsLogin
+    health = parsed.health
+    dnsUnreachable = parsed.dnsUnreachable
+    routesNotAccepted = parsed.routesNotAccepted
     authUrl = parsed.authUrl
     if (needsLogin && _loginInProgress && !_loginUrlOpened && authUrl !== "" && authUrl !== _preLoginAuthUrl) openAuthUrlFrom(authUrl, false)
     selfName = parsed.selfName
@@ -326,7 +334,9 @@ Item {
 
     if (needsLogin) statusText = "Needs login"
     else if (running) {
-      statusText = "Connected"
+      if (dnsUnreachable) statusText = "DNS unreachable"
+      else if (health.length > 0) statusText = "Connected with warnings"
+      else statusText = "Connected"
       // Leave login tracking to loginProcess.onExited while it is still
       // running, so an earlier Running poll (during addAccount's pkexec) or a
       // poll racing exit cannot clear _loginInProgress/_loginUrlOpened early.
@@ -480,6 +490,9 @@ Item {
     exitNodeProcess.command = ["tailscale", "set", "--exit-node=" + target]
     exitNodeProcess.running = true
   }
+
+  function acceptSubnetRoutes() { if (installed && !actionProcess.running) runAction(["tailscale", "set", "--accept-routes"]) }
+  function disableTailnetDns() { if (installed && !actionProcess.running) runAction(["tailscale", "set", "--accept-dns=false"]) }
 
   function authorizeTailscaleOperator() {
     if (!installed || operatorProcess.running || !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(userName)) return

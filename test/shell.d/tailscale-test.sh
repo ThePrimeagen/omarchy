@@ -90,7 +90,20 @@ assertDeepEqual(status.exitNodes.map(peer => peer.HostName), ['zed'], 'tailscale
 assert(tailscale.isMullvadPeer({ HostName: 'al-tia-wg-003', DNSName: 'al-tia-wg-003.mullvad.ts.net.' }), 'tailscale detects Mullvad status peers')
 
 assert(status.fileSharing, 'tailscale reads Taildrop capability from the status capability map')
+assertDeepEqual(status.health, [], 'tailscale reports no health warnings when the daemon has none')
 assertEqual(status.selfUserId, '1001', 'tailscale records the owning user of this machine')
+
+const warningStatus = tailscale.parseStatus(JSON.stringify({
+  BackendState: 'Running',
+  Health: [
+    "Tailscale can't reach the configured DNS servers. Internet connectivity may be affected.",
+    'Some peers are advertising routes but --accept-routes is false'
+  ],
+  Self: {}
+}))
+assertEqual(warningStatus.health.length, 2, 'tailscale preserves daemon health warnings')
+assert(warningStatus.dnsUnreachable && warningStatus.routesNotAccepted, 'tailscale detects the DNS and refused-routes health warnings')
+assert(!status.dnsUnreachable && !status.routesNotAccepted, 'tailscale does not invent health warnings on a healthy daemon')
 assertDeepEqual(status.peers.map(peer => peer.UserID), ['1001', '1002'], 'tailscale records the owning user of each peer')
 assert(
   tailscale.hasFileSharing({ Capabilities: ['https://tailscale.com/cap/file-sharing'] }),
@@ -141,6 +154,7 @@ assertEqual(mullvadRegions[2].DNSName, 'dk-cph-wg-001.mullvad.ts.net', 'tailscal
 
 const stopped = tailscale.parseStatus(JSON.stringify({
   BackendState: 'Stopped',
+  Health: ['Tailscale is stopped.'],
   Peer: {
     online: {
       HostName: 'alpha',
@@ -153,6 +167,7 @@ const stopped = tailscale.parseStatus(JSON.stringify({
 }))
 
 assert(stopped.ok && !stopped.running, 'tailscale parses stopped status')
+assertDeepEqual(stopped.health, [], 'tailscale hides health warnings while stopped')
 
 const accounts = tailscale.parseAccounts(JSON.stringify([
   {
@@ -321,6 +336,7 @@ assert(/\bmodal:\s*true\b/.test(copyPopupBlock), 'sharedCopyPopup is modal so ou
 const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/panels/tailscale/Service.qml'), 'utf8')
 const refreshFn = serviceQml.match(/function refreshStatusAndAccounts\(forceAccounts, fullPeers\) \{[\s\S]*?\n  \}/)[0]
 const authFn = serviceQml.match(/function authorizeTailscaleOperator\(\) \{[\s\S]*?\n  \}/)[0]
+const extraFns = serviceQml.match(/function (?:parseStatus|runAction)\([^)]*\) \{[\s\S]*?\n  \}|function (?:acceptSubnetRoutes|disableTailnetDns)\(\) \{[^\n]*\}/g).join('\n')
 
 function makeServiceCtx(overrides) {
   const ctx = Object.assign({
@@ -333,6 +349,10 @@ function makeServiceCtx(overrides) {
     _accountsOutput: '', _accountsError: '', _lastAccountsRefreshMs: 0,
     _operatorOutput: '', _operatorError: '', actionStatus: '',
     userName: 'dhh',
+    Model: tailscale, _desired: -1, _loginInProgress: false, _loginUrlOpened: false,
+    publishPeers() {}, publishTailnetExitNodes() {}, syncExitNodes() {},
+    loginProcess: { running: false }, loginTimeoutTimer: { stop() {} },
+    _actionOutput: '', _actionError: '', actionProcess: { running: false, command: [] },
     I18n: { t: k => k },
     statusProcess: { running: false, command: [] },
     mullvadExitNodesProcess: { running: false, command: [] },
@@ -340,9 +360,20 @@ function makeServiceCtx(overrides) {
     operatorProcess: { running: false, command: [] },
     pollWatchdog: { running: false, start() { this.running = true } }
   }, overrides)
-  vm.runInNewContext(`${refreshFn}\n${authFn}`, ctx)
+  vm.runInNewContext(`${refreshFn}\n${authFn}\n${extraFns}`, ctx)
   return ctx
 }
+
+const dnsCtx = makeServiceCtx()
+dnsCtx.parseStatus(JSON.stringify({ BackendState: 'Running', Self: {}, Health: ["Tailscale can't reach the configured DNS servers.", 'Some peers are advertising routes but --accept-routes is false'] }))
+assertEqual(dnsCtx.statusText, 'DNS unreachable', 'tailscale IPC reports the DNS health warning instead of clean Connected')
+dnsCtx.acceptSubnetRoutes()
+assertDeepEqual(dnsCtx.actionProcess.command, ['tailscale', 'set', '--accept-routes'], 'tailscale repair accepts subnet routes')
+const dnsOffCtx = makeServiceCtx(); dnsOffCtx.disableTailnetDns()
+assertDeepEqual(dnsOffCtx.actionProcess.command, ['tailscale', 'set', '--accept-dns=false'], 'tailscale repair disables tailnet DNS')
+const stoppedHealthCtx = makeServiceCtx(); stoppedHealthCtx.parseStatus('{"BackendState":"Stopped","Health":["Tailscale is stopped."],"Self":{},"Peer":{}}')
+assertEqual(stoppedHealthCtx.statusText, 'Disconnected', 'stopped tailscale stays Disconnected')
+assertDeepEqual(stoppedHealthCtx.health, [], 'stopped tailscale hides the stopped health warning')
 
 const idleCtx = makeServiceCtx({ peersWanted: false })
 idleCtx.refreshStatusAndAccounts(false, false)

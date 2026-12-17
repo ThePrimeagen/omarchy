@@ -540,7 +540,7 @@ Panel {
           color: root.barIconColor
           badgeColor: root.urgent
           crossed: !tailscale.active && !tailscale.needsLogin
-          warning: tailscale.needsLogin
+          warning: tailscale.needsLogin || tailscale.health.length > 0
         }
       }
     }
@@ -622,7 +622,7 @@ Panel {
                 color: root.iconColor
                 badgeColor: root.urgent
                 crossed: !tailscale.active && !tailscale.needsLogin
-                warning: tailscale.needsLogin
+                warning: tailscale.needsLogin || tailscale.health.length > 0
               }
             }
 
@@ -659,6 +659,38 @@ Panel {
           font.family: root.fontFamily
           font.pixelSize: Style.font.bodySmall
           wrapMode: Text.WordWrap
+        }
+
+        Text {
+          Layout.fillWidth: true
+          visible: tailscale.health.length > 0
+          text: tailscale.health.join("\n")
+          textFormat: Text.PlainText
+          color: root.urgent
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          wrapMode: Text.WordWrap
+        }
+        Repeater {
+          model: tailscale.dnsUnreachable && tailscale.routesNotAccepted ? [
+            { label: Commons.I18n.t("tailscale.acceptSubnetRoutes"), acceptRoutes: true }, { label: Commons.I18n.t("tailscale.disableTailnetDns"), acceptRoutes: false }] : []
+          Text {
+            required property var modelData
+            Layout.fillWidth: true
+            text: modelData.label
+            textFormat: Text.PlainText
+            color: repairMouse.containsMouse ? root.urgent : root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.body
+            MouseArea {
+              id: repairMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              enabled: !tailscale.busy
+              onClicked: modelData.acceptRoutes ? tailscale.acceptSubnetRoutes() : tailscale.disableTailnetDns()
+            }
+          }
         }
 
         CursorSurface {
