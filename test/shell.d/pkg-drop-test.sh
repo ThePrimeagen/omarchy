@@ -385,3 +385,16 @@ PATH="$net_bin:$PATH" TEST_TMP="$test_tmp" TEST_BATCH_FAIL=1 bash -eE "$net_scri
 (( $(grep -c '^disable ' "$test_tmp/net-systemctl") == 8 )) ||
   fail "network.sh falls back to per-unit disable when batch disable fails" "$(cat "$test_tmp/net-systemctl")"
 pass "network.sh batches systemctl disable with per-unit fallback"
+
+# A cancelled sudo prompt must abort the script that sourced the keepalive.
+keepalive_bin="$test_tmp/keepalive-bin"
+mkdir -p "$keepalive_bin"
+printf '#!/bin/bash\nexit 1\n' >"$keepalive_bin/sudo"
+chmod +x "$keepalive_bin/sudo"
+
+if PATH="$keepalive_bin:$PATH" bash -c 'source "$1"; echo continued' bash "$ROOT/bin/omarchy-sudo-keepalive" >"$test_tmp/keepalive-out" 2>&1; then
+  fail "omarchy-sudo-keepalive must abort the sourcing script when sudo fails"
+fi
+[[ $(<"$test_tmp/keepalive-out") != *continued* ]] ||
+  fail "omarchy-sudo-keepalive must stop before the sourcing script resumes"
+pass "omarchy-sudo-keepalive aborts the sourcing script when sudo is cancelled"
