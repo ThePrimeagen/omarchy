@@ -133,12 +133,15 @@ alias_theme_color() {
 }
 
 resolve_theme_mode() {
-  local bg_hex lum
+  local bg_hex lum mode="${THEME_COLORS[mode]:-${THEME_COLORS[theme_type]}}"
 
-  [[ ${THEME_COLORS[mode]} ]] || THEME_COLORS[mode]="${THEME_COLORS[theme_type]}"
-  [[ ${THEME_COLORS[mode]} ]] && return
-
-  if [[ -f $COLORS_DIR/light.mode ]]; then
+  mode="${mode,,}"
+  if [[ $mode != "light" && $mode != "dark" ]]; then
+    mode="${THEME_COLORS[theme_type],,}"
+  fi
+  if [[ $mode == "light" || $mode == "dark" ]]; then
+    THEME_COLORS[mode]="$mode"
+  elif [[ -f $COLORS_DIR/light.mode ]]; then
     THEME_COLORS[mode]="light"
   elif [[ ${THEME_COLORS[background]} =~ ^#[0-9A-Fa-f]{6}$ ]]; then
     bg_hex="${THEME_COLORS[background]#\#}"

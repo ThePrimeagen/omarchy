@@ -503,6 +503,17 @@ grep -qx 'selection-foreground=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail "th
 grep -qx 'cursor-alias=#eeeeee' "$NEXT_THEME/alias-test.txt" || fail "theme template derives cursor alias from bright_foreground"
 pass "theme template semantic aliases expose legacy palette helpers"
 
+grep -qx 'initial-color-theme=light' "$NEXT_THEME/foot.ini" || fail "light theme foot config selects light mode"
+grep -qx '\[colors-light\]' "$NEXT_THEME/foot.ini" || fail "light theme foot colors render in colors-light"
+pass "light theme renders foot colors in colors-light"
+
+MODE_COLORS_FILE="$PI_TMPDIR/mode-colors.toml"
+printf 'mode = "Light"\nbackground = "#000000"\n' >"$MODE_COLORS_FILE"
+[[ $("$ROOT/bin/omarchy-theme-color" --file "$MODE_COLORS_FILE" mode) == "light" ]] || fail "capitalized theme mode normalizes to light"
+printf 'mode = "sepia"\nbackground = "#ffffff"\n' >"$MODE_COLORS_FILE"
+[[ $("$ROOT/bin/omarchy-theme-color" --file "$MODE_COLORS_FILE" mode) == "light" ]] || fail "unknown theme mode falls back to background luminance"
+pass "theme mode normalizes case and falls back on unsupported values"
+
 LEGACY_COLORS_FILE="$PI_TMPDIR/legacy-colors.toml"
 cat >"$LEGACY_COLORS_FILE" <<'EOF'
 mode = "dark"
@@ -557,6 +568,8 @@ grep -Fq 'dark_bg = "#111111"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy t
 grep -Fq 'lighter_bg = "#131313"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy theme preserves lighter_bg in generated editor theme"
 grep -Fq 'dark_fg = "#d0d0d0"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy theme preserves dark_fg in generated editor theme"
 grep -Fq 'bright_fg = "#ffffff"' "$LEGACY_NEXT_THEME/neovim.lua" || fail "legacy theme preserves bright_fg in generated editor theme"
+grep -qx 'initial-color-theme=dark' "$LEGACY_NEXT_THEME/foot.ini" || fail "dark theme foot config selects dark mode"
+grep -qx '\[colors-dark\]' "$LEGACY_NEXT_THEME/foot.ini" || fail "dark theme foot colors render in colors-dark"
 if rg -q '\{\{[^}]+\}\}' "$LEGACY_NEXT_THEME"; then
   fail "legacy theme renders every template placeholder"
 fi

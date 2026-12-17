@@ -90,7 +90,13 @@ glass() {
 }
 
 if [[ $GLASSY == "true" ]]; then
-  glass foot.ini '[colors-dark]' \
+  foot_section='[colors-dark]'
+  if [[ -f $THEME_DIR/foot.ini ]] &&
+    { grep -qE '^[[:space:]]*initial-color-theme[[:space:]]*=[[:space:]]*light([[:space:]]|#|$)' "$THEME_DIR/foot.ini" ||
+      { ! grep -qE '^\[colors-dark\]' "$THEME_DIR/foot.ini" && grep -qE '^\[colors-light\]' "$THEME_DIR/foot.ini"; }; }; then
+    foot_section='[colors-light]'
+  fi
+  glass foot.ini "$foot_section" \
     '^[[:space:]]*blur[[:space:]]*=' 'blur=yes' || status=1
   # GTK only asks Hyprland for blur under a CSS backdrop-filter, which Ghostty
   # takes as custom CSS and reloads live; its background-blur speaks only KDE's

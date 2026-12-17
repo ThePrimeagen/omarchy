@@ -144,6 +144,17 @@ run omarchy-theme-set-glass "$theme_dir"
 diff -r "$tmpdir/theme-before" "$theme_dir" || fail "leaving glassy restores the terminal files"
 pass "leaving glassy restores the terminal files byte for byte"
 
+# Light themes select their colors in a [colors-light] section.
+light_theme="$tmpdir/light-theme"
+mkdir -p "$light_theme"
+printf 'initial-color-theme=light\n\n[colors-light] # mine\nbackground=ffffff\n' >"$light_theme/foot.ini"
+run omarchy-hyprland-window-transparency glassy
+run omarchy-theme-set-glass "$light_theme"
+grep -qx 'blur=yes' "$light_theme/foot.ini" || fail "glassy foot asks for blur in a light theme"
+(( $(grep -c '^\[colors-light\]' "$light_theme/foot.ini") == 1 )) || fail "glassy foot joins the light section the theme has"
+! grep -q '^\[colors-dark\]' "$light_theme/foot.ini" || fail "glassy foot leaves dark colors out of a light theme"
+pass "glassy foot asks for blur in the active light section"
+
 # Symlinked gtk.css and theme files stay linked through glassy on and off.
 dot_dir="$tmpdir/dotfiles"
 mkdir -p "$dot_dir"
