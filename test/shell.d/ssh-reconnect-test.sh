@@ -118,13 +118,15 @@ EOF
   script -qec "bash '$dir/driver' $*" /dev/null | tr -d '\r' >"$dir/out"
 }
 
-disarm=$(printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?1049l\e[?25h')
+disarm=$(printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?25h')
+leave_alt=$(printf '\e[?1049l')
 
 # Launch all independent pty cases in parallel so the 2s thresholds overlap.
 run_case_dir "$fake_dir/c1" "0 255" host & worker_pids+=("$!")
 run_case_dir "$fake_dir/c2" $'2 255\n0 0' host & worker_pids+=("$!")
 run_case_dir "$fake_dir/c3" $'2 255\n0 255\n0 0' host & worker_pids+=("$!")
 run_case_dir "$fake_dir/c4" $'2 255\n0 0' host uptime & worker_pids+=("$!")
+run_case_dir "$fake_dir/c6" "0 0" host & worker_pids+=("$!")
 (
   mkdir -p "$fake_dir/c5"
   sed "s|$fake_dir|$fake_dir/c5|g" "$fake_dir/ssh" >"$fake_dir/c5/ssh"
@@ -175,17 +177,18 @@ done
 worker_pids=()
 
 out=$(cat "$fake_dir/c1/out")
-[[ $out == *"$disarm"* ]] || fail "stray terminal modes are reset after ssh exits" "$out"
-pass "stray terminal modes are reset after ssh exits"
+[[ $out == *"$disarm"* ]] && [[ $out != *"$leave_alt"* ]] ||
+  fail "fast connection failure resets modes without leaving the alternate screen" "$out"
+pass "fast connection failure resets modes without leaving the alternate screen"
 
 [[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c1/count") == 1 )) ||
   fail "fast connection failure does not reconnect" "$out"
 pass "fast connection failure does not reconnect"
 
 out=$(cat "$fake_dir/c2/out")
-[[ $out == *"Connection lost"* ]] && [[ $out == *"rc=0"* ]] && (( $(cat "$fake_dir/c2/count") == 2 )) ||
-  fail "dropped session reconnects" "$out"
-pass "dropped session reconnects"
+[[ $out == *"Connection lost"* ]] && [[ $out == *"$leave_alt"* ]] && [[ $out == *"rc=0"* ]] && (( $(cat "$fake_dir/c2/count") == 2 )) ||
+  fail "dropped session leaves alternate screen and reconnects" "$out"
+pass "dropped session leaves alternate screen and reconnects"
 
 out=$(cat "$fake_dir/c3/out")
 [[ $out == *"rc=0"* ]] && (( $(cat "$fake_dir/c3/count") == 3 )) ||
@@ -193,14 +196,19 @@ out=$(cat "$fake_dir/c3/out")
 pass "reconnecting keeps retrying while the server is still down"
 
 out=$(cat "$fake_dir/c4/out")
-[[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c4/count") == 1 )) ||
-  fail "remote command exiting 255 is not replayed" "$out"
-pass "remote command exiting 255 is not replayed"
+[[ $out == *"rc=255"* ]] && [[ $out == *"$leave_alt"* ]] && (( $(cat "$fake_dir/c4/count") == 1 )) ||
+  fail "dropped remote command leaves alternate screen without replaying" "$out"
+pass "dropped remote command leaves alternate screen without replaying"
 
 out=$(cat "$fake_dir/c5/out")
 [[ $out == *"rc=255"* ]] && (( $(cat "$fake_dir/c5/count") == 1 )) ||
   fail "redirected stdin does not reconnect" "$out"
 pass "redirected stdin does not reconnect"
+
+out=$(cat "$fake_dir/c6/out")
+[[ $out == *"$disarm"* ]] && [[ $out != *"$leave_alt"* ]] && [[ $out == *"rc=0"* ]] && (( $(cat "$fake_dir/c6/count") == 1 )) ||
+  fail "clean ssh exit resets modes without leaving the alternate screen" "$out"
+pass "clean ssh exit resets modes without leaving the alternate screen"
 
 [[ $out_ctrlc == *"Connection lost"* ]] && [[ $out_ctrlc == *"DONE rc=130"* ]] && (( $(cat "$fake_dir/count") < 10 )) ||
   fail "Ctrl-C during a retry attempt stops the reconnect loop" "$out_ctrlc"

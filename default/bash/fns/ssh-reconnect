@@ -14,13 +14,20 @@ ssh() {
   [[ -t 1 ]] || return $rc
   _ssh_disarm
 
-  # Reconnect only when an interactive session drops: ssh exits 255 for
-  # transport failures, but a fast 255 with no established session is a
-  # connect/auth failure, a remote command's own 255 passes through
-  # indistinguishably and must not replay its side effects, and redirected
-  # stdin would feed the remaining piped input to a fresh remote shell.
-  if (( rc != 255 )) || [[ ! -t 0 ]] || ! _ssh_interactive "$@" ||
-    (( SECONDS - started < 30 )); then
+  # Only an established session that drops can leave the alternate screen
+  # armed: a clean remote TUI leaves it itself, and an unpaired 1049l restores
+  # the cursor to the top on some terminals (Ghostty, Herdr). A fast 255 with
+  # no established session is a connect/auth failure, not a drop.
+  if (( rc != 255 || SECONDS - started < 30 )); then
+    return $rc
+  fi
+  printf '\e[?1049l'
+
+  # Reconnect only when an interactive session drops: a remote command's own
+  # 255 passes through indistinguishably and must not replay its side effects,
+  # and redirected stdin would feed the remaining piped input to a fresh remote
+  # shell.
+  if [[ ! -t 0 ]] || ! _ssh_interactive "$@"; then
     return $rc
   fi
 
@@ -31,18 +38,26 @@ ssh() {
     while true; do
       echo "Connection lost. Reconnecting (Ctrl-C to stop)..."
       sleep 2
+      started=$SECONDS
       command ssh "$@"
       rc=$?
       _ssh_disarm
-      (( rc != 255 )) && exit $rc
+      if (( rc != 255 )); then
+        exit $rc
+      fi
+      if (( SECONDS - started < 30 )); then
+        continue
+      fi
+      printf '\e[?1049l'
     done
   )
 }
 
-# Disarm mouse tracking (1000/1002/1003, 1006 encoding), focus reporting
-# (1004), and the alternate screen (1049), and show the cursor again.
+# Disarm mouse tracking (1000/1002/1003, 1006 encoding) and focus reporting
+# (1004), and show the cursor again. The alternate screen is left separately
+# only after an established session drops.
 _ssh_disarm() {
-  printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?1049l\e[?25h'
+  printf '\e[?1000l\e[?1002l\e[?1003l\e[?1006l\e[?1004l\e[?25h'
 }
 
 # True for an interactive session: a destination and no remote command. The
