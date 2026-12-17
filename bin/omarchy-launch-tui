@@ -3,6 +3,10 @@
 # omarchy:summary=Launch a TUI command in the default terminal with Omarchy styling
 # omarchy:args=[--app-id=<app-id>] [--title=<title>] <command> [args...]
 
+# The payload runs non-interactively and never sources default/bash/envs,
+# so export the shell-scoped BROWSER default here.
+export BROWSER="${BROWSER:-omarchy-launch-browser}"
+
 APP_ID=""
 TITLE=""
 while [[ ${1:-} == --app-id=* || ${1:-} == --title=* ]]; do

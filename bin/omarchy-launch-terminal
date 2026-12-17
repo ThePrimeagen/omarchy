@@ -3,6 +3,10 @@
 # omarchy:summary=Launch a terminal in the active terminal's current directory
 # omarchy:args=[--pid=<terminal-pid>] [--dir=<dir>] [command...]
 
+# The terminal payload runs non-interactively and never sources
+# default/bash/envs, so export the shell-scoped BROWSER default here.
+export BROWSER="${BROWSER:-omarchy-launch-browser}"
+
 pid=""
 dir_override=""
 fast_app_id=""

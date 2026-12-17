@@ -4,6 +4,9 @@
 # omarchy:args=<command>
 
 cmd="$*"
+# The payload runs under non-interactive bash -c, which never sources
+# default/bash/envs, so export the shell-scoped BROWSER default here.
+export BROWSER="${BROWSER:-omarchy-launch-browser}"
 # Cancellation (130) closes the window without a Done/Failed prompt.
 presentation_script="omarchy-show-logo; $cmd; code=\$?; if (( code != 130 )); then omarchy-show-done \$code; fi"
 

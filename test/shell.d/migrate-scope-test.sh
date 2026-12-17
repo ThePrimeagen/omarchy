@@ -201,3 +201,18 @@ grep -Fxq -- "-n true" "$sudo_log" || fail "omarchy-migrate did not check cached
 grep -Fxq -- "true" "$sudo_log" || fail "omarchy-migrate did not re-authenticate when update sudo expired" "$(cat "$sudo_log")"
 grep -Fxq "ran-migration" "$sudo_calls" || fail "omarchy-migrate did not run pending migration after re-auth" "$(cat "$sudo_calls")"
 pass "omarchy-migrate re-authenticates before pending migrations when update sudo expired"
+
+browser_root="$test_tmp/browser-omarchy"
+browser_home="$test_tmp/browser-home"
+browser_calls="$test_tmp/browser-calls"
+mkdir -p "$browser_root/migrations" "$browser_home"
+
+cat >"$browser_root/migrations/100-browser.sh" <<'SH'
+echo "browser=${BROWSER-unset}" >>"$TEST_CALLS"
+SH
+
+BROWSER=omarchy-launch-browser TEST_CALLS="$browser_calls" \
+  run_migrate "$browser_home" "$browser_root" >"$test_tmp/browser.out"
+grep -qx 'browser=unset' "$browser_calls" ||
+  fail "migrations run without the shell-scoped BROWSER export" "$(cat "$browser_calls")"
+pass "migration runner unsets BROWSER so migrations see the configured browser"

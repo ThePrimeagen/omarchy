@@ -16,6 +16,7 @@ mkdir -p "$test_tmp/bin" "$test_tmp/omarchy/bin"
 cat >"$test_tmp/omarchy/bin/omarchy-launch-terminal" <<STUB
 #!/bin/bash
 printf 'NO_COLOR=%s PAGER=%s GIT_PAGER=%s\n' "\${NO_COLOR-unset}" "\${PAGER-unset}" "\${GIT_PAGER-unset}" >"$test_tmp/window-env"
+printf '%s\n' "\${BROWSER-unset}" >"$test_tmp/window-browser"
 printf '%s\0' "\$@" >"$test_tmp/window-argv"
 STUB
 chmod +x "$test_tmp/omarchy/bin/omarchy-launch-terminal"
@@ -69,6 +70,13 @@ pass "omarchy-launch-tui takes an explicit --title"
 [[ $(launch) == "NO_COLOR=unset PAGER=unset GIT_PAGER=unset" ]] ||
   fail "a plain launch is unchanged" "$(cat "$test_tmp/window-env")"
 pass "what the user set for themselves stays as it is"
+
+rm -f "$test_tmp/window-browser"
+env -u BROWSER -u NO_COLOR -u PAGER -u GIT_PAGER OMARCHY_PATH="$test_tmp/omarchy" \
+  bash "$ROOT/bin/omarchy-launch-tui" --app-id=org.omarchy.test btop >/dev/null
+[[ $(cat "$test_tmp/window-browser") == "omarchy-launch-browser" ]] ||
+  fail "omarchy-launch-tui exports the BROWSER default into its terminal"
+pass "omarchy-launch-tui exports the BROWSER default"
 
 # launch-or-focus and its TUI/webapp wrappers must pass arguments without eval
 # splitting or shell-executing metacharacters such as & and $(...).
@@ -124,3 +132,61 @@ mapfile -d '' -t app_args <"$test_tmp/launch-app-argv"
 [[ ${#app_args[@]} == 2 && ${app_args[0]} == "--" && ${app_args[1]} == "app;touch $marker" ]] ||
   fail "single-arg launch-or-focus passes the pattern as one argument" "${app_args[*]}"
 pass "single-arg launch-or-focus avoids eval"
+
+# Terminal launch payloads are non-interactive, so they must get the
+# shell-scoped BROWSER default from the launcher instead of default/bash/envs.
+browser_bin="$test_tmp/browser-bin"
+browser_out="$test_tmp/browser-env"
+mkdir -p "$browser_bin"
+printf '#!/bin/bash\nexec "$@"\n' >"$browser_bin/setsid"
+cat >"$browser_bin/omarchy-launch-app" <<'STUB'
+#!/bin/bash
+while (($#)); do
+  [[ $1 == "--" ]] && { shift; break; }
+  shift
+done
+exec "$@"
+STUB
+cat >"$browser_bin/xdg-terminal-exec" <<'STUB'
+#!/bin/bash
+while (($#)); do
+  [[ $1 == "-e" ]] && { shift; break; }
+  shift
+done
+exec "$@"
+STUB
+cat >"$browser_bin/record-browser" <<'STUB'
+#!/bin/bash
+printf '%s\n' "${BROWSER-unset}" >"$OMARCHY_TEST_BROWSER_OUT"
+STUB
+printf '#!/bin/bash\nexit 0\n' >"$browser_bin/omarchy-show-logo"
+printf '#!/bin/bash\nexit 0\n' >"$browser_bin/omarchy-show-done"
+chmod +x "$browser_bin"/*
+
+run_presentation_browser() {
+  rm -f "$browser_out"
+  env "$@" OMARCHY_TEST_BROWSER_OUT="$browser_out" PATH="$browser_bin:$ROOT/bin:$PATH" \
+    bash "$ROOT/bin/omarchy-launch-floating-terminal-with-presentation" record-browser
+  cat "$browser_out"
+}
+
+[[ $(run_presentation_browser -u BROWSER) == "omarchy-launch-browser" ]] ||
+  fail "presentation terminal exports the BROWSER default" "$(cat "$browser_out" 2>/dev/null)"
+[[ $(run_presentation_browser BROWSER=) == "omarchy-launch-browser" ]] ||
+  fail "presentation terminal defaults an empty BROWSER" "$(cat "$browser_out" 2>/dev/null)"
+[[ $(run_presentation_browser BROWSER=custom-browser) == "custom-browser" ]] ||
+  fail "presentation terminal preserves an explicit BROWSER" "$(cat "$browser_out" 2>/dev/null)"
+pass "presentation terminal exports the BROWSER default into its non-interactive payload"
+
+run_terminal_browser() {
+  rm -f "$browser_out"
+  env -u BROWSER OMARCHY_TEST_BROWSER_OUT="$browser_out" PATH="$browser_bin:$ROOT/bin:$PATH" \
+    XDG_CONFIG_HOME="$test_tmp/no-config" XDG_CONFIG_DIRS="$test_tmp/no-etc" \
+    XDG_DATA_HOME="$test_tmp/no-data" XDG_DATA_DIRS="$test_tmp/no-sys" \
+    bash "$ROOT/bin/omarchy-launch-terminal" --dir="$test_tmp" -e record-browser
+  cat "$browser_out"
+}
+
+[[ $(run_terminal_browser) == "omarchy-launch-browser" ]] ||
+  fail "omarchy-launch-terminal exports the BROWSER default into its terminal" "$(cat "$browser_out" 2>/dev/null)"
+pass "omarchy-launch-terminal exports the BROWSER default"
