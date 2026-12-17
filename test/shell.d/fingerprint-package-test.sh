@@ -71,6 +71,17 @@ cat > "$scratch/bin/fprintd-verify" <<'STUB'
 echo verify >> "$CALL_LOG"
 exit "${VERIFY_STATUS:-1}"
 STUB
+# LIST_OUTPUT/LIST_STATUS: output and status; LIST_FAIL_ONCE fails once on start.
+cat > "$scratch/bin/fprintd-list" <<'STUB'
+#!/bin/bash
+echo list >> "$CALL_LOG"
+[[ -z ${LIST_OUTPUT:-} ]] || printf '%s\n' "$LIST_OUTPUT"
+if [[ -n ${LIST_FAIL_ONCE:-} && ! -e $LIST_FAIL_ONCE ]]; then
+  touch "$LIST_FAIL_ONCE"
+  exit 1
+fi
+exit "${LIST_STATUS:-0}"
+STUB
 # fprintd on D-Bus: SCAN_TYPE is the default reader's scan type and READER_NAME
 # its name; with SCAN_TYPE unset, fprintd doesn't answer. Never the host's own fprintd.
 cat > "$scratch/bin/busctl" <<'STUB'
@@ -201,6 +212,42 @@ INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_STATUS=0 VERIFY_STATUS=0 \
   grep -qF "Confirm it's you again." "$scratch/output" ||
   fail "sudo is checked again after the platform hook, before enrolling" "$(cat "$CALL_LOG")"
 pass "the platform turns its reader on before enrollment, and setup stops if it doesn't"
+
+# A saved print can't be enrolled again: a list that fails once while the daemon
+# starts is retried, then setup verifies the saved print and configures PAM.
+: > "$CALL_LOG"
+LIST_OUTPUT=$'Listing enrolled fingers:\n - #0: right-index-finger' \
+  LIST_FAIL_ONCE="$scratch/list-failed-once" \
+  INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_STATUS=1 VERIFY_STATUS=0 \
+  OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 ||
+  fail "an already-enrolled print still configures authentication" "$(cat "$scratch/output")"
+[[ $(grep -E '^(list|enroll|verify|pam apply|apply-lock)$' "$CALL_LOG") == $'list\nlist\nverify\npam apply\napply-lock' ]] ||
+  fail "an already-enrolled print skips enrollment and configures PAM" "$(cat "$CALL_LOG")"
+pass "a transient list failure is retried, and an already-enrolled print configures PAM"
+
+# If fprintd still can't list saved prints, setup warns and enrolls as before.
+: > "$CALL_LOG"
+LIST_STATUS=1 LIST_OUTPUT='Could not list enrolled fingers' \
+  INSTALLED=$'libfprint-git\nfprintd\nusbutils' ENROLL_STATUS=0 VERIFY_STATUS=0 \
+  OMARCHY_PATH="$scratch" "$setup_script" --terminal > "$scratch/output" 2>&1 ||
+  fail "a failed enrollment lookup still reaches enrollment" "$(cat "$scratch/output")"
+[[ $(grep -c '^list$' "$CALL_LOG") == 3 ]] &&
+  grep -q 'Could not check already-enrolled fingerprints' "$scratch/output" &&
+  grep -qx enroll "$CALL_LOG" ||
+  fail "a failed enrollment lookup retries, warns and enrolls" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+pass "a failed enrollment lookup retries, warns and falls back to enrollment"
+
+# The desktop helper verifies and secures an already-enrolled finger too.
+( set +e
+  source <(sed -e 's/^  (( EUID == 0 )) || fail not-root$/  :/' -e "s|^  export PATH=.*|  export PATH=$scratch/bin:$PATH|" -e "s|^  export OMARCHY_PATH=.*|  export OMARCHY_PATH=$scratch|" -e "s|/etc/pam.d/omarchy-lock-fingerprint|$TEST_LOCK_PAM|g" -e '/^mode=/,$d' "$ROOT/bin/omarchy-setup-security-fingerprint-enroll")
+  : > "$CALL_LOG"
+  PKEXEC_UID="$(id -u)" TMPDIR="$scratch" SCAN_TYPE=press INSTALLED=$'libfprint-git\nfprintd\nusbutils' \
+    ENROLL_OUTPUT='Enroll result: enroll-duplicate' ENROLL_STATUS=1 VERIFY_STATUS=0 enroll right-index-finger > "$scratch/output" 2>&1 ||
+    fail "an already-enrolled finger still secures authentication" "$(cat "$scratch/output")"
+  grep -qx done "$scratch/output" && grep -qx verify "$CALL_LOG" && grep -qx 'pam apply' "$CALL_LOG" ||
+    fail "the desktop helper verifies and secures an already-enrolled finger" "$(cat "$CALL_LOG"; cat "$scratch/output")"
+)
+pass "the desktop helper verifies and secures an already-enrolled finger"
 
 # A platform with no hook runs nothing as root for it, and one whose hook can't
 # be resolved sets up the same way, saying so: a reader its platform keeps off

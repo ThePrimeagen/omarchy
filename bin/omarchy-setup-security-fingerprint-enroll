@@ -94,7 +94,7 @@ enroll_events() {
     case ${line#Enroll result: } in
       enroll-stage-passed) (( ++stages > duplicate_check )) && emit "stage $(( stages - duplicate_check ))" ;;
       enroll-completed) emit "enrolled" ;;
-      enroll-duplicate) emit "fail duplicate" ;;
+      enroll-duplicate) ;;
       enroll-data-full) emit "fail full" ;;
       enroll-disconnected) emit "fail disconnected" ;;
       enroll-failed | enroll-unknown-error) ;;
@@ -255,7 +255,9 @@ enroll() {
     sleep 1
   done
   stop_stages_watcher
-  (( status == 0 )) || fail enroll
+  if (( status != 0 )) && ! grep -q '^Enroll result: enroll-duplicate' "$tool_output"; then
+    fail enroll
+  fi
 
   # Only a touch that didn't match is worth another try; a reader that went
   # away, or any other error, ends it there.
