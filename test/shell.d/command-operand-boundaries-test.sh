@@ -53,7 +53,13 @@ else
   [[ ${1:-} == "installed" ]]
 fi
 STUB
-chmod +x "$mock_bin/pacman"
+cat >"$mock_bin/pacman-conf" <<STUB
+#!/bin/bash
+[[ \$1 == "DBPath" ]] && printf '%s/\n' "$test_tmp/pkg-db" || printf 'core\n'
+STUB
+mkdir -p "$test_tmp/pkg-db/sync"
+touch "$test_tmp/pkg-db/sync/core.db"
+chmod +x "$mock_bin/pacman" "$mock_bin/pacman-conf"
 
 if PATH="$mock_bin:$PATH" "$ROOT/bin/omarchy-pkg-present" --help; then
   fail "pkg-present treats an option-shaped package name literally"
@@ -110,6 +116,19 @@ grep -Fx 'yay <-S> <--noconfirm> <--needed> <--> <--hookdir=/tmp/hooks>' "$packa
 grep -Fx 'pacman <-Q> <--> <--hookdir=/tmp/hooks>' "$package_calls" >/dev/null ||
   fail "pkg-aur-add verifies an option-shaped package name literally" "$(<"$package_calls")"
 pass "pkg-aur-add keeps option-shaped package names out of package-manager option parsing"
+
+rm "$test_tmp/pkg-db/sync/core.db"
+for cmd in omarchy-pkg-add omarchy-pkg-aur-add omarchy-pkg-install omarchy-pkg-aur-install; do
+  : >"$package_calls"
+  if PATH="$mock_bin:$ROOT/bin" OMARCHY_TEST_PACKAGE_CALLS="$package_calls" \
+    "$ROOT/bin/$cmd" pkg >"$test_tmp/refused.out" 2>&1; then
+    fail "$cmd must refuse to run without sync databases"
+  fi
+  grep -q 'omarchy update' "$test_tmp/refused.out" ||
+    fail "$cmd must point at omarchy update without sync databases" "$(cat "$test_tmp/refused.out")"
+  [[ ! -s $package_calls ]] || fail "$cmd must not call a package manager without sync databases"
+done
+pass "package helpers and pickers refuse to run without sync databases"
 
 cat >"$mock_bin/grep" <<'STUB'
 #!/bin/bash

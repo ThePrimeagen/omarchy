@@ -130,6 +130,7 @@ setup_fingerprint() {
 
   if omarchy-pkg-missing "${packages[@]}"; then
     echo "Installing required packages..."
+    omarchy-pkg-db-check || exit 1
     sudo pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}"
   fi
 

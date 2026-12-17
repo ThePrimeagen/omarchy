@@ -204,6 +204,7 @@ enroll() {
     packages=(fprintd usbutils)
   fi
   if omarchy-pkg-missing "${packages[@]}" >&2; then
+    omarchy-pkg-db-check || fail packages
     pacman -S --needed --noconfirm --ask 4 -- "${packages[@]}" </dev/null >&2 || fail packages
   fi
 

@@ -79,7 +79,13 @@ cat >"$add_bin/sudo" <<'EOF'
 #!/bin/bash
 exec "$@"
 EOF
-chmod +x "$add_bin/pacman" "$add_bin/sudo"
+mkdir -p "$test_tmp/pkg-db/sync"
+touch "$test_tmp/pkg-db/sync/core.db"
+cat >"$add_bin/pacman-conf" <<'EOF'
+#!/bin/bash
+[[ $1 == "DBPath" ]] && printf '%s/\n' "$TEST_TMP/pkg-db" || printf '%b\n' "${TEST_REPOS:-core}"
+EOF
+chmod +x "$add_bin/pacman" "$add_bin/sudo" "$add_bin/pacman-conf"
 
 printf 'already-installed\n' >"$test_tmp/installed"
 queue_file="$test_tmp/pkg-queue"
@@ -104,6 +110,25 @@ PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" OMARCHY_PKG_QUEUE_FILE="$qu
   fail "immediate pkg-add flushes deduplicated missing queued packages in one transaction" "$(<"$test_tmp/pkg-add-calls")"
 [[ ! -s $queue_file ]] || fail "queue file must be empty after flush"
 pass "pkg-add batches deferred packages into a single pacman transaction"
+
+# An offline-ISO install leaves only offline.db for the restored online
+# repositories; installing then points at omarchy update instead of pacman's
+# raw "target not found".
+rm -f "$test_tmp/pkg-add-calls" "$test_tmp/pkg-db/sync/core.db"
+touch "$test_tmp/pkg-db/sync/offline.db"
+if PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_REPOS=$'core\nextra' \
+  "$ROOT/bin/omarchy-pkg-add" unsynced-pkg >"$test_tmp/unsynced.out" 2>&1; then
+  fail "pkg-add must refuse to install while no configured repo has a sync database"
+fi
+grep -q 'omarchy update' "$test_tmp/unsynced.out" ||
+  fail "missing sync databases must point at omarchy update" "$(cat "$test_tmp/unsynced.out")"
+[[ ! -e $test_tmp/pkg-add-calls ]] || fail "missing sync databases must not invoke pacman -S"
+touch "$test_tmp/pkg-db/sync/core.db"
+PATH="$add_bin:$ROOT/bin:$PATH" TEST_TMP="$test_tmp" TEST_REPOS=$'core\nextra' \
+  "$ROOT/bin/omarchy-pkg-add" synced-pkg
+[[ $(<"$test_tmp/pkg-add-calls") == "-S --noconfirm --needed -- synced-pkg" ]] ||
+  fail "pkg-add installs from a present repository while another repository is unsynced" "$(<"$test_tmp/pkg-add-calls")"
+pass "pkg-add stops with omarchy update guidance until sync databases exist"
 
 policy="$ROOT/default/polkit/org.omarchy.pkg-add-curated.policy"
 # The command derives an action's id from the package it installs.
@@ -135,11 +160,14 @@ test_curated_package_routes() (
     printf '#!/bin/bash\necho "%s $*" >>"$TEST_TMP/log"\n[[ ! -e $TEST_TMP/refused ]] || exit 1\ntouch "$TEST_TMP/installed"\n' "$tool" >"$test_tmp/bin/$tool"
   done
   printf '#!/bin/bash\n[[ -e $TEST_TMP/installed ]]\n' >"$test_tmp/bin/omarchy-pkg-present"
+  mkdir -p "$test_tmp/pkg-db/sync"
+  touch "$test_tmp/pkg-db/sync/core.db"
+  printf '#!/bin/bash\nif [[ $1 == "DBPath" ]]; then printf "%%s/\\n" "$TEST_TMP/pkg-db"; else printf "core\\n"; fi\n' >"$test_tmp/bin/pacman-conf"
   # pkcheck answers 2 when the session would have to authenticate.
   printf '#!/bin/bash\necho "$2" >"$TEST_TMP/action"\n[[ -e $TEST_TMP/local ]] || exit 2\n' >"$test_tmp/bin/pkcheck"
   chmod +x "$test_tmp/bin"/*
 
-  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$PATH"
+  export TEST_TMP="$test_tmp" PATH="$test_tmp/bin:$ROOT/bin:$PATH"
   export CURATED_POLICY="$policy" CURATED_HELPER="$command"
 
   in_terminal() {
@@ -176,6 +204,15 @@ test_curated_package_routes() (
   [[ $(<"$test_tmp/log") == "pkexec /usr/bin/omarchy-pkg-add-curated claude-code" ]] ||
     fail "the machine's own terminal installs through pkexec, without a password" "$(<"$test_tmp/log")"
   pass "the machine's own terminal installs through pkexec, without a password"
+
+  rm -f "$test_tmp/log" "$test_tmp/pkg-db/sync/core.db"
+  "$command" claude-code || fail "an installed curated package must stay a no-op without sync databases"
+  rm -f "$test_tmp/installed"
+  "$command" claude-code >"$test_tmp/unsynced.out" 2>&1 && fail "a curated install must refuse without sync databases"
+  grep -q 'omarchy update' "$test_tmp/unsynced.out" ||
+    fail "a curated install must point at omarchy update without sync databases" "$(cat "$test_tmp/unsynced.out")"
+  [[ ! -e $test_tmp/log ]] || fail "a curated install must not escalate without sync databases"
+  pass "curated install is a no-op when installed and guides when databases are missing"
 )
 
 test_curated_package_routes

@@ -1,0 +1,20 @@
+#!/bin/bash
+
+# omarchy:summary=Stop package installs when pacman has no sync databases
+# omarchy:hidden=true
+
+# An offline-ISO install restores the online pacman.conf without syncing its
+# repositories, leaving only offline.db in the sync directory until the first
+# omarchy update. A package install against that state fails with "target not found".
+db_path=$(pacman-conf DBPath 2>/dev/null) || exit 0
+repos=$(pacman-conf --repo-list 2>/dev/null) || exit 0
+db_path=${db_path%/}
+
+for repo in $repos; do
+  if [[ -f "$db_path/sync/$repo.db" ]]; then
+    exit 0
+  fi
+done
+
+echo "Pacman has no sync databases for its configured repositories. Run 'omarchy update' before installing packages." >&2
+exit 1

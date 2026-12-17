@@ -3,6 +3,7 @@
 if omarchy-hw-razer; then
   # --ask 4 lets pacman replace a hand-installed openrazer-driver-dkms, which conflicts.
   if omarchy-pkg-present openrazer-driver-dkms; then
+    omarchy-pkg-db-check || exit 1
     pacman -S --noconfirm --needed --ask 4 linux-omarchy-openrazer openrazer-driver
   else
     OMARCHY_PKG_DEFER=1 omarchy-pkg-add linux-omarchy-openrazer openrazer-driver

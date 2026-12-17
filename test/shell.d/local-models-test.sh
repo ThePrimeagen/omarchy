@@ -79,6 +79,7 @@ for stub in omarchy-hw-nvidia omarchy-pkg-add omarchy-local-ai omarchy-models-la
   printf '#!/bin/bash\nprintf "%%s\\n" "%s $*" >>"%s/calls"\n' "$stub" "$wrapper_dir" >"$wrapper_dir/$stub"
 done
 printf '#!/bin/bash\nexit 1\n' >"$wrapper_dir/omarchy-hw-nvidia"
+printf '#!/bin/bash\nexit 0\n' >"$wrapper_dir/omarchy-pkg-db-check"
 # pkexec installs the packages unless its dialog is dismissed (126).
 printf '#!/bin/bash\nprintf "%%s\\n" "pkexec $*" >>"%s/calls"\nstatus=$(cat "%s/pkexec-status")\n(( status == 0 )) && touch "%s/installed"\nexit $status\n' "$wrapper_dir" "$wrapper_dir" "$wrapper_dir" >"$wrapper_dir/pkexec"
 chmod +x "$wrapper_dir"/omarchy-* "$wrapper_dir/pkexec"

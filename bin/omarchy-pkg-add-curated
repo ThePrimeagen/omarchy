@@ -37,6 +37,7 @@ if (( EUID == 0 )); then
     echo "omarchy-pkg-add-curated: '${1:-}' is not one of Omarchy's curated apps" >&2
     exit 1
   fi
+  omarchy-pkg-db-check || exit 1
   exec /usr/bin/pacman -S --noconfirm --needed -- "$1"
 fi
 
@@ -52,6 +53,7 @@ for package in "$@"; do
   # A checkout linked before the package that ships the policy has landed has
   # nothing to match yet, so it installs the way anything else does.
   elif curated "$package" && [[ -x /usr/bin/omarchy-pkg-add-curated ]]; then
+    omarchy-pkg-db-check || exit 1
     if [[ -t 0 ]] && ! preauthorized "$package"; then
       sudo /usr/bin/omarchy-pkg-add-curated "$package" || exit
     else
@@ -64,6 +66,7 @@ for package in "$@"; do
 done
 
 if (( ${#others[@]} )); then
+  omarchy-pkg-db-check || exit 1
   # With no terminal to ask in, polkit asks instead.
   if [[ -t 0 ]]; then
     omarchy-pkg-add "${others[@]}"

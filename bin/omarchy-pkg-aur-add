@@ -4,6 +4,7 @@
 # omarchy:args=<packages...>
 
 if omarchy-pkg-missing "$@"; then
+  omarchy-pkg-db-check || exit 1
   yay -S --noconfirm --needed -- "$@" || exit 1
 
   for pkg in "$@"; do

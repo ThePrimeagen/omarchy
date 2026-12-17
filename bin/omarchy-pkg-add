@@ -62,6 +62,8 @@ if (( ${#packages[@]} == 0 )); then
   exit 0
 fi
 
+omarchy-pkg-db-check || exit 1
+
 if (( EUID == 0 )); then
   pacman -S --noconfirm --needed -- "${packages[@]}" || exit 1
 else

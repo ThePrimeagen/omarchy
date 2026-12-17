@@ -528,6 +528,7 @@ aarch64_install_signed_kernel() {
     return 1
   fi
   if pacman -Q linux-omarchy-efi-signed &>/dev/null; then
+    omarchy-pkg-db-check || return 1
     sudo pacman -S --noconfirm -- linux-omarchy-efi-signed || return $?
   else
     omarchy-pkg-add linux-omarchy-efi-signed || return $?

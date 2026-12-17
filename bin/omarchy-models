@@ -38,6 +38,7 @@ if [[ ${1:-} == "use" ]]; then
     # line; pkexec's 126 is the password dialog dismissed, passed on as is.
     if omarchy-pkg-missing "${packages[@]}"; then
       echo "Installing ${packages[*]}"
+      omarchy-pkg-db-check || { echo "Error: Couldn't install ${packages[*]}"; exit 1; }
       pkexec /usr/bin/pacman -S --noconfirm --needed -- "${packages[@]}"
       status=$?
       if (( status == 126 )); then

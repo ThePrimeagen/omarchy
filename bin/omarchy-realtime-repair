@@ -188,6 +188,7 @@ repair_machine() {
   uids=" $(awk '{ printf "%s ", $1 }' <<<"$users")"
 
   if omarchy-pkg-missing rtkit; then
+    omarchy-pkg-db-check || fail "Could not install rtkit"
     sudo -n install -Dm644 /dev/null "$pending" || fail "Could not record the realtime repair"
     raise_zero_budgets 200000
 
