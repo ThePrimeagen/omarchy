@@ -70,6 +70,27 @@ done
 
 # OMARCHY_UPDATE_LOGGED stands in for the script(1) wrapper the update re-execs
 # itself under; the stubbed lock reports itself already held.
+# Every user-run update helper refuses root before touching logs, locks or state.
+root_cmd=()
+if (( EUID != 0 )); then
+  if command -v unshare >/dev/null && unshare --user --map-root-user true 2>/dev/null; then
+    root_cmd=(unshare --user --map-root-user)
+  else
+    skip "no unprivileged user namespace; skipping root refusal checks"
+  fi
+fi
+if (( EUID == 0 )) || (( ${#root_cmd[@]} > 0 )); then
+  for command in omarchy-update omarchy-migrate omarchy-channel-set omarchy-region-set; do
+    : >"$test_tmp/steps"
+    if STEP_LOG="$test_tmp/steps" "${root_cmd[@]}" "$ROOT/bin/$command" >"$test_tmp/root.out" 2>"$test_tmp/root.err"; then
+      fail "$command accepted root" "$(cat "$test_tmp/root.out" "$test_tmp/root.err")"
+    fi
+    grep -q 'not under sudo' "$test_tmp/root.err" || fail "$command root refusal has no guidance" "$(cat "$test_tmp/root.err")"
+    [[ ! -s $test_tmp/steps ]] || fail "$command root refusal ran update steps" "$(cat "$test_tmp/steps")"
+    pass "$command refuses to run as root"
+  done
+fi
+
 run_update() {
   : >"$test_tmp/steps"
   STEP_LOG="$test_tmp/steps" \

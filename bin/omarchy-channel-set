@@ -2,9 +2,13 @@
 
 # omarchy:summary=Set the Omarchy package channel.
 # omarchy:args=<stable|rc|edge|dev>
-# omarchy:requires-sudo=true
 
 set -euo pipefail
+
+if (( EUID == 0 )); then
+  echo "Error: run omarchy-channel-set as your user, not under sudo." >&2
+  exit 1
+fi
 
 # Exit on a signal even while a child survives it, so the switch never runs on.
 trap 'exit 129' HUP

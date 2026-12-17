@@ -4,9 +4,19 @@
 # omarchy:alias=omarchy up
 # omarchy:args=[-y]
 # omarchy:examples=omarchy update | omarchy update -y
-# omarchy:requires-sudo=true
 
 set -e
+
+if (( EUID == 0 )); then
+  echo "Error: run omarchy-update as your user, not under sudo." >&2
+  exit 1
+fi
+
+update_log=/tmp/omarchy-update.log
+if [[ -e $update_log && ! -w $update_log ]]; then
+  echo "Error: $update_log is not writable (left by an earlier sudo run); remove it with: sudo rm -f $update_log" >&2
+  exit 1
+fi
 
 update_stay_awake_stopped=0
 sudo_keepalive_pid=""

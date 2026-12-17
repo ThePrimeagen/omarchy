@@ -51,6 +51,10 @@ case "${1:-}" in
       echo "Refusing to use non-regular update lock: $lock_path" >&2
       exit 1
     fi
+    if [[ -e $lock_path && ! -w $lock_path ]]; then
+      echo "Error: update lock $lock_path is not writable (left by an earlier sudo run); remove it with: sudo rm -f $lock_path" >&2
+      exit 1
+    fi
     # Opening a contender must not erase the holder's diagnostic PID.
     old_umask=$(umask)
     umask 077

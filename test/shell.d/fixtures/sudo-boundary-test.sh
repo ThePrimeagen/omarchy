@@ -19,12 +19,16 @@ mkdir -p "$SUDO_TEST_ROOT/bin" "$SUDO_TEST_ROOT/mock" "$SUDO_TEST_ROOT/default"
 
 copy_boundary_file() {
   python3 - "$ROOT" "$SUDO_TEST_ROOT" "$1" <<'PY'
-import sys
+import re, sys
 from pathlib import Path
 source, target, name = map(Path,sys.argv[1:])
 p=target/name
 p.parent.mkdir(parents=True,exist_ok=True)
 s=(source/name).read_text().replace('$HOME', '$SUDO_TEST_HOME')
+if name.name in ('omarchy-update', 'omarchy-migrate', 'omarchy-channel-set', 'omarchy-region-set'):
+  # The fixture exercises the non-root path; root refusal is tested separately.
+  s, guards = re.subn(r'if \(\( EUID == 0 \)\); then\n  echo "Error: [^\n]+" >&2\n  exit 1\nfi\n\n', '', s, count=1)
+  assert guards == 1, name
 for command in ['sudo','pkexec','pacman','omarchy-pkg-missing','systemd-inhibit','setpriv','snapper']:
  s=s.replace('/usr/bin/'+command, str(target/'mock'/command))
 s=s.replace('PATH=/usr/bin:/usr/sbin:/bin:/sbin', 'PATH="'+str(target/'bin')+':/usr/bin:/usr/sbin:/bin:/sbin"')

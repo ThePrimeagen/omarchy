@@ -5,6 +5,11 @@
 
 set -euo pipefail
 
+if (( EUID == 0 )); then
+  echo "Error: run omarchy-migrate as your user, not under sudo." >&2
+  exit 1
+fi
+
 mode="run"
 
 usage() {
