@@ -312,3 +312,50 @@ for helper in omarchy-notification-send omarchy-notification-wait; do
   [[ -z $(<"$bus_env_file") ]] || fail "$helper leaves the address alone without a runtime socket" "$(<"$bus_env_file")"
   pass "$helper leaves the address alone without a runtime socket"
 done
+
+# The timeout argument is a wall-clock budget, not a probe count: a slow IPC
+# probe must not multiply the wait, and the busctl probe must carry its own
+# timeout or it can outrun the deadline by the bus default.
+wait_bin="$tmpdir/wait-bin"
+ping_log="$tmpdir/ping-log"
+wait_busctl_args="$tmpdir/wait-busctl-args"
+mkdir -p "$wait_bin"
+cat >"$wait_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$OMARCHY_TEST_PING_LOG"
+[[ -n ${FAKE_PING_DELAY:-} ]] && sleep "$FAKE_PING_DELAY"
+exit "${FAKE_PING_STATUS:-0}"
+SH
+cat >"$wait_bin/busctl" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >"$OMARCHY_TEST_WAIT_BUSCTL_ARGS"
+exit "${FAKE_BUSCTL_STATUS:-0}"
+SH
+chmod +x "$wait_bin/omarchy-shell" "$wait_bin/busctl"
+
+: >"$ping_log"
+start=$SECONDS
+FAKE_PING_DELAY=0.5 FAKE_PING_STATUS=1 \
+  OMARCHY_TEST_PING_LOG="$ping_log" PATH="$wait_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-notification-wait" 1 >/dev/null 2>&1 || true
+elapsed=$((SECONDS - start))
+pings=$(wc -l <"$ping_log")
+(( pings <= 3 && elapsed < 4 )) ||
+  fail "notification wait bounds by wall clock instead of probe count" "probes=$pings elapsed=${elapsed}s"
+pass "notification wait bounds by wall clock instead of probe count"
+
+FAKE_PING_STATUS=0 FAKE_BUSCTL_STATUS=0 \
+  OMARCHY_TEST_PING_LOG="$ping_log" OMARCHY_TEST_WAIT_BUSCTL_ARGS="$wait_busctl_args" \
+  PATH="$wait_bin:$ROOT/bin:$PATH" \
+  "$ROOT/bin/omarchy-notification-wait" 1 >/dev/null
+wait_timeout=""
+mapfile -t busctl_argv <"$wait_busctl_args"
+for ((i = 0; i < ${#busctl_argv[@]}; i++)); do
+  case ${busctl_argv[i]} in
+    --timeout=*) wait_timeout=${busctl_argv[i]#--timeout=} ;;
+    --timeout) wait_timeout=${busctl_argv[i + 1]:-} ;;
+  esac
+done
+[[ $wait_timeout == "1s" ]] ||
+  fail "notification wait bounds its busctl probe" "${busctl_argv[*]:-no args}"
+pass "notification wait bounds its busctl probe"

@@ -53,6 +53,7 @@ require_command jq
 watch_bin="$TMPDIR/watch-bin"
 watch_home="$TMPDIR/watch-home"
 NOTIFY_LOG="$TMPDIR/notify-log"
+WATCH_ERR="$TMPDIR/watch-stderr"
 JOURNAL_ENTRIES="$TMPDIR/journal-entries"
 
 mkdir -p "$watch_bin" "$watch_home"
@@ -70,7 +71,7 @@ SH
 
 cat >"$watch_bin/omarchy-notification-wait" <<'SH'
 #!/bin/bash
-exit 0
+exit "${FAKE_WAIT_STATUS:-0}"
 SH
 
 cat >"$watch_bin/omarchy-notification-send" <<'SH'
@@ -114,15 +115,16 @@ run_watch() {
   local status=0
 
   : >"$NOTIFY_LOG"
+  : >"$WATCH_ERR"
 
   OMARCHY_PATH="$ROOT" \
   PATH="$watch_bin:$ROOT/bin:$PATH" \
   JOURNAL_ENTRIES="$JOURNAL_ENTRIES" \
   NOTIFY_LOG="$NOTIFY_LOG" \
   HOME="$watch_home" \
-    "$ROOT/bin/omarchy-crash-watch" || status=$?
+    "$ROOT/bin/omarchy-crash-watch" 2>"$WATCH_ERR" || status=$?
 
-  (( status == 0 )) ||
+  (( status == 0 || status == ${ALLOW_WATCH_STATUS:-0} )) ||
     fail "the watcher exited $status rather than carrying on, so a mute takes the service down with it"
 }
 
@@ -455,6 +457,24 @@ XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
 grep -Fq "Closed an app to free memory" "$NOTIFY_LOG" ||
   fail "an OOM kill for a non-app unit falls back to generic wording" "$(cat "$NOTIFY_LOG")"
 pass "an OOM kill for a non-app unit uses generic wording"
+
+# A failed wait drops the notification; it must say so on stderr instead of
+# returning failure silently.
+reset_entries
+crash_entry nautilus /usr/bin/nautilus
+ALLOW_WATCH_STATUS=1 FAKE_WAIT_STATUS=1 run_watch
+grep -Fq "dropped crash for nautilus" "$WATCH_ERR" ||
+  fail "a dropped crash is reported on stderr" "$(cat "$WATCH_ERR")"
+! announced nautilus || fail "a failed wait does not announce the crash"
+pass "a dropped crash is reported on stderr"
+
+reset_entries
+oom_entry 'app-Hyprland-spotify-1234abcd.scope' fe6faa94e7774663a0da52717891d8ef
+ALLOW_WATCH_STATUS=1 FAKE_WAIT_STATUS=1 FAKE_AGENT= XDG_DATA_HOME="$fake_data_home" XDG_DATA_DIRS="$fake_data_home" run_watch
+grep -Fq "dropped OOM notification for spotify" "$WATCH_ERR" ||
+  fail "a dropped OOM notification is reported on stderr" "$(cat "$WATCH_ERR")"
+! grep -Fq "Out of memory" "$NOTIFY_LOG" || fail "a failed wait does not announce the OOM kill"
+pass "a dropped OOM notification is reported on stderr"
 
 # Terminal scopes launched with OOMPolicy=continue survive when the kernel
 # OOM-kills a child process; resolve xdg-terminal-exec to the configured
