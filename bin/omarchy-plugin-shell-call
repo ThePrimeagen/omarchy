@@ -1,0 +1,8 @@
+#!/bin/bash
+
+# omarchy:summary=Call omarchy-shell with patience for plugin reloads
+# omarchy:group=plugin
+# omarchy:hidden=true
+
+# Plugin reloads block the shell event loop past its 2s IPC timeout; wait longer.
+OMARCHY_SHELL_IPC_TIMEOUT="${OMARCHY_SHELL_IPC_TIMEOUT:-10s}" exec omarchy-shell "$@"

@@ -35,6 +35,15 @@ stub_dir="$TMPDIR/stubs"
 mkdir -p "$stub_dir"
 cat >"$stub_dir/omarchy-shell" <<'STUB'
 #!/bin/bash
+if [[ $* == *rescanPlugins* && ${FAKE_RESCAN_FAIL:-0} == 1 ]]; then
+  [[ ${1:-} == "-q" ]] && exit 0
+  echo "omarchy-shell is not responding" >&2
+  exit 1
+fi
+if [[ $* == *reloadPlugins* ]]; then
+  printf '%s\n' "$*" >>"$FAKE_RELOAD_LOG"
+  exit 1
+fi
 exit 0
 STUB
 chmod +x "$stub_dir/omarchy-shell"
@@ -105,6 +114,14 @@ pass "plugin add passes a relative placement to enable"
 output=$(add_placed --yes) || fail "plugin add without a placement" "$output"
 [[ ! -e $enable_log ]] || fail "plugin add --yes without a placement leaves the plugin disabled"
 pass "plugin add --yes without a placement still lands disabled"
+
+rm -rf "$placement_home" "$enable_log"
+output=$(FAKE_RESCAN_FAIL=1 HOME="$placement_home" OMARCHY_PATH="$ROOT" PATH="$placement_stubs:$ROOT/bin:$PATH" \
+  omarchy-plugin-add "$placed" --enable --yes 2>&1) ||
+  fail "plugin add still enables when rescan times out" "$output"
+[[ $(<"$enable_log") == "acme.placed" ]] ||
+  fail "plugin add skipped enable after a rescan timeout" "$(<"$enable_log")"
+pass "plugin add enables even when rescan is unresponsive"
 
 for bad in "--section nowhere" "--index first" "--before a --after b" "--section"; do
   # shellcheck disable=SC2086 # each case is a list of arguments
@@ -233,3 +250,16 @@ for good in \
     fail "plugin add did not reach git clone for a legitimate URL: $good" "$output"
 done
 pass "plugin add lets legitimate git URLs reach git clone"
+
+# --- Update --------------------------------------------------------------
+
+update_home="$TMPDIR/update-home"
+mkdir -p "$update_home/.config/omarchy/plugins"
+git clone -q "$incoming" "$update_home/.config/omarchy/plugins/acme.same"
+printf '\n' >>"$incoming/Widget.qml"
+git -C "$incoming" -c user.name=Test -c user.email=test@example.com commit -qam "Update"
+reload_log="$TMPDIR/reload-log"
+output=$(FAKE_RELOAD_LOG="$reload_log" HOME="$update_home" OMARCHY_PATH="$ROOT" PATH="$stub_dir:$ROOT/bin:$PATH" omarchy-plugin-update acme.same --yes 2>&1) ||
+  fail "plugin update fails when the shell is unresponsive" "$output"
+grep -qx -- '-q shell reloadPlugins' "$reload_log" || fail "plugin update did not quiet its reload" "$(<"$reload_log")"
+pass "plugin update updates even when the shell reload is unresponsive"

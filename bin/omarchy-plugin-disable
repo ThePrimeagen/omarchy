@@ -19,6 +19,6 @@ fi
 id="${1:-}"
 [[ -n $id ]] || fail "plugin id is required"
 
-result=$(omarchy-shell shell setPluginEnabled "$id" false)
+result=$(omarchy-plugin-shell-call shell setPluginEnabled "$id" false)
 [[ $result == "ok" ]] ||
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"

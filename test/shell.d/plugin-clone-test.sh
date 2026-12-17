@@ -11,6 +11,11 @@ CALLS="$TMPDIR/calls"
 
 cat >"$TMPDIR/bin/omarchy-shell" <<'SH'
 #!/bin/bash
+[[ -n ${FAKE_CALLS:-} ]] && printf '%s|%s\n' "${OMARCHY_SHELL_IPC_TIMEOUT:-}" "$*" >>"$FAKE_CALLS.shell"
+if [[ $* == *"listPlugins"* && ${FAKE_LIST_FAIL:-0} == 1 ]]; then exit 1; fi
+if [[ $* == *"rescanPlugins"* && ${FAKE_RESCAN_FAIL:-0} == 1 ]]; then
+  [[ ${1:-} == "-q" ]] || exit 1
+fi
 if [[ $* == *"listShellConfig"* ]]; then
   if [[ -n ${FAKE_SHELL_CONFIG:-} ]]; then
     printf '%s\n' "$FAKE_SHELL_CONFIG"
@@ -114,9 +119,23 @@ remove_output=$(HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT
   omarchy-plugin-remove tester.menu --yes)
 grep -qx 'omarchy-shell shell setPluginEnabled tester.menu false' "$CALLS" ||
   fail "removing an enabled clone does not disable it first"
+grep -qx '10s|shell setPluginEnabled tester.menu false' "$CALLS.shell" ||
+  fail "removing an enabled clone did not extend the shell IPC timeout"
 grep -q 'Restored omarchy.menu.' <<<"$remove_output" ||
   fail "removing a clone does not report its restored source"
 pass "removing an enabled clone goes through plugin disable and reports its source"
+
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  FAKE_CALLS="$CALLS" OMARCHY_TEST_ROOT="$ROOT" FAKE_LIST_FAIL=1 \
+  omarchy-plugin-remove tester.clock --yes >/dev/null ||
+  fail "remove fails when listPlugins times out"
+[[ ! -e $TMPDIR/home/.config/omarchy/plugins/tester.clock ]] || fail "remove kept the plugin after listPlugins timed out"
+pass "remove still removes a plugin when listPlugins is unresponsive"
+
+FAKE_RESCAN_FAIL=1 clone_plugin omarchy.weather >/dev/null
+grep -qx 'omarchy-plugin-enable tester.weather' "$CALLS" || fail "clone did not enable after rescan timed out"
+rm -rf "$TMPDIR/home/.config/omarchy/plugins/tester.weather"
+pass "clone enables even when rescan is unresponsive"
 
 require_command script
 mkdir -p "$TMPDIR/empty-home/.config/omarchy/plugins"

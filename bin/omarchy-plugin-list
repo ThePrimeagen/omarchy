@@ -25,7 +25,7 @@ while (( $# > 0 )); do
   shift
 done
 
-plugins=$(omarchy-shell shell listPlugins)
+plugins=$(omarchy-plugin-shell-call shell listPlugins)
 
 if [[ $json == "true" ]]; then
   printf '%s\n' "$plugins"

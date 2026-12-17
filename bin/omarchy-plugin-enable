@@ -82,7 +82,7 @@ placement=$(jq -cn \
     + (if $after == "" then {} else {after: $after} end)
   ')
 
-result=$(omarchy-shell shell enablePlugin "$id" "$placement")
+result=$(omarchy-plugin-shell-call shell enablePlugin "$id" "$placement")
 if [[ $result == "unknown" ]]; then
   fail "plugin '$id' is not known; run: omarchy-shell shell rescanPlugins"
 elif [[ $result != "ok" ]]; then
