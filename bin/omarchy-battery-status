@@ -254,14 +254,16 @@ if [[ $shell_output == "true" ]]; then
 
   # Charge limit control metadata for the power panel.
   limit_supported=0
-  if [[ $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ]]; then
-    limit_supported=1
+  if [[ $upower_threshold_supported != "no" && ( -n $sysfs_threshold_end || ! -e $battery_path/charge_control_end_threshold ) ]]; then
+    if [[ $upower_threshold_supported == "yes" || -n $sysfs_threshold_end ]]; then
+      limit_supported=1
+    fi
   fi
   printf 'limit_supported\t%s\n' "$limit_supported"
 
   if (( limit_supported == 1 )); then
     limit_mode="threshold"
-    if [[ $upower_threshold_supported == "yes" && ! -r $battery_path/charge_control_end_threshold && -z $upower_threshold_end ]]; then
+    if [[ $upower_threshold_supported == "yes" && -z $sysfs_threshold_end && -z $upower_threshold_end ]]; then
       limit_mode="firmware"
     fi
 

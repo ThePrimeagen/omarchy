@@ -287,6 +287,18 @@ once_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$h
 grep -Fx $'limit_state\tonce' <<<"$once_out" >/dev/null || fail "top-up-once marker sets limit_state=once" "$once_out"
 pass "battery status reports health, accurate limit state, and top-up-once"
 
+# UPower reports the threshold unsupported and the sysfs attribute is readable
+# but valueless (ENXIO): the power panel must not offer a dead charge limit.
+cp "$hwdb_dir/bin/upower" "$hwdb_dir/bin/upower.supported"
+sed -i 's/charge-threshold-supported:    yes/charge-threshold-supported:    no/' "$hwdb_dir/bin/upower"
+: >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+unsupported_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_supported\t0' <<<"$unsupported_out" >/dev/null || fail "battery status hides charge limit when UPower reports it unsupported" "$unsupported_out"
+! grep -q '^limit_mode'$'\t' <<<"$unsupported_out" || fail "unsupported charge limit emits no limit metadata" "$unsupported_out"
+mv "$hwdb_dir/bin/upower.supported" "$hwdb_dir/bin/upower"
+printf '100\n' >"$hwdb_dir/power/BAT1/charge_control_end_threshold"
+pass "battery status hides an unreadable sysfs threshold when UPower reports no support"
+
 # Sleep drain hook: charge-based battery (voltage_min_design), S0ix wrap guard,
 # and battery-status --shell exposure.
 mkdir -p "$hwdb_dir/suspend_stats" "$hwdb_dir/cpuidle"
