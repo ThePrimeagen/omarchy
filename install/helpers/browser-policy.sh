@@ -167,8 +167,12 @@ browser_policy_install_color() {
   [[ -d $policy_dir && ! -L $policy_dir ]] || return 0
   [[ $hex =~ ^#[0-9a-f]{6}$ ]] || return 1
 
-  tmp=$(mktemp) || return 1
+  tmp=$(mktemp -p "${policy_dir%/*}" .omarchy-color.XXXXXX) || return 1
   printf '{"BrowserThemeColor": "%s", "BrowserColorScheme": "device"}\n' "$hex" >"$tmp"
+  if ! chmod 0644 "$tmp" 2>/dev/null; then
+    rm -f "$tmp"
+    return 1
+  fi
 
   if [[ -L $dest || -d $dest ]]; then
     if ! rm -rf -- "$dest" 2>/dev/null; then
@@ -177,8 +181,7 @@ browser_policy_install_color() {
     fi
   fi
 
-  if install -m 0644 -T "$tmp" "$dest" 2>/dev/null; then
-    rm -f "$tmp"
+  if mv -Tf -- "$tmp" "$dest" 2>/dev/null; then
     return 0
   fi
 

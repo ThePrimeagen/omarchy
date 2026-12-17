@@ -49,11 +49,12 @@ if (( EUID == 0 )); then
   skip "running as root; skipping the mktemp-failure check"
 else
   chmod u+w "$write_dir"
-  export TMPDIR=$test_tmp/missing-tmp
+  mktemp() { return 1; }
   if browser_policy_install_color "$write_dir" "#dead00" 2>/dev/null; then
+    unset -f mktemp
     fail "theme colour fails when mktemp cannot create a file"
   fi
-  unset TMPDIR
+  unset -f mktemp
   grep -F '"BrowserThemeColor": "#aabbcc"' "$write_dir/color.json" >/dev/null ||
     fail "a failed mktemp leaves an existing color.json intact"
   pass "a failed mktemp does not truncate color.json"
