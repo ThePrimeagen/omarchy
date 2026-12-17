@@ -1257,6 +1257,15 @@ restore_hyprland_config_reload() {
   hyprland_config_reload_suppressed=0
 }
 
+report_legacy_hyprland_configs() {
+  local rel files=()
+  for rel in hyprland.conf monitors.conf bindings.conf input.conf looknfeel.conf envs.conf autostart.conf; do
+    [[ -f $target_home/.config/hypr/$rel ]] && files+=("~/.config/hypr/$rel")
+  done
+  ((${#files[@]})) || return 0
+  warn "Legacy Hyprland config files are no longer loaded after reboot: ${files[*]}. Port them to the matching ~/.config/hypr/*.lua files (for example monitors.conf to monitors.lua); the .conf files remain in ~/.config/hypr for reference."
+}
+
 ensure_sleep_lock_service() {
   [[ -S $target_runtime_dir/bus ]] || return 0
 
@@ -2501,6 +2510,7 @@ refresh_current_theme_after_upgrade
 # pre-reboot session can keep running safely; the reboot performs the real
 # Omarchy quattro Lua-config cutover.
 restore_hyprland_config_reload
+report_legacy_hyprland_configs
 
 upgrade_completed=1
 
