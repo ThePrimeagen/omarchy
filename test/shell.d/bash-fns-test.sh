@@ -5,11 +5,16 @@ set -euo pipefail
 source "$(dirname "$0")/base-test.sh"
 source "$ROOT/default/bash/fns/worktrees"
 source "$ROOT/default/bash/fns/rsyncing"
+source "$ROOT/default/bash/fns/ssh-port-forwarding"
 
 work=$(mktemp -d)
 watch_pid=""
+fwd_pids=()
 cleanup() {
   [[ -n $watch_pid ]] && kill "$watch_pid" 2>/dev/null || true
+  for pid in "${fwd_pids[@]}"; do
+    kill "$pid" 2>/dev/null || true
+  done
   rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -142,3 +147,60 @@ pass "rsw rejects empty, missing, and non-directory sources without starting a w
   done
 ) || fail "rsw accepts root directory paths without stripping / to empty"
 pass "rsw accepts root directory paths without stripping / to empty"
+
+spawn_fwd() {
+  bash -c 'exec -a "$1" sleep 30' _ "$1" &
+  fwd_pids+=("$!")
+}
+
+alive() {
+  local state
+  [[ -r /proc/$1/stat ]] || return 1
+  read -r _ _ state _ 2>/dev/null <"/proc/$1/stat" || return 1
+  [[ $state != Z ]]
+}
+
+# 8. dip and lip match only real ssh forwards, including wrappers and absolute paths
+port=59311
+spawn_fwd "notssh -L $port:localhost:$port"
+decoy=$!
+spawn_fwd "ssh -f -N -L $port:localhost:$port host"
+std=$!
+spawn_fwd "/usr/bin/ssh -f -N -L $port:localhost:$port host"
+abspath=$!
+spawn_fwd "ssh -L $port:localhost:$port host"
+manual=$!
+spawn_fwd "sudo ssh -f -N -L $port:localhost:$port host"
+sudo_fwd=$!
+spawn_fwd "env ssh -f -N -L $port:localhost:$port host"
+env_fwd=$!
+spawn_fwd "ssh -f -N -L $port:localhost:${port}0 host"
+prefix=$!
+sleep 0.2
+for pid in "$std" "$abspath" "$manual" "$sudo_fwd" "$env_fwd" "$prefix" "$decoy"; do
+  alive "$pid" || fail "test process stays alive before dip" "$pid"
+done
+lip_out=$(lip)
+dip "$port" >/dev/null 2>&1 || fail "dip succeeds for valid port"
+sleep 0.1
+for pid in "$std" "$abspath" "$manual" "$sudo_fwd" "$env_fwd"; do
+  alive "$pid" && fail "dip stops ssh forward" "$pid"
+done
+for pid in "$decoy" "$prefix"; do
+  alive "$pid" || fail "dip spares unrelated and prefix-port processes" "$pid"
+done
+for pid in "$std" "$abspath" "$manual" "$sudo_fwd" "$env_fwd"; do
+  grep -q "^$pid " <<<"$lip_out" || fail "lip lists ssh forward" "$lip_out"
+done
+grep -q "^$decoy " <<<"$lip_out" && fail "lip skips non-ssh decoy" "$lip_out"
+pass "dip and lip match only real ssh forwards, including wrappers and absolute paths"
+
+# 9. dip rejects invalid ports with a non-zero status without touching processes
+if dip "1|nomatch" >/dev/null 2>&1; then
+  fail "dip rejects an invalid port"
+fi
+if dip 70000 >/dev/null 2>&1; then
+  fail "dip rejects an out-of-range port"
+fi
+alive "$decoy" || fail "invalid port leaves processes untouched"
+pass "dip rejects invalid ports with a non-zero status"

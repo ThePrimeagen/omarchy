@@ -10,11 +10,18 @@ fip() {
 
 dip() {
   (( $# == 0 )) && echo "Usage: dip <port1> [port2] ..." && return 1
+  local port
   for port in "$@"; do
-    pkill -f "ssh.*-L ${port}:localhost:${port}" && echo "Stopped forwarding port $port" || echo "No forwarding on port $port"
+    if [[ ! $port =~ ^[0-9]{1,5}$ ]] || (( 10#$port < 1 || 10#$port > 65535 )); then
+      echo "Invalid port: $port" >&2
+      return 1
+    fi
+  done
+  for port in "$@"; do
+    pkill -f "^(([^ ]*/)?(sudo|doas|env|nice|nohup|setsid|timeout|stdbuf|ionice|taskset|sshpass)( [^ ]+)* )?([^ ]*/)?ssh .*-L ${port}:localhost:${port}( |$)" && echo "Stopped forwarding port $port" || echo "No forwarding on port $port"
   done
 }
 
 lip() {
-  pgrep -af "ssh.*-L [0-9]+:localhost:[0-9]+" || echo "No active forwards"
+  pgrep -af "^(([^ ]*/)?(sudo|doas|env|nice|nohup|setsid|timeout|stdbuf|ionice|taskset|sshpass)( [^ ]+)* )?([^ ]*/)?ssh .*-L [0-9]+:localhost:[0-9]+" || echo "No active forwards"
 }
