@@ -8,6 +8,15 @@ _omarchy_prioritize_agent_accounts_path() {
     p="${p%:}"
     export PATH="$dir${p:+:$p}"
   fi
+  # mise must see the dispatcher as a user PATH prefix, not part of its
+  # original PATH, or its hook-env moves direnv's paths behind /usr/bin.
+  if [[ -n ${__MISE_ORIG_PATH:-} ]]; then
+    local orig=":$__MISE_ORIG_PATH:"
+    orig="${orig//":$dir:"/:}"
+    orig="${orig#:}"
+    orig="${orig%:}"
+    export __MISE_ORIG_PATH="$orig"
+  fi
   return "$rc"
 }
 

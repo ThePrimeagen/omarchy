@@ -294,6 +294,59 @@ title_out=$(HOME="$home" TERM=xterm-256color XDG_CACHE_HOME="$init_cache" OMARCH
   fail "interactive bash PS0 emits OSC 2 title for the running program" "$title_out"
 pass "interactive bash sets OSC 2 terminal title via PS0"
 
+# mise hook-env keeps user additions before __MISE_ORIG_PATH ahead of the original
+# PATH. If the account dispatchers are reordered into the original PATH, direnv's
+# project bin is classified as appending after /usr/bin on the next directory change.
+direnv_mise_bin="$tmpdir/direnv-mise-bin"
+direnv_home="$tmpdir/direnv-home"
+mkdir -p "$direnv_mise_bin" "$direnv_home"
+cat >"$direnv_mise_bin/mise" <<'SH'
+#!/bin/bash
+if [[ $1 == "activate" ]]; then
+  printf "export __MISE_ORIG_PATH='%s'\n" "$PATH"
+  printf "export PATH='%s:%s'\n" "$OMARCHY_TEST_MISE_TOOL_BIN" "$PATH"
+  cat <<'EOF'
+_mise_hook() {
+  eval "$(mise hook-env -s bash "$@")"
+}
+_mise_hook --force
+EOF
+elif [[ $1 == "hook-env" ]]; then
+  pre=()
+  post=()
+  post_user=()
+  seen=0
+  rest="$PATH"
+  while [[ -n $rest ]]; do
+    entry=${rest%%:*}
+    if [[ $rest == *:* ]]; then rest=${rest#*:}; else rest=""; fi
+    case ":$__MISE_ORIG_PATH:" in
+      *":$entry:"*) seen=1; post+=("$entry"); continue ;;
+    esac
+    [[ $entry == "$OMARCHY_TEST_MISE_TOOL_BIN" ]] && continue
+    if (( seen )); then post_user+=("$entry"); else pre+=("$entry"); fi
+  done
+  new=("${pre[@]}" "$OMARCHY_TEST_MISE_TOOL_BIN" "${post[@]}" "${post_user[@]}")
+  IFS=:
+  printf "export PATH='%s'\n" "${new[*]}"
+fi
+SH
+chmod +x "$direnv_mise_bin/mise"
+direnv_path=$(HOME="$direnv_home" TERM=dumb XDG_CACHE_HOME="$tmpdir/direnv-cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_MISE_TOOL_BIN="$tmpdir/mise-tool/bin" \
+  PATH="$direnv_home/.local/state/omarchy/agent-accounts/bin:$direnv_mise_bin:/usr/bin" \
+  bash --norc -c '
+    source "$OMARCHY_PATH/default/bash/init"
+    export PATH="$1/project/bin:$PATH"
+    _mise_hook
+    _mise_hook
+    printf "%s" "$PATH"
+  ' bash "$tmpdir" 2>/dev/null)
+direnv_expected="$direnv_home/.local/state/omarchy/agent-accounts/bin:$tmpdir/project/bin:$tmpdir/mise-tool/bin:$direnv_mise_bin:/usr/bin"
+[[ $direnv_path == "$direnv_expected" ]] ||
+  fail "mise hooks keep direnv project paths ahead of /usr/bin with account dispatchers first" "$direnv_path"
+pass "mise hooks keep direnv project paths ahead of /usr/bin with account dispatchers first"
+
 # zoxide add runs asynchronously so directory changes do not block the prompt or leave shell jobs
 zoxide_async_bin="$tmpdir/zoxide-async-bin"
 zoxide_async_cache="$tmpdir/zoxide-async-cache"
