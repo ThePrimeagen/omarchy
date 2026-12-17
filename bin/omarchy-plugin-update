@@ -55,7 +55,7 @@ update_one() {
     if omarchy-cmd-present delta; then
       git -C "$dir" diff HEAD FETCH_HEAD | delta --paging=never
     else
-      git -C "$dir" diff HEAD FETCH_HEAD
+      git -C "$dir" --no-pager diff HEAD FETCH_HEAD
     fi
     echo
     confirm "Update $id?" || {
