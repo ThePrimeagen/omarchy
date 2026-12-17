@@ -16,6 +16,7 @@ cat >"$mock_bin/systemd-run" <<'SH'
 #!/bin/bash
 
 printf 'systemd-run %s\n' "$*" >>"$CALL_LOG"
+[[ ${REQUIRE_USER_BUS:-false} == "true" && -z ${DBUS_SESSION_BUS_ADDRESS:-} && -z ${XDG_RUNTIME_DIR:-} ]] && exit 39
 [[ ${FAIL_SYSTEMD_RUN:-false} == "true" ]] && exit 1
 forwarded=()
 while [[ $1 == --* ]]; do
@@ -142,6 +143,11 @@ for action in reboot logout; do
   fi
   pass "$action waits outside the launching terminal and delays its OSD"
 done
+
+: >"$call_log"
+env -u DBUS_SESSION_BUS_ADDRESS -u XDG_RUNTIME_DIR REQUIRE_USER_BUS=true \
+  "$ROOT/bin/omarchy-system" reboot || fail "reboot schedules without a session bus environment"
+pass "reboot finds the user manager without a session bus environment"
 
 run_power_command shutdown || fail "shutdown service is scheduled"
 grep -q '^systemd-run --user --collect --quiet --property=Type=exec --property=RuntimeMaxSec=30s .* shutdown --execute$' "$CALL_LOG" || fail "shutdown uses a bounded service outside the launching terminal"
