@@ -15,6 +15,7 @@ for command in omarchy-pkg-add omarchy-pkg-aur-add; do
   cat >"$mock_bin/$command" <<'SH'
 #!/bin/bash
 printf 'pkg:%s\n' "$*" >>"$OMARCHY_TEST_LOG"
+[[ ${OMARCHY_TEST_PKG_FAIL:-} == "$*" ]] && exit 1
 exit "${OMARCHY_TEST_PKG_STATUS:-0}"
 SH
 done
@@ -116,6 +117,32 @@ pass "generic installer does not launch after package installation failure"
 run_presentation() {
   bash -c "sleep() { :; }; $(<"$OMARCHY_TEST_PRESENTATION")"
 }
+
+bash "$ROOT/bin/omarchy-install-and-launch" "Example App" "alpha beta" "Disk Usage" "gamma delta"
+presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
+[[ $presentation_command == *'omarchy-pkg-add-curated alpha beta && (setsid omarchy-launch-app -- gtk-launch Disk\ Usage >/dev/null 2>&1 &) && { omarchy-pkg-add-curated gamma delta || echo '*'; }'* ]] ||
+  fail "generic installer tries optional packages separately after the app" "$presentation_command"
+: >"$OMARCHY_TEST_LOG"
+run_presentation
+grep -Fxq 'pkg:alpha beta' "$OMARCHY_TEST_LOG" &&
+  grep -Fxq 'pkg:gamma delta' "$OMARCHY_TEST_LOG" ||
+  fail "generic installer runs both required and optional package installs" "$(<"$OMARCHY_TEST_LOG")"
+wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
+  fail "generic installer launches the app before optional packages"
+pass "generic installer installs optional packages separately after launching"
+
+: >"$OMARCHY_TEST_LOG"
+if ! OMARCHY_TEST_PKG_FAIL='gamma delta' run_presentation >"$test_tmp/optional-fail.out" 2>&1; then
+  fail "generic installer keeps the app installed when an optional package fails"
+fi
+grep -Fxq 'pkg:alpha beta' "$OMARCHY_TEST_LOG" &&
+  grep -Fxq 'pkg:gamma delta' "$OMARCHY_TEST_LOG" ||
+  fail "generic installer still attempts optional packages when they fail" "$(<"$OMARCHY_TEST_LOG")"
+wait_for_launch 'launch:omarchy-launch-app -- gtk-launch Disk Usage' ||
+  fail "generic installer launches even when optional packages fail"
+grep -Fq 'Optional packages could not be installed: gamma delta.' "$test_tmp/optional-fail.out" ||
+  fail "generic installer explains a failed optional package install"
+pass "generic installer treats optional package failure as non-fatal"
 
 bash "$ROOT/bin/omarchy-install-app" "LM Studio" "lmstudio-bin"
 presentation_command=$(<"$OMARCHY_TEST_PRESENTATION")
