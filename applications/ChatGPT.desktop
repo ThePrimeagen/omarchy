@@ -1,6 +1,6 @@
 [Desktop Entry]
 Version=1.0
-Name=ChatGPT
+Name=ChatGPT Web
 Exec=omarchy-launch-webapp https://chatgpt.com
 StartupWMClass=chrome-chatgpt.com__-Default
 Terminal=false

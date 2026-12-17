@@ -74,4 +74,10 @@ assertEqual(acronymMatches[0], 'Google Contacts', 'short acronym matching still 
 
 const directMatches = search.sortedEntries(entries, 'obs').map(row => search.entryName(row.entry))
 assertEqual(directMatches[0], 'OBS Studio', 'direct app-name matching still works')
+
+const chatgptDesktop = { name: 'ChatGPT', id: 'chatgpt-desktop', genericName: '', comment: '', keywords: [] }
+const chatgptWeb = { name: 'ChatGPT', id: 'ChatGPT', genericName: '', comment: '', keywords: [] }
+const forward = search.sortedEntries([chatgptDesktop, chatgptWeb], 'chatgpt')
+const reversed = search.sortedEntries([chatgptWeb, chatgptDesktop], 'chatgpt')
+assertEqual(forward[0].entry.id, reversed[0].entry.id, 'same-name entries sort by desktop id regardless of input order')
 JS

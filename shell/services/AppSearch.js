@@ -106,7 +106,13 @@ function sortedEntries(values, query, hiddenCallback) {
     if (!name) continue
     var score = fuzzyScore(entry, q)
     if (score < 0) continue
-    rows.push({ entry: entry, score: score, key: entrySortKey(entry), name: name.toLowerCase() })
+    rows.push({
+      entry: entry,
+      score: score,
+      key: entrySortKey(entry),
+      name: name.toLowerCase(),
+      id: String((entry && entry.id) || "").toLowerCase()
+    })
   }
 
   rows.sort(function(a, b) {
@@ -115,6 +121,8 @@ function sortedEntries(values, query, hiddenCallback) {
     if (a.key > b.key) return 1
     if (a.name < b.name) return -1
     if (a.name > b.name) return 1
+    if (a.id < b.id) return -1
+    if (a.id > b.id) return 1
     return 0
   })
 
