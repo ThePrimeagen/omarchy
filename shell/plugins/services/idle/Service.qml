@@ -133,6 +133,7 @@ Item {
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
 
+    if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
 
     root.idledThisCycle = false
@@ -154,7 +155,6 @@ Item {
 
   function userReturned() {
     // Input the screensaver never sees (a bound media key, a touchscreen) still means the user is back.
-    if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
     cancelIdleCycle("activity")
   }
 
@@ -260,7 +260,6 @@ Item {
   onAppInhibitedChanged: {
     if (appInhibited) {
       if (screensaverProcess.running) screensaverProcess.running = false
-      if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
       cancelIdleCycle("app-inhibit")
     } else {
       Qt.callLater(root.handleIdleChanged)
