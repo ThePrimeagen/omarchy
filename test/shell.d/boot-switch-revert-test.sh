@@ -241,6 +241,20 @@ for mounts in "" "ext4 /dev/vda1" $'autofs systemd-1\nvfat /dev/vda1'; do
 done
 pass "preflight skips the GPT check when the ESP is not a single vfat mount"
 
+# A pre-package omarchy_hooks.conf names btrfs-overlayfs, which only
+# limine-mkinitcpio-hook provides and the switch removes: preflight refuses to
+# switch while the effective HOOKS still ask for it.
+out=$(run 'problems=()
+  effective_hooks() { echo " base udev btrfs-overlayfs "; }
+  check_mkinitcpio_hooks
+  printf "%s\n" "${problems[@]}"')
+grep -Fq "btrfs-overlayfs" <<<"$out" || fail "preflight refuses a stale omarchy_hooks.conf needing btrfs-overlayfs" "$out"
+[[ -z $(run 'problems=()
+  effective_hooks() { echo " base udev omarchy-restore "; }
+  check_mkinitcpio_hooks
+  printf "%s\n" "${problems[@]}"') ]] || fail "preflight accepts a current hooks baseline"
+pass "preflight refuses to remove limine-mkinitcpio-hook while HOOKS still asks for btrfs-overlayfs"
+
 # The boot store's fstab entry copies the root's, naming @omarchy-boot; a
 # subvolid= the root's carries would select the root instead, so it goes.
 for root_options in subvolid=256,subvol=/@ rw,subvolid=256,subvol=/@,compress=zstd subvol=@,subvolid=256 rw,subvol=/@; do

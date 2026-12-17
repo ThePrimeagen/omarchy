@@ -339,6 +339,7 @@ preflight() {
   if ! grep -q 'omarchy-restore' /etc/mkinitcpio.conf.d/00-omarchy-hooks.conf 2>/dev/null; then
     problem "This Omarchy version's initramfs hooks aren't installed yet. Run omarchy update first."
   fi
+  check_mkinitcpio_hooks
 
   # Room for a boot image per kernel plus staging copies on the ESP, and the
   # stored images on the root.
@@ -408,6 +409,25 @@ check_cmdline() {
   out=$(awk '/^#/ { next } { printf "%s ", $0 }' <<<"$base" | tr -s ' ' | sed 's/^ //; s/ $//')
   cmdline_equivalent "$out" "$effective" ||
     problem "Limine's command line doesn't match its config files:"$'\n'"  Limine: $effective"$'\n'"  config: $out"
+}
+
+# The effective HOOKS, read the way mkinitcpio reads them: mkinitcpio.conf
+# followed by every drop-in in name order. An older installer-written
+# omarchy_hooks.conf sorts after 00-omarchy-hooks.conf and replaces its
+# baseline, so a stale hook it names is the one mkinitcpio will try to use.
+effective_hooks() {
+  bash -c 'source <(cat -- /etc/mkinitcpio.conf /etc/mkinitcpio.conf.d/*.conf 2>/dev/null) && echo " ${HOOKS[*]} "' 2>/dev/null || true
+}
+
+# btrfs-overlayfs came from limine-mkinitcpio-hook, which the switch removes.
+# A pre-package omarchy_hooks.conf still asks for it, so every later initramfs
+# build would fail; stop before switching instead of leaving the machine so.
+check_mkinitcpio_hooks() {
+  local hooks
+  hooks=$(effective_hooks)
+  if [[ $hooks == *" btrfs-overlayfs "* ]]; then
+    problem "A stale /etc/mkinitcpio.conf.d/omarchy_hooks.conf still asks for the btrfs-overlayfs hook, which only limine-mkinitcpio-hook provides and the switch removes. Replace it with the packaged omarchy_hooks.conf.pacnew (or drop that hook) before switching."
+  fi
 }
 
 # --- staging --------------------------------------------------------------------
