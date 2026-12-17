@@ -71,10 +71,22 @@ monitor_may_have_ddc() {
   return 0
 }
 
+# All-in-one desktops wire their built-in panel to a DisplayPort connector, so
+# the output name does not mark it internal. A lone DP display with a kernel
+# backlight can only be that panel, so DDC failure falls back to the backlight.
+monitor_is_panel_without_ddc() {
+  [[ $monitor == DP-* ]] || return 1
+
+  local monitors
+  monitors="$(hyprctl monitors all -j 2>/dev/null)" || return 1
+  jq -e --arg monitor "$monitor" 'length == 1 and .[0].name == $monitor' <<<"$monitors" >/dev/null 2>&1 || return 1
+  omarchy-hw-display >/dev/null 2>&1
+}
+
 # The kernel backlight is the built-in panel's, so an external monitor without
-# DDC fails rather than dimming the panel.
+# DDC fails rather than dimming the panel, unless it is a lone DP panel.
 use_backlight_display() {
-  [[ -z $monitor ]] || monitor_is_internal
+  [[ -z $monitor ]] || monitor_is_internal || monitor_is_panel_without_ddc
 }
 
 if (( $# == 0 )); then
@@ -82,8 +94,11 @@ if (( $# == 0 )); then
     omarchy-brightness-display-apple
     exit
   elif use_ddc_display; then
-    omarchy-brightness-display-ddc "$monitor"
-    exit
+    if omarchy-brightness-display-ddc "$monitor"; then
+      exit
+    elif ! monitor_is_panel_without_ddc; then
+      exit 1
+    fi
   elif ! use_backlight_display; then
     exit 1
   fi
@@ -121,7 +136,7 @@ if use_apple_display; then
   else
     omarchy-brightness-display-apple "$step"
   fi
-elif use_ddc_display; then
+elif use_ddc_display && { ! monitor_is_panel_without_ddc || omarchy-brightness-display-ddc "$monitor" >/dev/null 2>&1; }; then
   brightness="$(omarchy-brightness-display-ddc "$monitor" "$step")" || exit 1
   (( no_osd )) || omarchy-osd -i brightness -p "$brightness"
 elif ! use_backlight_display; then

@@ -48,7 +48,15 @@ EOF
 elif [[ $* == *" getvcp 10 "* ]]; then
   [[ ${DDC_READ_FAIL:-0} == "1" ]] && exit 1
   printf 'VCP 10 C %s %s\n' "${DDC_CURRENT:-40}" "${DDC_MAXIMUM:-80}"
+elif [[ $* == *" setvcp 10 "* ]]; then
+  [[ ${DDC_WRITE_FAIL:-0} == "1" ]] && exit 1
+  exit 0
 fi
+SH
+
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+printf '[]\n'
 SH
 
 chmod +x "$mock_bin"/*
@@ -220,3 +228,52 @@ for conf in "" "ddc-require-connector-ddc extra" "ddc-future"; do
 done
 rm -f "$platform_root/displays.conf"
 pass "every external monitor is probed without the directive"
+
+# A lone DisplayPort panel with a kernel backlight and no answering DDC is an
+# all-in-one's built-in display and falls back to the backlight.
+cat >"$mock_bin/hyprctl" <<'SH'
+#!/bin/bash
+printf '%s\n' '[{"name":"DP-1","focused":true,"make":"Apple Computer Inc","model":"iMac"}]'
+SH
+chmod +x "$mock_bin/hyprctl"
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
+: >"$call_log"
+brightness=$(DDC_READ_FAIL=1 run_brightness --monitor DP-1)
+(( brightness == 40 )) || fail "a lone DP panel without DDC uses the kernel backlight" "actual: $brightness"
+grep -F 'brightnessctl -d mock_backlight -m' "$call_log" >/dev/null || fail "a lone DP panel reads brightnessctl"
+pass "a lone DP panel without DDC uses the kernel backlight"
+
+: >"$call_log"
+DDC_READ_FAIL=1 run_brightness --no-osd --monitor DP-1 +5% || fail "a lone DP panel without DDC adjusts the kernel backlight"
+grep -F 'brightnessctl -d mock_backlight -m set 45%' "$call_log" >/dev/null || \
+  fail "a lone DP panel steps the kernel backlight"
+pass "a lone DP panel without DDC adjusts the kernel backlight"
+
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
+: >"$call_log"
+if DDC_WRITE_FAIL=1 run_brightness --no-osd --monitor DP-1 25% >/dev/null 2>&1; then
+  fail "a failed DDC write on a lone DP panel is reported"
+fi
+if grep -q '^brightnessctl ' "$call_log"; then
+  fail "a failed DDC write does not fall back to the kernel backlight"
+fi
+pass "a failed DDC write on a lone DP panel does not fall back"
+
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
+: >"$call_log"
+brightness=$(run_brightness --monitor DP-1)
+(( brightness == 50 )) || fail "a lone DP panel that answers DDC uses DDC" "actual: $brightness"
+if grep -q '^brightnessctl ' "$call_log"; then
+  fail "a lone DP panel that answers DDC does not use brightnessctl"
+fi
+pass "a lone DP panel that answers DDC uses DDC"
+
+# A platform whose display driver has no DDC channel still routes a lone DP
+# panel to its kernel backlight.
+mkdir -p "$test_tmp/drm/card2-DP-1"
+printf 'ddc-require-connector-ddc\n' >"$platform_root/displays.conf"
+rm -f "$runtime_dir/omarchy-brightness-display-ddc/"*
+brightness=$(run_brightness --monitor DP-1)
+rm -f "$platform_root/displays.conf"
+(( brightness == 40 )) || fail "a lone DP panel on a platform without DDC uses the kernel backlight" "actual: $brightness"
+pass "a lone DP panel on a platform without DDC uses the kernel backlight"
