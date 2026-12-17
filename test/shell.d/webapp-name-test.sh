@@ -8,10 +8,15 @@ tmp_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir"' EXIT
 mkdir -p "$tmp_dir/bin" "$tmp_dir/home"
 
-for stub in gtk-update-icon-cache update-desktop-database omarchy-notification-send; do
+for stub in gtk-update-icon-cache update-desktop-database; do
   printf '#!/bin/bash\n:\n' >"$tmp_dir/bin/$stub"
   chmod +x "$tmp_dir/bin/$stub"
 done
+cat >"$tmp_dir/bin/omarchy-notification-send" <<'STUB'
+#!/bin/bash
+printf '%s\n' "$*" >>"$HOME/.notify.log"
+STUB
+chmod +x "$tmp_dir/bin/omarchy-notification-send"
 
 run_install() {
   HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
@@ -119,8 +124,10 @@ pass "webapp remove reaches a nested legacy launcher"
 
 # Removing by name on a machine with no applications directory yet must stay
 # quiet: omarchy-remove-gaming-xbox-cloud calls it without hiding stderr.
-noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
-  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null)
+if noise=$(HOME="$tmp_dir/empty" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false \
+  "$ROOT/bin/omarchy-webapp-remove" "Xbox Cloud Gaming" 2>&1 >/dev/null); then
+  fail "webapp remove refuses a name with no applications directory"
+fi
 [[ -n $noise ]] &&
   fail "webapp remove stays quiet with no applications directory" "$noise"
 pass "webapp remove stays quiet when there is no applications directory"
@@ -133,6 +140,54 @@ fi
 [[ -f "$tmp_dir/home/.local/share/victim.desktop" ]] ||
   fail "webapp remove does not delete files outside the applications directory"
 pass "webapp remove rejects path traversal names"
+
+# A name the index does not hold must not rebuild a path and delete an ordinary
+# launcher that happens to share the name, nor its icons or notify.
+printf '[Desktop Entry]\nName=Foot\nExec=foot\nType=Application\n' >"$apps_dir/foot.desktop"
+cp "$apps_dir/foot.desktop" "$apps_dir/btop.desktop"
+mkdir -p "$icons_dir" "$tmp_dir/home/.local/share/applications/icons"
+touch "$icons_dir/foot.png" "$icons_dir/btop.png" "$tmp_dir/home/.local/share/applications/icons/foot.png"
+remove_env=(env HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" OMARCHY_REMOVE_NOTIFY=true)
+if webapp_err=$("${remove_env[@]}" "$ROOT/bin/omarchy-webapp-remove" foot 2>&1); then
+  fail "webapp remove refuses a name that is not an indexed web app"
+fi
+[[ $webapp_err == *"No web app named foot."* ]] || fail "webapp remove explains the refusal" "$webapp_err"
+if tui_err=$("${remove_env[@]}" "$ROOT/bin/omarchy-tui-remove" btop 2>&1); then
+  fail "tui remove refuses a name that is not an indexed TUI"
+fi
+[[ $tui_err == *"No TUI named btop."* ]] || fail "tui remove explains the refusal" "$tui_err"
+[[ -f "$apps_dir/foot.desktop" && -f "$apps_dir/btop.desktop" ]] || fail "removal keeps ordinary launchers with the same name"
+[[ -f "$icons_dir/foot.png" && -f "$icons_dir/btop.png" && -f "$tmp_dir/home/.local/share/applications/icons/foot.png" ]] || fail "removal keeps same-named icons"
+[[ ! -e "$tmp_dir/home/.notify.log" ]] || fail "refused removal sends no notification" "$(cat "$tmp_dir/home/.notify.log")"
+
+# A dangling symlink is still an ordinary launcher, not an indexed web app or TUI.
+ln -s "$tmp_dir/missing.desktop" "$apps_dir/dangling.desktop"
+touch "$icons_dir/dangling.png"
+"${remove_env[@]}" "$ROOT/bin/omarchy-webapp-remove" dangling >/dev/null 2>&1 && fail "webapp remove refuses a dangling-symlink launcher"
+"${remove_env[@]}" "$ROOT/bin/omarchy-tui-remove" dangling >/dev/null 2>&1 && fail "tui remove refuses a dangling-symlink launcher"
+[[ -L "$apps_dir/dangling.desktop" && -f "$icons_dir/dangling.png" ]] || fail "removal keeps a dangling-symlink launcher and icon"
+pass "webapp and tui remove refuse unindexed names and keep launchers, icons, and notifications"
+
+# Custom-exec launchers from omarchy-webapp-install, like OpenClaw, still carry
+# the URL window class and remain removable with their icon.
+printf 'png' >"$tmp_dir/openclaw.png"
+run_install OpenClaw "http://127.0.0.1:18789" "$tmp_dir/openclaw.png" omarchy-launch-openclaw >/dev/null
+[[ -f "$apps_dir/OpenClaw.desktop" ]] || fail "webapp install writes a custom-exec launcher"
+run_remove OpenClaw >/dev/null
+[[ ! -e "$apps_dir/OpenClaw.desktop" && ! -e "$icons_dir/openclaw.png" ]] || fail "webapp remove deletes a custom-exec launcher and its icon"
+pass "webapp remove deletes a custom-exec OpenClaw launcher and its icon"
+
+# Sibling removers still succeed when apps are absent, skip non-webapp files,
+# and reach legacy nested launchers.
+printf '[Desktop Entry]\nName=Xbox Cloud Gaming\nExec=xbox\nType=Application\n' >"$apps_dir/Xbox Cloud Gaming.desktop"
+env HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-remove-gaming-xbox-cloud" >/dev/null 2>&1 || fail "Xbox Cloud Gaming removal succeeds when the web app is absent"
+[[ -f "$apps_dir/Xbox Cloud Gaming.desktop" ]] || fail "Xbox Cloud Gaming removal keeps a non-webapp same-named launcher"
+printf '[Desktop Entry]\nName=Microsoft Teams\nExec=teams\nType=Application\n' >"$apps_dir/Microsoft Teams.desktop"
+mkdir -p "$apps_dir/legacy"
+printf '[Desktop Entry]\nName=Microsoft Outlook\nExec=omarchy-launch-webapp https://outlook.office.com/mail/\nType=Application\n' >"$apps_dir/legacy/Microsoft Outlook.desktop"
+env HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$ROOT/bin:$PATH" OMARCHY_REMOVE_NOTIFY=false "$ROOT/bin/omarchy-remove-service-microsoft" >/dev/null || fail "Microsoft removal succeeds when most apps are absent"
+[[ -f "$apps_dir/Microsoft Teams.desktop" && ! -e "$apps_dir/legacy/Microsoft Outlook.desktop" ]] || fail "Microsoft removal keeps non-webapp files and removes nested legacy launchers"
+pass "sibling removers tolerate absent apps and preserve unrelated launchers"
 
 # TUI install/remove enforce the same name validation and desktop escaping.
 if HOME="$tmp_dir/home" PATH="$tmp_dir/bin:$PATH" \
