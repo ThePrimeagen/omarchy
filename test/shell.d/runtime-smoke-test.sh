@@ -185,6 +185,51 @@ Item {
 }
 QML
 
+# A hybrid service+bar-widget and a bar-widget-only plugin exercise listPlugins:
+# the hybrid is enabled by its plugins[] entry without a bar slot, while the
+# widget-only plugin is disabled off the bar despite its plugins[] record.
+hybrid_widget_id="acme.hybrid-widget"
+hybrid_widget_dir="$SCRATCH_HOME/.config/omarchy/plugins/$hybrid_widget_id"
+bar_widget_only_id="acme.widget-only"
+bar_widget_only_dir="$SCRATCH_HOME/.config/omarchy/plugins/$bar_widget_only_id"
+mkdir -p "$hybrid_widget_dir" "$bar_widget_only_dir"
+cat >"$hybrid_widget_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$hybrid_widget_id",
+  "name": "Hybrid Widget",
+  "version": "1.0.0",
+  "kinds": ["service", "bar-widget"],
+  "entryPoints": {"service": "Service.qml", "barWidget": "Widget.qml"}
+}
+JSON
+cat >"$hybrid_widget_dir/Service.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  IpcHandler {
+    target: "acme-hybrid-widget"
+    function ping(): string { return "alive" }
+  }
+}
+QML
+cat >"$hybrid_widget_dir/Widget.qml" <<'QML'
+import QtQuick
+Item {}
+QML
+cat >"$bar_widget_only_dir/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$bar_widget_only_id",
+  "name": "Widget Only",
+  "version": "1.0.0",
+  "kinds": ["bar-widget"],
+  "entryPoints": {"barWidget": "Widget.qml"}
+}
+JSON
+cp "$hybrid_widget_dir/Widget.qml" "$bar_widget_only_dir/Widget.qml"
+
 review_bar_id="acme.review-bar"
 review_bar_dir="$SCRATCH_HOME/.config/omarchy/plugins/$review_bar_id"
 mkdir -p "$review_bar_dir"
@@ -447,6 +492,38 @@ pass "installed plugin changes reload without an explicit rescan"
 scratch_ipc_quiet shell hide omarchy.emojis >/dev/null
 scratch_ipc_quiet shell setPluginEnabled "$hot_reload_id" false >/dev/null
 pass "shell IPC routes built-in ids to enabled clones"
+
+config="$SCRATCH_HOME/.config/omarchy/shell.json"
+jq --arg h "$hybrid_widget_id" --arg w "$bar_widget_only_id" \
+  '.plugins = ((.plugins // []) | map(select(.id != $h and .id != $w)) + [{"id": $h}, {"id": $w}])' \
+  "$config" >"$config.tmp" && mv "$config.tmp" "$config"
+plugin_list=""
+for _ in {1..80}; do
+  plugin_list=$(scratch_ipc shell listPlugins 2>/dev/null || true)
+  if jq -e --arg h "$hybrid_widget_id" --arg w "$bar_widget_only_id" '
+    ([.[] | select(.id == $h) | .enabled] == [true]) and
+    ([.[] | select(.id == $w) | .enabled] == [false])
+  ' <<<"$plugin_list" >/dev/null 2>&1; then
+    break
+  fi
+  kill -0 "$SCRATCH_PID" 2>/dev/null || fail_with_log "test shell exited while listing plugin enabled state"
+  sleep 0.1
+done
+jq -e --arg h "$hybrid_widget_id" --arg w "$bar_widget_only_id" '
+  ([.[] | select(.id == $h) | .enabled] == [true]) and
+  ([.[] | select(.id == $w) | .enabled] == [false])
+' <<<"$plugin_list" >/dev/null || {
+  printf 'Plugins after enabling hybrid widget:\n%s\n' "$plugin_list" | jq . >&2
+  fail_with_log "listPlugins reports a hybrid service+bar-widget from plugins[] enabled and a widget-only plugin off the bar disabled"
+}
+pinged=""
+for _ in {1..80}; do
+  pinged=$(scratch_ipc acme-hybrid-widget ping 2>/dev/null || true)
+  [[ $pinged == alive ]] && break
+  sleep 0.1
+done
+[[ $pinged == alive ]] || fail_with_log "service+bar-widget fixture service is running"
+pass "listPlugins follows service plugins[] entries for hybrid widgets and bar slots for widget-only plugins"
 
 shell_config=$(scratch_ipc shell listShellConfig)
 jq -e '
