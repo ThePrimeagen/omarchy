@@ -2,7 +2,12 @@
 
 # omarchy:summary=Toggle single-window square aspect ratio.
 
+hint=
+case $(omarchy-hyprland-workspace-layout-current) in
+  scrolling|floating) hint=$(omarchy-i18n window.squareNoEffect) ;;
+esac
+
 case $(omarchy-hyprland-toggle single-window-aspect-ratio) in
-  on) omarchy-notification-send -g  "$(omarchy-i18n window.squareOn)" ;;
-  off) omarchy-notification-send -g  "$(omarchy-i18n window.squareOff)" ;;
+  on) omarchy-notification-send -g  "$(omarchy-i18n window.squareOn)" "$hint" ;;
+  off) omarchy-notification-send -g  "$(omarchy-i18n window.squareOff)" "$hint" ;;
 esac

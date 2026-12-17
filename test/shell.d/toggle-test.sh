@@ -218,3 +218,43 @@ for cmd in \
   assert_toggle_rejected "$cmd" "Usage: $cmd" --help bogus
 done
 pass "argument-less toggle commands handle help and reject bogus arguments without changing state"
+
+# Square aspect is a global tiled option: scrolling and floating workspaces
+# ignore it, so the notification has to say so there.
+square_home="$TMPDIR/square-home"
+square_bin="$TMPDIR/square-bin"
+square_log="$TMPDIR/square-notification.log"
+square_caveat=$(jq -r '."window.squareNoEffect"' "$ROOT/default/i18n/en/cli.json")
+mkdir -p "$square_home" "$square_bin"
+cat >"$square_bin/hyprctl" <<'SH'
+#!/bin/bash
+if [[ $1 == activeworkspace ]]; then
+  printf '{"id":3,"tiledLayout":"%s"}\n' "${HYPRCTL_TILED_LAYOUT:-dwindle}"
+fi
+SH
+cat >"$square_bin/omarchy-notification-send" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >>"$SQUARE_NOTIFICATION_LOG"
+SH
+chmod +x "$square_bin"/*
+square_toggle() {
+  : >"$square_log"
+  env HOME="$square_home" XDG_STATE_HOME="$square_home/.local/state" \
+    HYPRCTL_TILED_LAYOUT="$1" SQUARE_NOTIFICATION_LOG="$square_log" \
+    PATH="$square_bin:$ROOT/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-single-square-aspect-toggle"
+}
+square_toggle dwindle
+! grep -Fq -- "$square_caveat" "$square_log" || fail "dwindle gets no square aspect caveat" "$(cat "$square_log")"
+[[ -f $square_home/.local/state/omarchy/toggles/hypr/single-window-aspect-ratio.lua ]] ||
+  fail "the square aspect flag turns on globally"
+square_toggle scrolling
+grep -Fq -- "$square_caveat" "$square_log" ||
+  fail "scrolling says square aspect has no effect" "$(cat "$square_log")"
+[[ ! -e $square_home/.local/state/omarchy/toggles/hypr/single-window-aspect-ratio.lua ]] ||
+  fail "the square aspect flag turns off globally"
+mkdir -p "$square_home/.local/state/omarchy/workspace-layouts"
+printf 'o.workspace_mode({ workspace = "3", mode = "floating" })\n' >"$square_home/.local/state/omarchy/workspace-layouts/3.lua"
+square_toggle dwindle
+grep -Fq -- "$square_caveat" "$square_log" ||
+  fail "floating says square aspect has no effect" "$(cat "$square_log")"
+pass "square aspect notification says when the workspace layout ignores it"

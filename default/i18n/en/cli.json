@@ -650,6 +650,7 @@
   "window.restoreWidthHint": "Restore using Super + Home on this workspace.",
   "window.saveWidthHint": "Use Super + Alt + Home to save one for this workspace.",
   "window.savedWidth": "Saved width for %1 on workspace %2",
+  "window.squareNoEffect": "Has no effect on scrolling or floating workspaces like this one.",
   "window.squareOff": "Disable single-window square aspect ratio",
   "window.squareOn": "Enable single-window square aspect ratio",
   "window.tiled": "Window tiled",
