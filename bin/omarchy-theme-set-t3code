@@ -64,7 +64,8 @@ fi
 # T3 Code watches this file and retints every connected client on change, so
 # the write has to be atomic: a half-written file would read as invalid. A
 # theme that ships its own t3code.json may carry CSS of its own; it goes after
-# Omarchy's chrome so its rules win.
+# Omarchy's chrome so its rules win. -T so a directory at the theme path is an
+# error rather than a destination that swallows the temporary file.
 mkdir -p "$(dirname "$T3CODE_THEME_PATH")"
 tmp=$(mktemp "$T3CODE_THEME_PATH.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
@@ -74,4 +75,4 @@ jq --arg css "$css" '
   else .css = $css + "\n" + .css
   end
 ' <<<"$palette" >"$tmp"
-mv "$tmp" "$T3CODE_THEME_PATH"
+mv -fT -- "$tmp" "$T3CODE_THEME_PATH"
