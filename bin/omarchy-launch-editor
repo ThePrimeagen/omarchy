@@ -33,24 +33,29 @@ if [[ $terminal == "true" || -z ${WAYLAND_DISPLAY:-} ]] && [[ " $terminal_editor
   editor="vi"
 fi
 
+# Callers such as visudo already end their options with `--`, so keep their
+# separator rather than adding a second one.
+separator=(--)
+[[ ${1:-} == -- ]] && separator=()
+
 case "${editor##*/}" in
 plain)
   # Plain runs until its window closes, so $EDITOR (git commit, sudoedit)
   # waits for it inline.
   if [[ $inline == "true" ]]; then
-    exec "$editor" -- "$@"
+    exec "$editor" "${separator[@]}" "$@"
   else
-    exec setsid omarchy-launch-app -- "$editor" -- "$@"
+    exec setsid omarchy-launch-app -- "$editor" "${separator[@]}" "$@"
   fi
   ;;
 nvim | vim | vi | nano | micro | hx | helix | fresh)
   if [[ $inline == "true" ]]; then
-    exec "$editor" -- "$@"
+    exec "$editor" "${separator[@]}" "$@"
   else
-    exec omarchy-launch-tui "$editor" -- "$@"
+    exec omarchy-launch-tui "$editor" "${separator[@]}" "$@"
   fi
   ;;
 *)
-  exec setsid omarchy-launch-app -- "$editor" -- "$@"
+  exec setsid omarchy-launch-app -- "$editor" "${separator[@]}" "$@"
   ;;
 esac

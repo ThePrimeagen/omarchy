@@ -183,6 +183,14 @@ editor_argv=$(<"$editor_calls")
   fail "launch-editor separates an option-shaped path from editor options" "$editor_argv"
 pass "launch-editor separates an option-shaped path from editor options"
 
+HOME="$fake_home" PATH="$mock_bin:$ROOT/bin:$PATH" OMARCHY_TEST_EDITOR_CALLS="$editor_calls" \
+  "$ROOT/bin/omarchy-launch-editor" --inline -- /etc/sudoers.tmp
+
+editor_argv=$(<"$editor_calls")
+[[ $editor_argv == $'<-->\n</etc/sudoers.tmp>' ]] ||
+  fail "launch-editor keeps a separator the caller already passed" "$editor_argv"
+pass "launch-editor keeps a separator the caller already passed"
+
 cat >"$mock_bin/omarchy-launch-tui" <<'STUB'
 #!/bin/bash
 
