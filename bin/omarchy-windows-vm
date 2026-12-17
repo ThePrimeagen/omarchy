@@ -1193,19 +1193,6 @@ install_windows() {
   echo "Installing Windows VM dependencies..."
   omarchy-pkg-add freerdp openbsd-netcat gum
 
-  mkdir -p "$HOME/.local/share/applications"
-
-  cat <<EOF | tee "$HOME/.local/share/applications/windows-vm.desktop" >/dev/null
-[Desktop Entry]
-Name=Windows
-Comment=Start Windows VM via Docker and connect with RDP
-Exec=omarchy-launch-app -- omarchy-windows-vm launch
-Icon=windows
-Terminal=false
-Type=Application
-Categories=System;Virtualization;
-EOF
-
   # Get system resources
   TOTAL_RAM=$(free -h | awk 'NR==2 {print $2}')
   TOTAL_RAM_GB=$(awk 'NR==1 {printf "%d", $2/1024/1024}' /proc/meminfo)
@@ -1362,6 +1349,19 @@ EOF
     echo "   - Port already in use: check if another VM is running"
     exit 1
   fi
+
+  mkdir -p "$HOME/.local/share/applications"
+
+  cat <<EOF | tee "$HOME/.local/share/applications/windows-vm.desktop" >/dev/null
+[Desktop Entry]
+Name=Windows
+Comment=Start Windows VM via Docker and connect with RDP
+Exec=omarchy-launch-app -- omarchy-windows-vm launch
+Icon=windows
+Terminal=false
+Type=Application
+Categories=System;Virtualization;
+EOF
 
   echo ""
   echo "Windows VM is starting up!"
