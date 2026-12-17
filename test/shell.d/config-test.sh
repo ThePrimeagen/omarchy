@@ -401,6 +401,31 @@ if command -v magick >/dev/null; then
   pass "a clear bar picks a legible theme color or requests a soft mist over the wallpaper"
 fi
 
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.indicators alwaysShow true
+grep -Fqx 'shell setBarWidget omarchy.indicators alwaysShow true {}' \
+  "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls"
+pass "bar set stores a manifest boolean as a JSON boolean"
+
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.indicators alwaysShow yes 2>/dev/null; then
+  fail "bar set accepted a non-boolean value for a manifest boolean"
+fi
+pass "bar set rejects a non-boolean value for a manifest boolean"
+
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.agents refreshIntervalSec 300
+grep -Fqx 'shell setBarWidget omarchy.agents refreshIntervalSec 300 {}' \
+  "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls"
+pass "bar set stores a manifest integer as a JSON number"
+
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.indicators items '["Dnd","Reminder"]'
+grep -Fqx 'shell setBarWidget omarchy.indicators items ["Dnd","Reminder"] {}' \
+  "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls"
+pass "bar set stores a manifest multiselect as a JSON array"
+
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.indicators items Dnd 2>/dev/null; then
+  fail "bar set accepted a non-array value for a manifest multiselect"
+fi
+pass "bar set rejects a non-array value for a manifest multiselect"
+
 HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" omarchy-bar set omarchy.bluetooth enabled false --json
 grep -Fqx 'shell setBarWidget omarchy.bluetooth enabled false {}' \
   "$TMPDIR/home/.local/state/omarchy/shell-ipc-calls"

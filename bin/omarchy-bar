@@ -307,6 +307,14 @@ bar_widget_default_section() {
   ' <<<"$catalog"
 }
 
+bar_widget_setting_type() {
+  local catalog
+  catalog=$(omarchy-plugin-catalog 2>/dev/null) || return 0
+  jq -r --arg id "$1" --arg key "$2" '
+    first(.[] | select(.id == $id) | .barWidget.schema[]? | select(.key == $key) | .type) // ""
+  ' <<<"$catalog"
+}
+
 # Asks the shell to place a widget, waiting out one still coming up. Answers 0
 # with the reply in PUT_RESULT, 1 when there was no definitive answer to act
 # on (no shell, or one that never settled). A 1 is carried on from: the caller
@@ -449,7 +457,32 @@ cmd_set() {
     value_json=$(jq -cn --argjson value "$value" '$value') ||
       fail "invalid JSON value: $value"
   else
-    value_json=$(jq -cn --arg value "$value" '$value')
+    case $(bar_widget_setting_type "$id" "$key") in
+      boolean)
+        [[ $value == "true" || $value == "false" ]] ||
+          fail "$key must be true or false"
+        value_json="$value"
+        ;;
+      integer)
+        [[ $value =~ ^-?[0-9]+$ ]] || fail "$key must be an integer"
+        value_json=$(jq -cn --argjson value "$value" '$value') ||
+          fail "$key is not a valid integer"
+        ;;
+      number)
+        [[ $value =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || fail "$key must be a number"
+        value_json=$(jq -cn --argjson value "$value" '$value') ||
+          fail "$key is not a valid number"
+        ;;
+      multiselect)
+        jq -en --argjson value "$value" '
+          ($value | type) == "array" and all($value[]; type == "string")
+        ' >/dev/null 2>&1 || fail "$key must be a JSON array of strings"
+        value_json=$(jq -cn --argjson value "$value" '$value')
+        ;;
+      *)
+        value_json=$(jq -cn --arg value "$value" '$value')
+        ;;
+    esac
   fi
 
   local result

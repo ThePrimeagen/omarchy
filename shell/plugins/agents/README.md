@@ -406,10 +406,10 @@ top-level keys can be set with
 | `syncFileName` | `<hostname>.json` | This machine's snapshot file |
 | `syncDeviceId` | hostname | Stable device name inside the snapshot |
 
-Numbers need `--json`, or they land in `shell.json` as strings:
+Numbers can be passed bare, or with `--json`:
 
 ```bash
-omarchy bar set omarchy.agents refreshIntervalSec 300 --json
+omarchy bar set omarchy.agents refreshIntervalSec 300
 omarchy bar set omarchy.agents syncDir '~/Sync/agent-usage'
 ```
 
