@@ -9,6 +9,12 @@ code="${1:-0}"
 # it is the only test that means anything.
 : 2>/dev/null <>/dev/tty || exit 0
 
+tty_settings=$(stty -g </dev/tty 2>/dev/null)
+if [[ -n $tty_settings ]]; then
+  trap 'stty "$tty_settings" </dev/tty 2>/dev/null' EXIT
+  stty -icanon -echo min 1 time 0 </dev/tty 2>/dev/null
+fi
+
 # gum 2.0 no longer lets a spun command read the terminal, so the wait has to
 # happen here. Its own query replies are still queued on the tty; drop those or
 # they answer the keypress for the user.
