@@ -324,7 +324,11 @@ def dotenv(path):
   """A .env file's variables, as dotenv reads them: KEY=value lines, an
   `export ` prefix, quotes and a trailing # comment dropped."""
   values = {}
+  # Only regular files: opening a FIFO blocks a background collector and
+  # triggers mounts such as 1Password's ~/.env pipe.
   try:
+    if not path.is_file():
+      return values
     text = path.read_text(encoding="utf-8", errors="replace")
   except (OSError, ValueError):
     return values
