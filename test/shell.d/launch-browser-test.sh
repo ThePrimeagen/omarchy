@@ -289,6 +289,21 @@ grep -F -- '-- google-chrome-stable --app=https://example.test/app' "$launch_log
   fail "a web app falls back to Chrome over Chromium" "$(cat "$launch_log" 2>/dev/null)"
 pass "web app launcher falls back to Chrome, then Chromium, when the default is not Chromium-based"
 
+# Ardia is Chromium-based and accepts --app, so a web app must launch in it.
+cat >"$XDG_DATA_DIRS/applications/ardia.desktop" <<'EOF'
+[Desktop Entry]
+Exec=ardia %U
+EOF
+cp "$mock_bin/chromium" "$mock_bin/ardia"
+cat >"$XDG_CONFIG_HOME/mimeapps.list" <<'EOF'
+[Default Applications]
+x-scheme-handler/http=ardia.desktop
+EOF
+launch_webapp
+grep -F -- '-- ardia --app=https://example.test/app' "$launch_log" >/dev/null ||
+  fail "a web app launches in Ardia" "$(cat "$launch_log" 2>/dev/null)"
+pass "web app launcher recognizes Ardia as Chromium-based"
+
 # An update restarts the hidden browser only while none of its windows, web
 # apps included, are open, and leaves it alone when they can't be listed.
 cat >"$mock_bin/systemctl" <<'SH'
