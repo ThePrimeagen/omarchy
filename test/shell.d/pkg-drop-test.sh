@@ -54,6 +54,32 @@ if PATH="$mock_path:$PATH" TEST_TMP="$test_tmp" TEST_REMOVE_STATUS=1 \
 fi
 pass "package removal propagates transaction failures"
 
+# Recursive removal must keep Omarchy's own packages explicit so pacman does not
+# drop them as dependencies of the package being removed.
+protect_bin="$test_tmp/pkg-drop-protect-bin"
+mkdir -p "$protect_bin"
+cat >"$protect_bin/pacman" <<'EOF'
+#!/bin/bash
+if [[ $1 == "-Qq" ]]; then
+  printf '%s\n' exact-package omarchy omarchy-settings
+elif [[ $1 == "-Qqd" ]]; then
+  printf '%s\n' omarchy omarchy-settings
+elif [[ $1 == "-D" ]]; then
+  printf '%s\n' "$*" >>"$TEST_TMP/protect-calls"
+fi
+EOF
+cat >"$protect_bin/sudo" <<'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >>"$TEST_TMP/protect-calls"
+EOF
+chmod +x "$protect_bin/pacman" "$protect_bin/sudo"
+
+PATH="$protect_bin:$PATH" TEST_TMP="$test_tmp" \
+  "$ROOT/bin/omarchy-pkg-drop" exact-package
+[[ $(<"$test_tmp/protect-calls") == $'pacman -D --asexplicit omarchy omarchy-settings\npacman -Rns --noconfirm exact-package' ]] ||
+  fail "recursive removal must keep Omarchy core packages explicit first" "$(<"$test_tmp/protect-calls")"
+pass "recursive removal keeps Omarchy core packages explicit"
+
 # omarchy-pkg-add queues packages when OMARCHY_PKG_DEFER=1 with a queue file,
 # skips already-installed queued packages on flush, and folds queued packages
 # into the next immediate install.

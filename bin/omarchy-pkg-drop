@@ -27,6 +27,23 @@ for pkg in "$@"; do
 done
 
 if (( ${#installed[@]} > 0 )); then
+  # A recursive removal must never take Omarchy's own packages out as
+  # dependencies of the package being dropped.
+  mapfile -t core_packages < <(pacman -Qqd omarchy omarchy-settings omarchy-dev omarchy-settings-dev 2>/dev/null)
+  if (( ${#core_packages[@]} > 0 )); then
+    if (( EUID == 0 )); then
+      pacman -D --asexplicit "${core_packages[@]}" || {
+        echo "Unable to keep Omarchy core packages explicit; no packages were removed." >&2
+        exit 1
+      }
+    else
+      sudo pacman -D --asexplicit "${core_packages[@]}" || {
+        echo "Unable to keep Omarchy core packages explicit; no packages were removed." >&2
+        exit 1
+      }
+    fi
+  fi
+
   if (( EUID == 0 )); then
     pacman -Rns --noconfirm "${installed[@]}"
   else
