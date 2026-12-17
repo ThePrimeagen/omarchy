@@ -362,7 +362,7 @@ QtObject {
         delete target.after
       }
     }
-    if (setEnabled(id, true, target)) return ""
+    if (setEnabled(id, true, target, true)) return ""
     return lastEnableError || "unknown"
   }
 
@@ -503,7 +503,7 @@ QtObject {
     setCloneShouldRestoreSource(config, cloneId, false)
   }
 
-  function setEnabled(id, value, placement) {
+  function setEnabled(id, value, placement, widgetOnly) {
     var key = Util.canonicalWidgetId(String(id))
     lastEnableError = ""
     if (!shellConfigMutator) {
@@ -543,13 +543,14 @@ QtObject {
       }
 
       if (isBarOption) {
-        if (value) {
+        // bar put places the plugin's own widget and leaves the active bar alone.
+        if (value && !(widgetOnly && isBarWidget)) {
           config.bar.id = key
-        } else if (Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
+        } else if (!value && Util.canonicalWidgetId(String(config.bar.id || "")) === key) {
           if (clonedFrom && clonedFrom !== "omarchy.bar") config.bar.id = clonedFrom
           else delete config.bar.id
         }
-        return
+        if (!value || !widgetOnly || !isBarWidget) return
       }
 
       var isFirstParty = manifest && manifest.__isFirstParty

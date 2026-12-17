@@ -114,6 +114,7 @@ ShellRoot {
     localBar.omarchy = { clonedFrom: "omarchy.bar" }
     scan += block("thirdparty", "/third/local-bar", localBar)
     scan += block("thirdparty", "/third/bar", manifest("third.bar", ["bar"], { bar: "Bar.qml" }))
+    scan += block("thirdparty", "/third/dual", manifest("third.dual", ["bar", "bar-widget"], { bar: "Bar.qml", barWidget: "Widget.qml" }, { defaultSection: "left" }))
     var localFutureAuth = manifest("local.future-auth", ["service"], { service: "Service.qml" })
     localFutureAuth.omarchy = { clonedFrom: "omarchy.future-auth" }
     scan += block("thirdparty", "/third/local-future-auth", localFutureAuth)
@@ -156,6 +157,7 @@ ShellRoot {
       "third.bar",
       "third.begin-widget",
       "third.center-widget",
+      "third.dual",
       "third.hybrid-widget",
       "third.legacy-center",
       "third.panel",
@@ -195,6 +197,15 @@ ShellRoot {
     registry.setEnabled("third.bar", false)
     root.assertTrue(root.config.bar.id === undefined, "disabling active bar options resets to built-in")
     root.assertTrue(registry.isEnabled("omarchy.bar"), "built-in bar option returns after reset")
+
+    root.config = { version: 1, bar: { id: "third.bar", layout: { left: [], center: [], right: [] } }, plugins: [] }
+    root.assertEqual(registry.putBarWidget("third.dual", { section: "left" }), "", "put places a dual-kind plugin's widget")
+    root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.dual" }], "put inserts the dual-kind plugin's own widget")
+    root.assertEqual(root.config.bar.id, "third.bar", "put leaves another active bar alone for a dual-kind plugin")
+    root.config = { version: 1, bar: { layout: { left: [], center: [], right: [] } }, plugins: [] }
+    root.assertEqual(registry.putBarWidget("third.dual", { section: "left" }), "", "put places a dual-kind plugin from the built-in bar")
+    root.assertDeepEqual(root.config.bar.layout.left, [{ id: "third.dual" }], "put inserts the dual-kind plugin's widget from the built-in bar")
+    root.assertTrue(root.config.bar.id === undefined, "put leaves the built-in bar active for a dual-kind plugin")
 
     registry.setEnabled("third.panel", true)
     root.assertDeepEqual(root.config.plugins, [{ id: "third.panel" }], "enabling third-party panels writes plugins array")
