@@ -6,6 +6,11 @@
 # Run by omarchy-browser-prewarm.service. The launchers hand each new window to
 # a running browser over its singleton socket in tens of milliseconds, where
 # starting one takes hundreds.
+#
+# Opt-in: a hidden browser holds the default profile open with its startup
+# options fixed, blocking any later launch that needs different ones (such as
+# remote debugging) while no window is open.
+omarchy-toggle-enabled browser-prewarm || exit 0
 
 default_browser=$(omarchy-cmd-default-browser)
 

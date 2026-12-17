@@ -1,0 +1,23 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle keeping the default browser running hidden for instant launch
+
+if (( $# == 1 )) && [[ $1 == "-h" || $1 == "--help" ]]; then
+  echo "Usage: omarchy-toggle-browser-prewarm"
+  exit 0
+fi
+
+if (( $# > 0 )); then
+  echo "Usage: omarchy-toggle-browser-prewarm" >&2
+  exit 1
+fi
+
+omarchy-toggle browser-prewarm
+
+if omarchy-toggle-enabled browser-prewarm; then
+  systemctl --user start omarchy-browser-prewarm.service
+  echo "Browser prewarm enabled"
+else
+  systemctl --user stop omarchy-browser-prewarm.service
+  echo "Browser prewarm disabled"
+fi
