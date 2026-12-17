@@ -267,6 +267,10 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
     fi
   fi
 
+  # Hex may be upgraded here after the service restart pass. A failed restart
+  # (no user bus, another session) must not skip boot verification.
+  omarchy-update-restart-hex || true
+
   # A hidden browser would otherwise run the version it started with until logout.
   # Optional too: a browser slow to close must not skip boot verification.
   omarchy-restart-browser --quiet || true

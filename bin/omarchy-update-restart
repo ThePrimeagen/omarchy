@@ -67,6 +67,10 @@ if [[ $mode != "--reboot-only" ]]; then
     fi
   done
 
+  # Optional tools such as Hex are replaced after this phase starts; catch one
+  # whose running process still has the binary an earlier package step replaced.
+  omarchy-update-restart-hex || true
+
   # Updates routinely replace the shell's QML, and a stale process can lazy-load
   # new files into old code. A restart failure (locked session, ssh, TTY) only
   # prints its reason: the next update or login gets a fresh shell anyway.

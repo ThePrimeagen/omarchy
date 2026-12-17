@@ -1,0 +1,15 @@
+#!/bin/bash
+
+# omarchy:summary=Restart Hex when an update replaced its running binary
+# omarchy:hidden=true
+
+# hex-bin may be replaced by system or AUR packages after the service restart
+# pass. Pacman does not restart a user service whose unit file did not change,
+# and the new hex command refuses the process running the replaced binary.
+
+systemctl --user is-active --quiet hex.service 2>/dev/null || exit 0
+pid=$(systemctl --user show --property=MainPID --value hex.service 2>/dev/null)
+if [[ -n $pid && $pid != "0" && $(readlink "/proc/$pid/exe" 2>/dev/null) == *" (deleted)" ]]; then
+  echo "$(omarchy-i18n update.restartingService Hex)"
+  systemctl --user try-restart hex.service
+fi

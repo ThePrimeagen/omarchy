@@ -33,6 +33,7 @@ steps=(
   omarchy-restart-shell
   omarchy-hook
   omarchy-update-aur-pkgs
+  omarchy-update-restart-hex
   omarchy-restart-browser
   omarchy-update-mise
   omarchy-update-orphan-pkgs
@@ -111,6 +112,7 @@ expected_steps() {
     omarchy-update-mise \
     omarchy-update-aur-pkgs:--pending \
     omarchy-update-aur-pkgs \
+    omarchy-update-restart-hex \
     omarchy-restart-browser \
     omarchy-update-boot \
     omarchy-update-stay-awake \
@@ -179,7 +181,7 @@ pass "an update restarts the shell before migrating only when migrations are pen
 if FAILING_STEP=omarchy-update-system-pkgs run_update -y; then
   fail "an update whose packages did not upgrade passes for a whole one"
 fi
-for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-aur-pkgs omarchy-update-restart; do
+for step in omarchy-migrate omarchy-restart-shell omarchy-hook omarchy-update-aur-pkgs omarchy-update-restart-hex omarchy-update-restart; do
   if grep -q "^$step " "$test_tmp/steps"; then
     fail "a blocked package upgrade still runs $step"
   fi
@@ -235,6 +237,10 @@ cat >"$restart_bin/gum" <<'SH'
 printf '%s\n' "$*" >>"$RESTART_PROMPTS"
 exit 1
 SH
+cat >"$restart_bin/omarchy-update-restart-hex" <<'SH'
+#!/bin/bash
+exit 0
+SH
 chmod +x "$restart_bin"/*
 
 : >"$test_tmp/restart-prompts"
@@ -251,9 +257,9 @@ pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 restart_with_marker="$test_tmp/restart-with-marker"
 sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-restart" >"$restart_with_marker"
 sudo true
-STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=0 bash "$restart_with_marker" --services-only >/dev/null
+STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=0 PATH="$restart_bin:$ROOT/bin:$PATH" bash "$restart_with_marker" --services-only >/dev/null
 [[ ! -e $test_tmp/first-update ]] || fail "a standalone service restart marks the system updated"
-STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=1 bash "$restart_with_marker" --services-only >/dev/null
+STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=1 PATH="$restart_bin:$ROOT/bin:$PATH" bash "$restart_with_marker" --services-only >/dev/null
 [[ -f $test_tmp/first-update ]] || fail "the post-upgrade service phase leaves no shared completion marker"
 pass "only the update's service restart phase records first-update completion"
 

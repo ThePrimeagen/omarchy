@@ -68,6 +68,7 @@ for command in \
   omarchy-update-apple-graphics \
   omarchy-migrate \
   omarchy-update-aur-pkgs \
+  omarchy-update-restart-hex \
   omarchy-restart-browser \
   omarchy-update-mise \
   omarchy-update-orphan-pkgs \
