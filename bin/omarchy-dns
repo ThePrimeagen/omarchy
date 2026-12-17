@@ -177,6 +177,34 @@ networkmanager_dns_connection() {
   esac
 }
 
+# Profiles whose method is shared, disabled or link-local reject dns settings,
+# so each address family is only touched when its method can carry DNS.
+dns_method_allows_dns() {
+  case "$1" in
+    auto|dhcp|manual) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+modify_connection_dns() {
+  local uuid="$1" ipv4_dns="$2" ipv6_dns="$3" ignore_auto="$4"
+  local ipv4_method ipv6_method
+  local -a args=()
+
+  ipv4_method=$(nmcli -g ipv4.method connection show "$uuid")
+  ipv6_method=$(nmcli -g ipv6.method connection show "$uuid")
+
+  if dns_method_allows_dns "$ipv4_method"; then
+    args+=(ipv4.ignore-auto-dns "$ignore_auto" ipv4.dns "$ipv4_dns")
+  fi
+  if dns_method_allows_dns "$ipv6_method"; then
+    args+=(ipv6.ignore-auto-dns "$ignore_auto" ipv6.dns "$ipv6_dns")
+  fi
+  (( ${#args[@]} )) || return 0
+
+  nmcli connection modify "$uuid" "${args[@]}" >/dev/null
+}
+
 set_connection_dns() {
   local uuid type
   local ipv4_dns="${1:-}"
@@ -186,12 +214,7 @@ set_connection_dns() {
     [[ -n $uuid ]] || continue
     networkmanager_dns_connection "$type" || continue
 
-    nmcli connection modify "$uuid" \
-      ipv4.ignore-auto-dns yes \
-      ipv4.dns "$ipv4_dns" \
-      ipv6.ignore-auto-dns yes \
-      ipv6.dns "$ipv6_dns" \
-      >/dev/null
+    modify_connection_dns "$uuid" "$ipv4_dns" "$ipv6_dns" yes
   done < <(nmcli -t -f UUID,TYPE connection show)
 }
 
@@ -202,12 +225,7 @@ clear_connection_dns() {
     [[ -n $uuid ]] || continue
     networkmanager_dns_connection "$type" || continue
 
-    nmcli connection modify "$uuid" \
-      ipv4.ignore-auto-dns no \
-      ipv4.dns "" \
-      ipv6.ignore-auto-dns no \
-      ipv6.dns "" \
-      >/dev/null
+    modify_connection_dns "$uuid" "" "" no
   done < <(nmcli -t -f UUID,TYPE connection show)
 }
 
