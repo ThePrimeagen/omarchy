@@ -129,6 +129,9 @@ source_info=$(omarchy-plugin-catalog | jq -r --arg id "$source_id" '
 IFS=$'\t' read -r source_dir source_manifest source_name <<<"$source_info"
 
 new_id="${USER:-$(id -un)}.${source_id#omarchy.}"
+# omarchy.* ids are reserved for first-party plugins, so a user named omarchy
+# would otherwise get a clone the registry rejects.
+[[ $new_id != omarchy.* ]] || new_id="user.$new_id"
 display_name="My $source_name"
 target_dir="$PLUGINS_DIR/$new_id"
 [[ ! -e $target_dir && ! -L $target_dir ]] || fail "$target_dir already exists"

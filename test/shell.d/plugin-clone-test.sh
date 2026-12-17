@@ -49,7 +49,7 @@ clone_plugin() {
       }
     }
   }'
-  HOME="$TMPDIR/home" USER=tester OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
+  HOME="$TMPDIR/home" USER="${CLONE_USER:-tester}" OMARCHY_PATH="$ROOT" PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
     FAKE_CALLS="$CALLS" OMARCHY_TEST_ROOT="$ROOT" \
     FAKE_SHELL_CONFIG="${FAKE_CLONE_CONFIG:-$default_config}" \
     omarchy-plugin-clone "$@"
@@ -165,6 +165,13 @@ grep -qx "fake-editor $TMPDIR/home/.config/omarchy/plugins/tester.weather" "$CAL
   fail "clone --edit does not open the clone in EDITOR"
 pass "clone --edit opens the clone in EDITOR"
 rm -rf "$TMPDIR/home/.config/omarchy/plugins/tester.weather"
+
+CLONE_USER=omarchy clone_plugin omarchy.clock >/dev/null
+omarchy_clock="$TMPDIR/home/.config/omarchy/plugins/user.omarchy.clock"
+jq -e '.id == "user.omarchy.clock" and .omarchy.clonedFrom == "omarchy.clock"' \
+  "$omarchy_clock/manifest.json" >/dev/null ||
+  fail "clone under a user named omarchy uses the reserved namespace"
+pass "clone avoids the reserved omarchy namespace"
 
 mkdir -p "$TMPDIR/home/.config/omarchy/plugins/acme.example"
 cat >"$TMPDIR/home/.config/omarchy/plugins/acme.example/manifest.json" <<'JSON'
