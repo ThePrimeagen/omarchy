@@ -161,7 +161,7 @@ cmd_background() {
 
 cmd_defaults() {
   (( $# == 0 )) || fail "defaults does not take arguments"
-  commit "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
+  commit --reset "$NORMALIZE | .dock = \$defaults[0].dock" --slurpfile defaults "$DEFAULTS_FILE"
   sync_glass
 }
 

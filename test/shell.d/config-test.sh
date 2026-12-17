@@ -516,3 +516,63 @@ jq -e '
 ' "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null
 [[ -f $TMPDIR/home/.local/state/omarchy/restart-shell-called ]] || fail "shell refresh restarts shell"
 pass "shell refresh places optional service widgets when services are available"
+
+# An existing empty shell.json is left alone instead of being replaced with defaults.
+: >"$TMPDIR/home/.config/omarchy/shell.json"
+if HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$mock_path" omarchy-bar position top 2>/dev/null; then
+  fail "bar position overwrote an empty shell.json"
+fi
+[[ ! -s $TMPDIR/home/.config/omarchy/shell.json ]] || fail "an empty shell.json is left empty"
+pass "bar writes leave an empty shell.json alone"
+
+# Explicit reset commands still replace an empty shell.json with defaults.
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$mock_path" \
+  OMARCHY_TEST_DROPBOX=0 OMARCHY_TEST_TAILSCALE=0 omarchy-bar defaults
+jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.bar == $defaults[0].bar' \
+  "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null || fail "bar defaults restores an empty shell.json"
+: >"$TMPDIR/home/.config/omarchy/shell.json"
+rm -f "$TMPDIR/home/.config/omarchy"/shell.json.bak.*
+HOME="$TMPDIR/home" OMARCHY_PATH="$ROOT" PATH="$mock_path" omarchy-refresh-dock
+jq -e --slurpfile defaults "$ROOT/config/omarchy/shell.json" '.dock == $defaults[0].dock' \
+  "$TMPDIR/home/.config/omarchy/shell.json" >/dev/null || fail "dock refresh restores an empty shell.json"
+if compgen -G "$TMPDIR/home/.config/omarchy/shell.json.bak.*" >/dev/null; then
+  fail "dock refresh leaves no backup of an empty shell.json"
+fi
+pass "explicit reset commands replace an empty shell.json with defaults"
+
+# shell.qml keeps the last valid user config across an empty reload, and does
+# not persist defaults when shell.json starts empty or absent.
+run_node_test <<'JS'
+const fs = require('fs')
+const source = fs.readFileSync(path.join(root, 'shell/shell.qml'), 'utf8')
+const fn = name => source.match(new RegExp(`  function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n  \\}`))[0]
+const file = { value: '', text() { return this.value }, setText(value) { this.value = value } }
+const context = {
+  builtinShellConfig: { version: 1, bar: { layout: { center: [] } }, plugins: [] },
+  defaultsConfig: null,
+  shellConfig: null,
+  lastUserConfig: null,
+  userConfigUnreadable: false,
+  userConfigFile: file,
+  Util: { isPlainObject: value => !!value && typeof value === 'object' && !Array.isArray(value) },
+  console,
+}
+context.defaultsConfig = context.builtinShellConfig
+require('vm').runInNewContext(
+  `${fn('applyShellConfig')}\n${fn('persistShellConfig')}\nthis.api = { applyShellConfig, persistShellConfig }`,
+  context,
+)
+const keep = 'repro.keep12990'
+file.value = JSON.stringify({ version: 1, bar: { layout: { center: [] } }, plugins: [{ id: keep }] })
+context.api.applyShellConfig()
+file.value = ''
+context.api.applyShellConfig()
+assert(JSON.stringify(context.shellConfig).includes(keep), 'an empty reload keeps the last user config')
+context.api.persistShellConfig({ version: 1, bar: { layout: { center: [] } }, plugins: [{ id: keep }] })
+assert(file.value.includes(keep), 'a save after an empty reload keeps the user config')
+Object.assign(context, { shellConfig: context.builtinShellConfig, lastUserConfig: null, userConfigUnreadable: false })
+file.value = ''
+context.api.applyShellConfig()
+context.api.persistShellConfig({ version: 1, bar: { layout: { center: [] } }, plugins: [] })
+assert(file.value === '', 'an empty shell.json at startup is not overwritten with defaults')
+JS

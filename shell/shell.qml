@@ -94,8 +94,10 @@ ShellRoot {
 
   property var defaultsConfig: builtinShellConfig
   property var shellConfig: builtinShellConfig
-  // shell.json has text the shell could not use; persisting would replace it with defaults.
+  // shell.json could not be used (empty, absent, or unparseable); persisting would replace it with defaults.
   property bool userConfigUnreadable: false
+  // Last valid user config, kept across a truncated or empty reload so the next save does not persist defaults.
+  property var lastUserConfig: null
   property bool pluginReloading: false
   property bool pluginReloadPending: false
   property bool localPluginNeedsReload: false
@@ -135,8 +137,11 @@ ShellRoot {
       } catch (e) {
         console.warn("shell.json parse failed, using defaults:", e)
       }
+    } else if (lastUserConfig) {
+      user = lastUserConfig
     }
-    userConfigUnreadable = !!userText.trim() && !user
+    userConfigUnreadable = !user
+    if (user) lastUserConfig = user
     shellConfig = user || defaults
   }
 
@@ -166,6 +171,7 @@ ShellRoot {
       console.warn("shell.json is unreadable, not overwriting it; fix it to save bar changes")
       return
     }
+    lastUserConfig = payload
     userConfigFile.setText(JSON.stringify(payload, null, 2) + "\n")
   }
 

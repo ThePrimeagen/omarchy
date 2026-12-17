@@ -15,6 +15,8 @@ fail_with_log() {
 }
 
 setup_scratch_shell
+mkdir -p "$SCRATCH_HOME/.config/omarchy"
+cp "$ROOT/config/omarchy/shell.json" "$SCRATCH_HOME/.config/omarchy/shell.json"
 
 # Every plugin under ~/.config/omarchy/plugins hot-reloads, whoever wrote it.
 hot_reload_id="acme.hot-reload"
@@ -794,6 +796,21 @@ for _ in {1..40}; do
 done
 jq -e "$saved" "$config" >/dev/null || fail "a bar change is saved again once shell.json is fixed" "$(cat "$config")"
 pass "a bar change is saved again once shell.json is fixed"
+
+# Truncating shell.json while the shell runs keeps the loaded layout in memory,
+# so the next widget save writes the user's widgets back instead of defaults.
+: >"$config"
+scratch_ipc shell reloadConfig >/dev/null
+sleep 0.5
+[[ $(scratch_ipc shell setBarWidget omarchy.clock format '"HH:mm"' '{}') == "ok" ]] ||
+  fail_with_log "bar widget setting is applied after shell.json is truncated"
+saved='any(.bar.layout[][]; (.id? // .) == "omarchy.microphone") and any(.bar.layout[][]; .id? == "omarchy.clock" and .format? == "HH:mm")'
+for _ in {1..40}; do
+  jq -e "$saved" "$config" >/dev/null 2>&1 && break
+  sleep 0.1
+done
+jq -e "$saved" "$config" >/dev/null || fail "a truncated shell.json saves the user layout, not defaults" "$(cat "$config")"
+pass "a truncated shell.json keeps the user layout on the next save"
 
 # Run the replacement-bar probes last: switching bar loaders can transiently
 # leave bar-aware panels without a visual host, which should not add noise to
