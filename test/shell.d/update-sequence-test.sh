@@ -250,10 +250,22 @@ pass "omarchy-update-restart checks every Hyprland PID for a deleted executable"
 # Exercise the service phase an older updater executes after replacing its package.
 restart_with_marker="$test_tmp/restart-with-marker"
 sed "s#/var/lib/omarchy/first-update#$test_tmp/first-update#" "$ROOT/bin/omarchy-update-restart" >"$restart_with_marker"
+restart_systemctl_log="$test_tmp/restart-systemctl.log"
+cat >"$stub_bin/systemctl" <<'SH'
+#!/bin/bash
+printf 'systemctl %s\n' "$*" >>"$RESTART_SYSTEMCTL_LOG"
+SH
+chmod +x "$stub_bin/systemctl"
+: >"$restart_systemctl_log"
 sudo true
-STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=0 bash "$restart_with_marker" --services-only >/dev/null
+STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=0 RESTART_SYSTEMCTL_LOG="$restart_systemctl_log" \
+  bash "$restart_with_marker" --services-only >/dev/null
 [[ ! -e $test_tmp/first-update ]] || fail "a standalone service restart marks the system updated"
-STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=1 bash "$restart_with_marker" --services-only >/dev/null
+grep -Fqx -- "systemctl --user try-restart omarchy-crash-watch.service" "$restart_systemctl_log" ||
+  fail "the service phase restarts an active crash watcher" "$(<"$restart_systemctl_log")"
+pass "the service phase restarts an active crash watcher"
+STEP_LOG="$test_tmp/steps" HOME="$restart_home" OMARCHY_UPDATE_LOGGED=1 RESTART_SYSTEMCTL_LOG="$restart_systemctl_log" \
+  bash "$restart_with_marker" --services-only >/dev/null
 [[ -f $test_tmp/first-update ]] || fail "the post-upgrade service phase leaves no shared completion marker"
 pass "only the update's service restart phase records first-update completion"
 

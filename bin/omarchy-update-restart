@@ -67,6 +67,11 @@ if [[ $mode != "--reboot-only" ]]; then
     fi
   done
 
+  # A running watcher keeps its old notification call shape in memory after an
+  # upgrade replaces omarchy-notification-send, so restart it with the new one.
+  # try-restart leaves an intentionally stopped watcher stopped.
+  systemctl --user try-restart omarchy-crash-watch.service 2>/dev/null || true
+
   # Updates routinely replace the shell's QML, and a stale process can lazy-load
   # new files into old code. A restart failure (locked session, ssh, TTY) only
   # prints its reason: the next update or login gets a fresh shell anyway.
