@@ -58,6 +58,43 @@ blank() {
   [[ -z $(tr -d '[:space:]' 2>/dev/null <"$canonical") || $(<"$canonical") == "$header" ]]
 }
 
+# A file that imports another managed instructions file (Claude Code's @path
+# syntax) mixes its own harness rules with the shared ones, so it must stay in
+# place instead of becoming the shared file or being replaced by a link to it.
+imports_managed() {
+  local file=$1 dir line token path resolved managed in_fence=false
+  local fence='^[[:space:]]*(```|~~~)' span='`[^`]*`'
+  local -a words
+  dir=$(dirname "$file")
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line =~ $fence ]]; then
+      if [[ $in_fence == "true" ]]; then
+        in_fence=false
+      else
+        in_fence=true
+      fi
+      continue
+    fi
+    [[ $in_fence == "true" ]] && continue
+    while [[ $line =~ $span ]]; do
+      line=${line/"${BASH_REMATCH[0]}"/}
+    done
+    read -r -a words <<<"$line"
+    for token in "${words[@]}"; do
+      [[ $token == *@* ]] || continue
+      path=${token#*@}
+      [[ $path == "~/"* ]] && path="$HOME/${path#\~/}"
+      [[ $path == /* ]] || path="$dir/$path"
+      resolved=$(realpath -m -- "$path")
+      [[ $resolved == "$(realpath -m -- "$canonical")" ]] && return 0
+      for managed in "${links[@]}"; do
+        [[ $resolved == "$(realpath -m -- "$managed")" ]] && return 0
+      done
+    done
+  done <"$file"
+  return 1
+}
+
 # A file already there, or a link to one such as a dotfiles checkout, holds
 # rules someone wrote. The first one found becomes the shared file when there
 # is none yet, a link staying pointed at its file; one that matches it is
@@ -65,6 +102,10 @@ blank() {
 link() {
   local target=$1
   [[ $target -ef $canonical ]] && return
+  if [[ -f $target ]] && imports_managed "$target"; then
+    echo "Skipping $target: it imports a managed instructions file" >&2
+    return
+  fi
   if [[ -f $target ]]; then
     if blank; then
       if [[ -L $target ]]; then
