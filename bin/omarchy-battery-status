@@ -105,10 +105,13 @@ sysfs_threshold_start=$(read_sysfs_number "$battery_path/charge_control_start_th
 
 # Sysfs charge_control_end_threshold is the kernel's ground truth: UPower 1.91+
 # prints hwdb defaults (e.g. 75/80%) in `upower -i` even when ChargeThresholdEnabled
-# is false and sysfs is at 100%. Only fall back to UPower's thresholds when no
-# sysfs file exists (e.g. firmware-only conservation mode or test stubs).
+# is false and sysfs is at 100%. A file that exists but refuses reads (ENXIO/EIO)
+# is a firmware that advertises the interface without supporting it, so neither
+# its values nor UPower's stand in for it. Only fall back to UPower's thresholds
+# when no sysfs file exists (e.g. firmware-only conservation mode or test stubs).
 threshold_start=""
 threshold_end=""
+sysfs_threshold_file="$battery_path/charge_control_end_threshold"
 if [[ -n $sysfs_threshold_end ]]; then
   if (( sysfs_threshold_end > 0 && sysfs_threshold_end < 100 )); then
     threshold_end=$sysfs_threshold_end
@@ -116,7 +119,7 @@ if [[ -n $sysfs_threshold_end ]]; then
       threshold_start=$sysfs_threshold_start
     fi
   fi
-elif [[ $upower_threshold_enabled != "no" ]]; then
+elif [[ ! -e $sysfs_threshold_file && $upower_threshold_enabled != "no" ]]; then
   if [[ -n $upower_threshold_end ]] && (( upower_threshold_end > 0 && upower_threshold_end < 100 )); then
     threshold_end=$upower_threshold_end
     threshold_start=$upower_threshold_start
@@ -125,7 +128,7 @@ fi
 
 # The time to full counts to this battery's own limit, never another one's.
 charge_limit=${threshold_end:-100}
-if [[ -z $sysfs_threshold_end && $upower_threshold_enabled != "no" ]]; then
+if [[ ! -e $sysfs_threshold_file && $upower_threshold_enabled != "no" ]]; then
   if [[ -z $threshold_end ]]; then
     fallback_end=$(cat "$power_supply_path"/BAT*/charge_control_end_threshold 2>/dev/null | head -1)
     if [[ $fallback_end =~ ^[0-9]+$ ]] && (( fallback_end > 0 && fallback_end < 100 )); then
@@ -252,16 +255,18 @@ if [[ $shell_output == "true" ]]; then
     fi
   fi
 
-  # Charge limit control metadata for the power panel.
+  # Charge limit control metadata for the power panel. A sysfs threshold that
+  # refuses reads is not controllable, even when UPower reports support: the
+  # attribute exists, but the firmware rejects every operation on it.
   limit_supported=0
-  if [[ $upower_threshold_supported == "yes" || -r $battery_path/charge_control_end_threshold ]]; then
+  if [[ -n $sysfs_threshold_end ]] || { [[ $upower_threshold_supported == "yes" && ! -e $sysfs_threshold_file ]]; }; then
     limit_supported=1
   fi
   printf 'limit_supported\t%s\n' "$limit_supported"
 
   if (( limit_supported == 1 )); then
     limit_mode="threshold"
-    if [[ $upower_threshold_supported == "yes" && ! -r $battery_path/charge_control_end_threshold && -z $upower_threshold_end ]]; then
+    if [[ $upower_threshold_supported == "yes" && ! -e $sysfs_threshold_file && -z $upower_threshold_end ]]; then
       limit_mode="firmware"
     fi
 

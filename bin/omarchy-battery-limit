@@ -41,11 +41,24 @@ mapfile -t battery_paths < <(
   busctl --no-pager tree --list org.freedesktop.UPower 2>/dev/null | grep '/org/freedesktop/UPower/devices/battery_' || true
 )
 
+# A sysfs threshold as a number, or failure. Firmware that advertises the
+# attribute but refuses reads (ENXIO/EIO) is not a usable charge limit.
+read_sysfs_threshold() {
+  local value
+  { value=$(<"$1"); } 2>/dev/null || return 1
+  [[ $value =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$value"
+}
+
 supported_batteries=()
 for path in "${battery_paths[@]}"; do
   [[ -n $path ]] || continue
   [[ $(upower_prop "$path" PowerSupply || true) == "true" ]] || continue
   [[ $(upower_prop "$path" ChargeThresholdSupported || true) == "true" ]] || continue
+  native=$(upower_prop "$path" NativePath || true)
+  if [[ -n $native && -e $power_supply_path/$native/charge_control_end_threshold ]]; then
+    read_sysfs_threshold "$power_supply_path/$native/charge_control_end_threshold" >/dev/null || continue
+  fi
   supported_batteries+=("$path")
 done
 
@@ -58,8 +71,11 @@ threshold_enabled() {
   native=$(upower_prop "$path" NativePath || true)
   end_file=$power_supply_path/$native/charge_control_end_threshold
 
-  if [[ -n $native && -r $end_file ]]; then
-    sysfs_end=$(<"$end_file")
+  if [[ -n $native && -e $end_file ]]; then
+    sysfs_end=$(read_sysfs_threshold "$end_file") || {
+      printf 'false\n'
+      return 0
+    }
     if (( sysfs_end > 0 && sysfs_end < 100 )); then
       printf 'true\n'
     else

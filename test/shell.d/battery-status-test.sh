@@ -559,6 +559,18 @@ env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on
 [[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "on" ]] || fail "firmware-only limit follows UPower's enabled flag"
 pass "omarchy-battery-limit follows UPower for firmware-only limits"
 
+# Firmware that exposes the sysfs attribute but refuses every read (ENXIO/EIO)
+# is not charge-limit capable, even when UPower's hwdb support flag says yes.
+mkdir "$hwdb_dir/power/BAT1/charge_control_end_threshold"
+refused_out=$(OMARCHY_POWER_SUPPLY_PATH="$hwdb_dir/power" OMARCHY_SLEEP_RUN_DIR="$hwdb_dir/sleep-run" OMARCHY_SLEEP_STATE_DIR="$hwdb_dir/sleep-state" OMARCHY_BATTERY_STATE_DIR="$hwdb_dir/bat-state" PATH="$hwdb_dir/bin:$PATH" "$ROOT/bin/omarchy-battery-status" --shell)
+grep -Fx $'limit_supported\t0' <<<"$refused_out" >/dev/null || fail "unreadable sysfs threshold is not reported as supported" "$refused_out"
+! grep -q '^threshold'$'\t' <<<"$refused_out" || fail "unreadable sysfs threshold is not reported as active" "$refused_out"
+! grep -q '^limit_'$'\t' <<<"$(grep -v '^limit_supported' <<<"$refused_out")" || fail "unreadable sysfs threshold emits no limit metadata" "$refused_out"
+[[ $(env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" status) == "unsupported" ]] || fail "battery-limit reports unsupported for an unreadable sysfs threshold"
+! env "${limit_env[@]}" "$ROOT/bin/omarchy-battery-limit" on 2>/dev/null || fail "battery-limit refuses to enable an unreadable sysfs threshold"
+rmdir "$hwdb_dir/power/BAT1/charge_control_end_threshold"
+pass "unreadable sysfs thresholds are not treated as charge-limit support"
+
 # omarchy-battery-usage soak wizard: heavy load, light load, deep sleep, and standby from full.
 usage_dir=$(mktemp -d)
 trap 'rm -rf "$tmp_dir" "$hold_dir" "$hwdb_dir" "$dual_dir" "$usage_dir"' EXIT
