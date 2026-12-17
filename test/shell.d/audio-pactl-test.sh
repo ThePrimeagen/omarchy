@@ -56,13 +56,17 @@ cat >"$work/bin/pactl" <<'SH'
 printf '%s pactl %s\n' "${LC_ALL:-unset}" "$*" >>"$CALLS"
 case "$*" in
   "list sink-inputs")
-    cat <<'OUT'
+    if [[ -n ${SINK_INPUTS:-} ]]; then
+      cat "$SINK_INPUTS"
+    else
+      cat <<'OUT'
 Sink Input #42
 	Sink: 10
 	Properties:
 		application.name = "Firefox"
 		node.name = "Firefox"
 OUT
+    fi
     ;;
   "-f json list sinks")
     cat <<'OUT'
@@ -120,6 +124,39 @@ grep -qx 'C pactl list sink-inputs' "$CALLS" ||
 grep -q 'pactl move-sink-input 42 alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-set-default moves streams' "$(calls)"
 pass 'audio-output-set-default reads sink-inputs in the C locale'
+
+# A stream pinned with target.object or node.dont-move stays on its sink; an
+# empty target.object does not pin it, and unpinned streams still move.
+cat >"$work/sink-inputs" <<'OUT'
+Sink Input #42
+	Sink: 10
+	Properties:
+		application.name = "Firefox"
+Sink Input #43
+	Sink: 11
+	Properties:
+		application.name = "paplay"
+		target.object = "alsa_output.headphones"
+Sink Input #44
+	Sink: 11
+	Properties:
+		application.name = "Player"
+		target.object = ""
+Sink Input #45
+	Sink: 10
+	Properties:
+		application.name = "Tuned"
+		node.dont-move = "true"
+Sink Input #46
+	Sink: 11
+	Properties:
+		application.name = "EasyEffects"
+OUT
+: >"$CALLS"
+SINK_INPUTS="$work/sink-inputs" omarchy-audio-output-set-default 42 alsa_output.speakers 2>/dev/null || true
+[[ $(grep ' pactl move-sink-input ' "$CALLS" | awk '{ print $4 }' | tr '\n' ' ') == "42 44 " ]] ||
+  fail 'audio-output-set-default moves only unpinned streams' "$(calls)"
+pass 'audio-output-set-default leaves pinned streams on their chosen sink'
 
 : >"$CALLS"
 LC_ALL=en_US.UTF-8 omarchy-audio-output-sink "virtual_sink" >/dev/null 2>&1
