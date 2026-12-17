@@ -189,6 +189,28 @@ grep -q -- '- /etc:/shared' "$COMPOSE" && fail "migration copied malicious share
 [[ ! -f $LEGACY_COMPOSE_FILE ]] || fail "migration left legacy compose"
 pass "migration preserves data and symlinks while hardening permissions"
 
+# Legacy usernames the old installer allowed are sanitized in the compose while
+# the real account is kept for RDP.
+reset_case
+mkdir -p "$HOME/.windows" "$HOME/.config/windows"
+cat >"$LEGACY_COMPOSE_FILE" <<'LEG'
+services:
+  windows:
+    environment:
+      RAM_SIZE: "4G"
+      CPU_CORES: "2"
+      DISK_SIZE: "64G"
+      USERNAME: "user@example.com"
+      PASSWORD: "admin"
+      TZ: "UTC"
+LEG
+migrate_legacy_compose
+resolve_caller
+grep -q 'USERNAME: "docker"' "$COMPOSE" || fail "migration kept an invalid legacy username"
+[[ $(read_credential USERNAME) == 'user@example.com' ]] || fail "migration lost the legacy RDP username"
+[[ ! -f $LEGACY_COMPOSE_FILE ]] || fail "migration left legacy compose"
+pass "migration sanitizes an invalid legacy username without losing RDP credentials"
+
 # Bring-up re-proves compose trust, cardinality, and mounted identities.
 assert_mounts_safe || fail "verified sources rejected"
 sed -i "s|$EXPECTED_SHARED:/shared|/etc:/shared|" "$COMPOSE"

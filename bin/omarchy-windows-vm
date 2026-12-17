@@ -1115,7 +1115,7 @@ migrate_legacy_compose() {
   [[ -f $LEGACY_COMPOSE_FILE ]] || return 1
 
   echo "Migrating Windows VM configuration to $COMPOSE_FILE ..."
-  local ram cores disk username password tz
+  local ram cores disk username password tz compose_username
   ram=$(read_compose_value RAM_SIZE "$LEGACY_COMPOSE_FILE")
   cores=$(read_compose_value CPU_CORES "$LEGACY_COMPOSE_FILE")
   disk=$(read_compose_value DISK_SIZE "$LEGACY_COMPOSE_FILE")
@@ -1125,6 +1125,12 @@ migrate_legacy_compose() {
   password=$(unescape "$password")
   tz=$(read_compose_value TZ "$LEGACY_COMPOSE_FILE")
   [[ -z $tz ]] && tz="UTC"
+  # The old installer wrote the username verbatim; fall back to the default the
+  # new installer also uses, while credentials keep the real account for RDP.
+  compose_username="$username"
+  if ! valid_username "$compose_username"; then
+    compose_username="docker"
+  fi
   prepare_user_mount_sources || {
     echo "Could not validate the existing Windows VM data directories." >&2
     return 1
@@ -1132,7 +1138,7 @@ migrate_legacy_compose() {
   write_credentials "$username" "$password" || return 1
   # The elevated writer derives both mount anchors from the authenticated uid;
   # it never consumes volume paths from this user-owned legacy file.
-  if ! write_compose "$ram" "$cores" "$disk" "$username" "$password" "$tz"; then
+  if ! write_compose "$ram" "$cores" "$disk" "$compose_username" "$password" "$tz"; then
     echo "Could not migrate the existing configuration automatically." >&2
     echo "Re-run: omarchy-windows-vm install" >&2
     return 1
