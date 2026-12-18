@@ -544,10 +544,9 @@ Item {
             selectedTextColor: root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.iconLarge
-            echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordCharacter: "\u2022"
+            echoMode: root.responseVisible ? TextInput.Normal : TextInput.NoEcho
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            cursorVisible: activeFocus && !root.submitted && !root.errorFlash
+            cursorVisible: activeFocus && !root.submitted && !root.errorFlash && root.responseVisible
             readOnly: root.submitted || root.errorFlash
             enabled: root.dialogVisible
             onAccepted: root.submitResponse()
@@ -563,6 +562,21 @@ Item {
               enabled: !passwordInput.readOnly
               cursorShape: Qt.IBeamCursor
             }
+          }
+
+          // Qt clears ImhHiddenText in Password echo mode, which keeps fcitx5's
+          // CJK engine active; NoEcho keeps the hint and the dots are drawn here.
+          Text {
+            id: passwordDots
+            textFormat: Text.PlainText
+            anchors.fill: parent
+            verticalAlignment: Text.AlignVCenter
+            clip: true
+            visible: !root.responseVisible && passwordInput.text.length > 0
+            text: "\u2022".repeat(passwordInput.text.length)
+            color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.iconLarge
           }
 
           Text {
@@ -582,10 +596,10 @@ Item {
           Rectangle {
             width: Math.max(1, Style.space(2))
             height: Style.space(24)
-            anchors.left: parent.left
+            x: !root.responseVisible && passwordInput.text.length > 0 ? Math.min(passwordDots.contentWidth, parent.width - width) : 0
             anchors.verticalCenter: parent.verticalCenter
             color: root.errorFlash ? Commons.Color.polkit.textError : root.foreground
-            visible: passwordInput.visible && passwordInput.activeFocus && passwordInput.text.length === 0 && !root.submitted && !root.errorFlash
+            visible: passwordInput.visible && passwordInput.activeFocus && (!root.responseVisible || passwordInput.text.length === 0) && !root.submitted && !root.errorFlash
           }
         }
       }
