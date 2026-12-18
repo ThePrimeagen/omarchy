@@ -91,6 +91,10 @@ assert(ready(true, true, 1200, 750, screen, { name: 'eDP-1', scale: 1.333333 }, 
   'scale comparison tolerates compositor floating point rounding')
 assert(!ready(true, true, 500, 500, screen, monitor, 1.6),
   'initial window geometry never stretches content across the screen')
+assert(ready(true, true, 1201, 751, screen, monitor, 1.6),
+  'fractional-scale rounding one pixel past the screen still reveals')
+assert(!ready(true, true, 1202, 750, screen, monitor, 1.6),
+  'geometry more than one pixel off the screen keeps content transparent')
 assert(!ready(true, false, 1200, 750, screen, monitor, 1.6),
   'content waits for a mapped backing window')
 assert(!ready(false, true, 1200, 750, screen, monitor, 1.6),
