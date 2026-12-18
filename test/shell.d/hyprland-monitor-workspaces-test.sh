@@ -111,10 +111,13 @@ end
 function monitor_object(monitor)
   if not monitor then return nil end
   return setmetatable({
-    set_workspace = function(_, spec)
+    set_workspace = function(_, workspace)
       world.calls = world.calls + 1
-      local workspace = workspace_numbered(tonumber(spec.workspace))
-      if workspace and workspace.monitor == monitor.name then
+      if type(workspace) == "table" and workspace.id == nil then
+        error("HLMonitor.set_workspace: expected a workspace object or selector")
+      end
+      local target = workspace and workspace.id and workspace_numbered(workspace.id)
+      if target and target.monitor == monitor.name then
         monitor.active = workspace.id
         world.focused = monitor.name
       end
@@ -517,6 +520,7 @@ world.handlers["workspace.created"]({ id = 7 })
 plug("DP-3", 3, "LG", 3)
 world.handlers["monitor.added"]({ name = "DP-3" })
 check(world.windows["0xc"].workspace == 11 and on(11) == "DP-3", "the remembered workspace went home")
+check(shows("DP-3") == 11, "the returning monitor shows it: " .. tostring(shows("DP-3")))
 check(world.windows["0xe"].workspace == moved and on(moved) == "DP-2", "the one moved by hand stayed")
 check(world.windows["0xf"].workspace == 7 and on(7) == "eDP-1", "the new workspace stayed")
 ' || fail "an unplugged monitor's workspaces join another's after its own until it returns"
@@ -548,6 +552,7 @@ check(m.workspace_id(hl.get_monitor("DP-2"), 1) == 21, "a reload handed the rema
 plug("DP-3", 3, "LG", 3)
 world.handlers["monitor.added"]({ name = "DP-3" })
 check(world.windows["0xa"].workspace == 11 and on(11) == "DP-3", "the workspace went home to its own twin")
+check(shows("DP-3") == 11, "the returning twin shows it: " .. tostring(shows("DP-3")))
 check(world.windows["0xb"].workspace == 22 and on(22) == "DP-2", "the other twin kept its workspace")
 ' || fail "a monitor keeps its block when its identical twin is unplugged"
 pass "a monitor keeps its block when its identical twin is unplugged"
