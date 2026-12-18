@@ -8,9 +8,11 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-read -r pinned addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "")"')
+read -r pinned floating tags size_w size_h pos_x pos_y addr < <(hyprctl activewindow -j | jq -r '(.tags // [] | map(ltrimstr("*"))) as $t | "\(.pinned // false) \(.floating // false) \(if ($t | length) == 0 then "-" else ($t | join(",")) end) \((.size // [])[0] // "-") \((.size // [])[1] // "-") \((.at // [])[0] // "-") \((.at // [])[1] // "-") \(.address // "")"')
 [[ -n $addr ]] || exit 0
 window="address:$addr"
+state=""
+[[ $tags =~ (pop-(float|tile)[^,]*) ]] && state=${BASH_REMATCH[1]}
 
 hypr_dispatch() {
   local lua="$1"
@@ -39,14 +41,33 @@ hypr_batch() {
 }
 
 if [[ $pinned == "true" ]]; then
+  IFS=: read -r kind gw gh gx gy <<<"$state"
+  unpop=()
+  if [[ $kind == "pop-float" || ( $kind != "pop-tile" && $tags == *floating-window* ) ]]; then
+    [[ $floating != "true" ]] && unpop+=("hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })|togglefloating|$window")
+    if [[ -n $gw && -n $gh ]]; then
+      unpop+=("hl.dsp.window.resize({ window = \"$window\", x = $gw, y = $gh })|resizeactive|exact|$gw|$gh|$window")
+      [[ -n $gx && -n $gy ]] && unpop+=("hl.dsp.window.move({ window = \"$window\", x = $gx, y = $gy })|moveactive|$gx|$gy|$window")
+    elif [[ -z $state && $tags == *floating-window* ]]; then
+      unpop+=("hl.dsp.window.resize({ window = \"$window\", x = 875, y = 600 })|resizeactive|exact|875|600|$window")
+      unpop+=("hl.dsp.window.center({ window = \"$window\" })|centerwindow|$window")
+    fi
+  else
+    unpop+=("hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })|togglefloating|$window")
+  fi
+  [[ -n $state ]] && unpop+=("hl.dsp.window.tag({ window = \"$window\", tag = \"-$state\" })|tagwindow|-$state|$window")
+  unpop_lua=("${unpop[@]%%|*}")
   status=0
   hypr_batch \
     "hl.dsp.window.pin({ window = \"$window\" })" \
-    "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" \
+    "${unpop_lua[@]}" \
     "hl.dsp.window.tag({ window = \"$window\", tag = \"-pop\" })" || status=$?
   if (( status == 1 )); then
     hypr_dispatch "hl.dsp.window.pin({ window = \"$window\" })" pin "$window"
-    hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" togglefloating "$window"
+    for cmd in "${unpop[@]}"; do
+      IFS='|' read -ra args <<<"$cmd"
+      hypr_dispatch "${args[0]}" "${args[@]:1}"
+    done
     hypr_dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"-pop\" })" tagwindow -pop "$window"
   elif (( status != 0 )); then
     exit 1
@@ -58,16 +79,23 @@ else
     move_lua="hl.dsp.window.center({ window = \"$window\" })"
   fi
 
+  float_lua=()
+  [[ $floating != "true" ]] && float_lua=("hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })")
+  pop_state=pop-tile
+  [[ $floating == "true" ]] && pop_state=pop-float
+  [[ $floating == "true" && $size_w != "-" && $size_h != "-" && $pos_x != "-" && $pos_y != "-" ]] && pop_state+=":$size_w:$size_h:$pos_x:$pos_y"
+
   status=0
   hypr_batch \
-    "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" \
+    "${float_lua[@]}" \
     "hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })" \
     "$move_lua" \
     "hl.dsp.window.pin({ window = \"$window\" })" \
     "hl.dsp.window.alter_zorder({ window = \"$window\", mode = \"top\" })" \
-    "hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })" || status=$?
+    "hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })" \
+    "hl.dsp.window.tag({ window = \"$window\", tag = \"+$pop_state\" })" || status=$?
   if (( status == 1 )); then
-    hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" togglefloating "$window"
+    [[ $floating != "true" ]] && hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"toggle\" })" togglefloating "$window"
     hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })" resizeactive exact "$width" "$height" "$window"
 
     if [[ -n $x && -n $y ]]; then
@@ -79,6 +107,7 @@ else
     hypr_dispatch "hl.dsp.window.pin({ window = \"$window\" })" pin "$window"
     hypr_dispatch "hl.dsp.window.alter_zorder({ window = \"$window\", mode = \"top\" })" alterzorder top "$window"
     hypr_dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })" tagwindow +pop "$window"
+    hypr_dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+$pop_state\" })" tagwindow "+$pop_state" "$window"
   elif (( status != 0 )); then
     exit 1
   fi

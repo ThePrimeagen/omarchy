@@ -200,12 +200,51 @@ POP_ACTIVE_JSON='{"address":"0x1234","pinned":false}' POP_BATCH_MODE=ok \
   fail "omarchy-hyprland-window-pop batches unpinned window pop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
 
 rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"floating":true}' POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop" 1200 800
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+  grep -Fq 'hl.dsp.window.pin({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "+pop" })' "$tmp/hyprctl-pop-calls" &&
+  ! grep -Fq 'hl.dsp.window.float(' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop does not tile an already-floating window" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
 POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=ok \
   PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
 (( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
   grep -Fq 'hl.dsp.window.pin({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
   grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "-pop" })' "$tmp/hyprctl-pop-calls" ||
   fail "omarchy-hyprland-window-pop batches pinned window unpop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":true,"floating":true,"tags":["*floating-window","*pop"]}' POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+  grep -Fq 'hl.dsp.window.pin({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 875, y = 600 })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.center({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
+  ! grep -Fq 'hl.dsp.window.float(' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop restores default-floating window without tiling it" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":true,"floating":true,"tags":["*pop","pop-float:800:500:120:80"]}' POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+(( $(wc -l <"$tmp/hyprctl-pop-calls") == 1 )) &&
+  grep -Fq 'hl.dsp.window.resize({ window = "address:0x1234", x = 800, y = 500 })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'hl.dsp.window.move({ window = "address:0x1234", x = 120, y = 80 })' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'tag = "-pop-float:800:500:120:80"' "$tmp/hyprctl-pop-calls" &&
+  ! grep -Fq 'hl.dsp.window.float(' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop restores popped floating window geometry" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":true,"floating":true,"tags":["floating-window","pop"]}' POP_BATCH_MODE=reject \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop"
+grep -Fq 'dispatch pin address:0x1234' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'dispatch resizeactive exact 875 600 address:0x1234' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'dispatch centerwindow address:0x1234' "$tmp/hyprctl-pop-calls" &&
+  ! grep -Fq 'dispatch togglefloating address:0x1234' "$tmp/hyprctl-pop-calls" &&
+  grep -Fq 'dispatch tagwindow -pop address:0x1234' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop restores default-floating window in legacy fallback" "$(<"$tmp/hyprctl-pop-calls")"
 
 rm -f "$tmp/hyprctl-pop-calls"
 POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=reject \
