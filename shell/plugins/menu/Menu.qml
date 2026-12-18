@@ -105,6 +105,7 @@ Item {
   property bool cursorActive: false
   // Rows with an `alt:` or `ctrl:` stand-in show and run it while held.
   property int heldModifiers: 0
+  property bool escapePending: false
   property int requestSerial: 0
   property int applySerial: 0
   property var items: ({})
@@ -121,6 +122,7 @@ Item {
   property var deleteTarget: null
   onOpenedChanged: {
     heldModifiers = 0
+    escapePending = false
     if (!opened) { deleteConfirmOpen = false; deleteTarget = null }
   }
   // Bound to the central [menu] section in shell.toml via Commons.Color.qml.
@@ -1539,6 +1541,13 @@ Item {
           root.heldModifiers = event.modifiers
             & ~(event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
             & ~(event.key === Qt.Key_Control ? Qt.ControlModifier : 0)
+          if (event.key === Qt.Key_Escape && root.escapePending) {
+            event.accepted = true
+            if (event.isAutoRepeat) return
+            root.escapePending = false
+            if (root.filterText) root.setFilter("")
+            else root.cancel()
+          }
         }
 
         Keys.onPressed: function(event) {
@@ -1557,8 +1566,7 @@ Item {
             root.requestDeleteSelected()
             event.accepted = true
           } else if (event.key === Qt.Key_Escape) {
-            if (root.filterText) root.setFilter("")
-            else root.cancel()
+            if (!event.isAutoRepeat) root.escapePending = true
             event.accepted = true
           } else if (Util.editsFilter(event, root.filterText)) {
             root.setFilter(Util.editedFilter(event, root.filterText))
