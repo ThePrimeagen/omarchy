@@ -842,12 +842,19 @@ Item {
   // hidden row peeking past the cursor in the direction of travel.
   function revealCursor() {
     if (displayModel.count === 0) return
+    if (root.selectedIndex === 0) {
+      resultList.contentY = resultList.originY
+      return
+    }
     resultList.positionViewAtIndex(root.selectedIndex, ListView.Contain)
 
     var item = resultList.itemAtIndex(root.selectedIndex)
     if (!item) return
 
+    // Without room for the cursor row plus its peek, scrolling would clip the
+    // row the cursor is on.
     var reach = root.rowPeek + root.rowSpacing
+    if (item.height + reach > resultList.height) return
     if (root.selectedIndex < displayModel.count - 1) {
       var maxY = Math.max(resultList.originY, resultList.originY + resultList.contentHeight - resultList.height)
       var overhang = item.y + item.height + reach - (resultList.contentY + resultList.height)
@@ -1678,6 +1685,7 @@ Item {
             clip: true
             spacing: root.rowSpacing
             boundsBehavior: Flickable.StopAtBounds
+            onHeightChanged: if (height > 0 && displayModel.count > 0) Qt.callLater(root.revealCursor)
 
             WheelHandler {
               acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
