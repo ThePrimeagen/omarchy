@@ -297,7 +297,7 @@ local function owner(id, monitors, by_connector)
 end
 
 local function regular(workspace)
-  return workspace and not workspace.special and workspace.id > 0
+  return workspace and not workspace.special and workspace.id ~= nil and workspace.id > 0
 end
 
 -- The workspace id of a slot on a monitor.
@@ -556,7 +556,10 @@ function M.reconcile(added, gone)
       local guest = regular(active) and not owner(active.id, monitors, by_connector) and monitor.name ~= added
         and (active.windows or 0) > 0
 
-      if not own and not guest then
+      -- A named workspace has no block of its own, so leave it in view.
+      local named = active and not active.special and not regular(active)
+
+      if not own and not guest and not named then
         show(monitor, home(monitor, block))
         changed = true
       end

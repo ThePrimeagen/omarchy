@@ -39,8 +39,12 @@ end
 
 local function workspace_numbered(id)
   for _, workspace in ipairs(world.workspaces) do
-    if workspace.id == id then return workspace end
+    if workspace.id == id or (workspace.name ~= nil and workspace.name == id) then return workspace end
   end
+end
+
+local function active_of(workspace)
+  return workspace.id or workspace.name
 end
 
 local function create(id, monitor)
@@ -52,7 +56,7 @@ end
 local function activate(workspace)
   local monitor = monitor_named(workspace.monitor)
   assert(monitor, "Workspace has no monitor")
-  monitor.active = workspace.id
+  monitor.active = active_of(workspace)
 end
 
 local function windows_on(id)
@@ -67,7 +71,7 @@ local function cleanup()
   local kept = {}
   for _, workspace in ipairs(world.workspaces) do
     local monitor = monitor_named(workspace.monitor)
-    if windows_on(workspace.id) > 0 or (monitor and monitor.active == workspace.id) then
+    if windows_on(workspace.id) > 0 or (monitor and monitor.active == active_of(workspace)) then
       kept[#kept + 1] = workspace
     end
   end
@@ -82,13 +86,13 @@ end
 
 local function move_workspace(workspace, target)
   local old = monitor_named(workspace.monitor)
-  if old and old.active == workspace.id then
+  if old and old.active == active_of(workspace) then
     local fallback
     for _, other in ipairs(world.workspaces) do
-      if other.monitor == old.name and other.id ~= workspace.id then fallback = other break end
+      if other.monitor == old.name and other ~= workspace then fallback = other break end
     end
     fallback = fallback or create(lowest_free(), old.name)
-    old.active = fallback.id
+    old.active = active_of(fallback)
     if world.focused == old.name then
       target.active = workspace.id
       world.focused = target.name
@@ -101,8 +105,8 @@ function workspace_object(workspace)
   if not workspace then return nil end
   return setmetatable({}, { __index = function(_, key)
     if key == "id" then return workspace.id end
-    if key == "name" then return tostring(workspace.id) end
-    if key == "special" then return false end
+    if key == "name" then return workspace.name or tostring(workspace.id) end
+    if key == "special" then return workspace.special or false end
     if key == "windows" then return windows_on(workspace.id) end
     if key == "monitor" then return monitor_object(monitor_named(workspace.monitor)) end
   end })
@@ -644,6 +648,26 @@ check(shows("DP-1") == 11, "the monitor shows its first workspace: " .. tostring
 check(on(16) == nil, "the empty workspace was not renumbered into the block")
 ' || fail "a monitor parked on an empty workspace shows its own first one"
 pass "a monitor parked on an empty workspace shows its own first one"
+
+run_lua named '
+plug("eDP-1", 0, "Panel", 1)
+world.focused = "eDP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+
+-- Hyprland 0.57 gives a named workspace no id.
+world.workspaces[#world.workspaces + 1] = { name = "B", monitor = "eDP-1" }
+monitor_named("eDP-1").active = "B"
+
+m = load_module()
+world.handlers["config.reloaded"]()
+check(shows("eDP-1") == "B", "reconcile switched away from the named workspace to " .. tostring(shows("eDP-1")))
+
+hl.dispatch(m.move_to_monitor("l"))
+check(shows("eDP-1") == "B", "a move on a named workspace switched away")
+' || fail "a named workspace has no id and is left in view"
+pass "a named workspace has no id and is left in view"
 
 run_lua move '
 plug("eDP-1", 0, "Panel", 1)
