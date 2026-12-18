@@ -411,11 +411,10 @@ ShellRoot {
           root.layOut(tray)
           var stayAwake = root.indicatorSlot(tray, "inactive", "StayAwake")
           var revealedDistance = distance(nightLight)
-          if (hiddenZone && stayAwake) {
-            var revealedAt = fromEdge(span(stayAwake))
-            root.assertTrue(hiddenZone.start <= revealedAt.start && hiddenZone.end >= revealedAt.end,
-              label + ": hovering where a hidden icon reveals reaches the zone (zone " + hiddenZone.start + "-" + hiddenZone.end +
-              ", icon " + revealedAt.start + "-" + revealedAt.end + " from the fixed edge)")
+          if (hiddenZone) {
+            root.assertTrue(hiddenZone.start >= 0 && hiddenZone.end <= collapsedExtent,
+              label + ": the hover zone stays within the widget instead of reaching toward a neighbour (zone " + hiddenZone.start + "-" + hiddenZone.end +
+              ", widget 0-" + collapsedExtent + " from the fixed edge)")
           }
           root.assertTrue(extent() > collapsedExtent, label + ": revealing grows the widget")
           root.assertTrue(revealedDistance === collapsedDistance,
