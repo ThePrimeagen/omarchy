@@ -393,7 +393,7 @@ Item {
           // rounded like the card, only when the theme rounds at all.
           readonly property bool rounded: thumb.photo && Style.cornerRadius > 0
           opacity: thumb.mono ? 0.85 : 1
-          layer.enabled: visible && (thumb.mono || rounded)
+          layer.enabled: thumb.mono || rounded
           layer.effect: MultiEffect {
             maskEnabled: picture.rounded
             maskSource: mask
