@@ -144,7 +144,7 @@ remaining_has_help_flag() {
 
   for token in "$@"; do
     [[ $token == "--" ]] && break
-    [[ $token == "--help" || $token == "-h" ]] && return 0
+    [[ $token == "--help" || $token == "-h" || $token == "?" ]] && return 0
   done
 
   return 1
@@ -1173,7 +1173,7 @@ parse_commands_args() {
     --check)
       check="true"
       ;;
-    --help | -h)
+    --help | -h | "?")
       show_commands_help
       return 0
       ;;
@@ -1357,8 +1357,58 @@ resolve_route() {
 }
 
 suggest_command() {
-  local first="$1"
+  local attempted=("$@")
+  local first="${attempted[0]:-}"
   local candidate=""
+  local candidate_words=()
+  local attempted_word=""
+  local candidate_word=""
+  local overlap=0
+  local prefix=0
+  local prefix_done=false
+  local best=""
+  local best_overlap=0
+  local best_prefix=0
+  local best_length_diff=0
+  local length_diff=0
+  local i=0
+
+  for candidate in "${!ROUTE_TO_KEY[@]}"; do
+    candidate="${candidate#omarchy }"
+    candidate_words=()
+    read -ra candidate_words <<<"$candidate"
+    overlap=0
+    prefix=0
+    prefix_done=false
+    for attempted_word in "${attempted[@]}"; do
+      for candidate_word in "${candidate_words[@]}"; do
+        if [[ $candidate_word == "$attempted_word" ]]; then
+          overlap=$((overlap + 1))
+          break
+        fi
+      done
+    done
+    for ((i = 0; i < ${#attempted[@]} && i < ${#candidate_words[@]}; i++)); do
+      if [[ $prefix_done == false && ${candidate_words[i]} == "${attempted[i]}" ]]; then
+        prefix=$((prefix + 1))
+      else
+        prefix_done=true
+      fi
+    done
+    length_diff=$((${#candidate_words[@]} - ${#attempted[@]}))
+    ((length_diff < 0)) && length_diff=$((-length_diff))
+    if [[ -z $best || $overlap -gt $best_overlap || ($overlap -eq $best_overlap && $prefix -gt $best_prefix) || ($overlap -eq $best_overlap && $prefix -eq $best_prefix && $length_diff -lt $best_length_diff) || ($overlap -eq $best_overlap && $prefix -eq $best_prefix && $length_diff -eq $best_length_diff && "$candidate" < "$best") ]]; then
+      best="$candidate"
+      best_overlap=$overlap
+      best_prefix=$prefix
+      best_length_diff=$length_diff
+    fi
+  done
+
+  if ((best_overlap > 1)); then
+    printf '%s' "$best"
+    return 0
+  fi
 
   for candidate in "${!ROUTE_TO_KEY[@]}"; do
     candidate="${candidate#omarchy }"
@@ -1436,7 +1486,7 @@ dispatch_fast_or_help() {
     return 0
   fi
 
-  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" ]] && group_has_binary_commands "$1"; then
+  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" || $2 == "?" ]] && group_has_binary_commands "$1"; then
     load_group_commands "$1"
     show_group_help "$1"
     return 0
@@ -1500,13 +1550,13 @@ dispatch_or_help() {
     return 0
   fi
 
-  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" ]] && group_exists "$1"; then
+  if (( $# >= 2 )) && [[ $2 == "--help" || $2 == "-h" || $2 == "?" ]] && group_exists "$1"; then
     show_group_help "$1"
     return 0
   fi
 
   prefix_args=("${args[@]}")
-  if (( ${#prefix_args[@]} > 1 )) && [[ ${prefix_args[-1]} == "--help" || ${prefix_args[-1]} == "-h" ]]; then
+  if (( ${#prefix_args[@]} > 1 )) && [[ ${prefix_args[-1]} == "--help" || ${prefix_args[-1]} == "-h" || ${prefix_args[-1]} == "?" ]]; then
     prefix_args=("${prefix_args[@]:0:${#prefix_args[@]}-1}")
   fi
 
@@ -1515,9 +1565,9 @@ dispatch_or_help() {
   fi
 
   echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
-  suggestion=$(suggest_command "${args[0]}")
+  suggestion=$(suggest_command "${args[@]}")
   if [[ -n $suggestion ]]; then
-    echo "Did you mean: omarchy $suggestion ?" >&2
+    echo "Did you mean: omarchy $suggestion" >&2
   fi
   echo "Run 'omarchy commands --all' to discover available commands." >&2
   return 127
@@ -1530,7 +1580,7 @@ main() {
   fi
 
   case "$1" in
-  --help | -h)
+  --help | -h | "?")
     show_main_help
     ;;
   suspend | hibernate | logout | reboot | shutdown)
