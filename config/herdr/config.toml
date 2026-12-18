@@ -51,6 +51,9 @@ resize_pane_right = "ctrl+alt+shift+right"
 # No tmux equivalent; herdr's default prefix+shift+p is taken by previous session
 rename_pane = "prefix+shift+o"
 
+# herdr's default prefix+shift+k is taken by close_workspace
+swap_pane_up = "prefix+shift+up"
+
 # Windows -> tabs
 new_tab = ["prefix+c", "ctrl+alt+enter"]
 rename_tab = "prefix+r"
