@@ -1199,8 +1199,10 @@ Panel {
           Item {
             id: stage
             width: parent.width
+            // A hairline below the add-city row keeps its border off the clip.
             height: Math.max(1, listWrap.implicitHeight
-                    + (root.globeStageHeight - listWrap.implicitHeight) * root.zoom)
+                    + (root.globeStageHeight - listWrap.implicitHeight) * root.zoom
+                    + (1 - root.zoom) * Style.spacing.hairline)
 
             // Clipped, so knocked rows fall out of the panel.
             Item {
@@ -1234,7 +1236,7 @@ Panel {
                 CitySearch {
                   id: citySearch
                   visible: root.zoom < 1
-                  width: parent.width
+                  width: parent.width - Style.spacing.hairline
                   options: root.zoneOptions
                   existing: root.zones
                   placesFor: function(text) { return root.placesFor(text) }
@@ -1251,9 +1253,10 @@ Panel {
                   onPicked: function(label, id, place) { root.addCity(id, label, place) }
                   onDismissed: root.takeKeyboardBack()
 
-                  // Knocked aside last, after every row.
+                  // Knocked aside last, after every row. An offset keeps the row
+                  // a hairline off the clip's left edge.
                   transform: Translate {
-                    x: Model.knockX(root.zones.length, root.zoom, Style.space(95))
+                    x: Model.knockX(root.zones.length, root.zoom, Style.space(95)) + Style.spacing.hairline
                     y: Model.knockY(root.zones.length, root.zoom, root.knockFall)
                   }
                 }

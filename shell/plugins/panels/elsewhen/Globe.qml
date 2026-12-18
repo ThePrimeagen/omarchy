@@ -641,7 +641,10 @@ Item {
     id: jumpSearch
     anchors.left: parent.left
     anchors.right: parent.right
+    anchors.leftMargin: Style.spacing.hairline
+    anchors.rightMargin: Style.spacing.hairline
     anchors.bottom: parent.bottom
+    anchors.bottomMargin: Style.spacing.hairline
     opacity: root.chromeOpacity
     options: root.jumpOptions
     limit: 5
@@ -667,6 +670,8 @@ Item {
     visible: jumpSearch.active
     anchors.left: parent.left
     anchors.right: parent.right
+    anchors.leftMargin: Style.spacing.hairline
+    anchors.rightMargin: Style.spacing.hairline
     anchors.bottom: jumpSearch.top
     anchors.bottomMargin: Style.space(4)
     height: Math.min(results.implicitHeight + Style.space(8),
