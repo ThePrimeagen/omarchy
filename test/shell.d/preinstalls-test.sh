@@ -146,6 +146,21 @@ pass "declining Remove Preinstalls changes nothing"
 [[ -f $marker ]] || fail "Remove Preinstalls records the opt-out"
 pass "Remove Preinstalls records the opt-out"
 
+# Only shipped launchers the user left untouched are preinstalls; a custom web
+# app or a launcher the user replaced must survive.
+remove_home="$test_tmp/remove-home"
+remove_apps="$remove_home/.local/share/applications"
+mkdir -p "$remove_apps"
+cp "$ROOT/applications/YouTube.desktop" "$remove_apps/"
+cp "$ROOT/applications/Zoom.desktop" "$remove_apps/"
+sed -i 's|Exec=omarchy-webapp-handler-zoom %u|Exec=omarchy-launch-webapp https://example.com/|' "$remove_apps/Zoom.desktop"
+printf '[Desktop Entry]\nName=MyCustomWebapp\nExec=omarchy-launch-webapp https://example.com/\nType=Application\n' >"$remove_apps/MyCustomWebapp.desktop"
+HOME="$remove_home" "$ROOT/bin/omarchy-webapp-remove-all" >/dev/null
+[[ ! -e "$remove_apps/YouTube.desktop" ]] || fail "shipped web app launchers are removed"
+[[ -f "$remove_apps/Zoom.desktop" && -f "$remove_apps/MyCustomWebapp.desktop" ]] ||
+  fail "custom web app launchers survive removal"
+pass "web app removal keeps launchers the user created or changed"
+
 # The real launcher refresh, with only the desktop database stubbed.
 refresh_bin="$test_tmp/refresh-bin"
 mkdir -p "$refresh_bin"
