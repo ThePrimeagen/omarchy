@@ -18,6 +18,12 @@ while [[ ${1:-} == --* ]]; do
   esac
 done
 
+if omarchy-cmd-missing tailscale; then
+  echo "$(omarchy-i18n tailscale.notInstalled)" >&2
+  omarchy-notification-send -g "󰒊" -u critical "$(omarchy-i18n tailscale.notInstalled)" || true
+  exit 1
+fi
+
 dir="${1:-${XDG_DOWNLOAD_DIR:-$HOME/Downloads}}"
 
 # Taildrop lands in a staging directory next door rather than straight in the

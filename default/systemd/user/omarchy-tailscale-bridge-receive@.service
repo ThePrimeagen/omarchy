@@ -5,6 +5,7 @@ Description=Save Taildrop files sent to the %I Tailscale bridge to the downloads
 After=omarchy-hyprland.service omarchy-tailscale-bridge@%i.service
 BindsTo=omarchy-tailscale-bridge@%i.service
 PartOf=graphical-session.target
+ConditionPathExists=/usr/bin/tailscale
 ConditionEnvironment=OMARCHY_PATH
 
 [Service]
