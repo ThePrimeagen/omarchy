@@ -152,6 +152,32 @@ omarchy_shell_pids() {
     jq -r '.[] | select(.config_path | endswith("/shell/shell.qml")) | "\(.pid)\t\(.config_path | rtrimstr("/shell.qml"))"' 2>/dev/null)
 }
 
+# A launcher whose shell exits non-zero during the restart would treat it as a
+# crash and relaunch beside the fresh shell, even while waiting in backoff.
+omarchy_launcher_pids() {
+  local pid env
+  local -a argv
+
+  while IFS= read -r pid; do
+    mapfile -d '' -t argv <"/proc/$pid/cmdline" 2>/dev/null || continue
+    if [[ ${argv[0]##*/} == "omarchy-launch-shell" ]] ||
+      [[ ${argv[0]##*/} == "bash" && ${argv[1]##*/} == "omarchy-launch-shell" ]]; then
+      env=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null)
+      grep -Fxq "OMARCHY_PATH=$session_omarchy_path" <<<"$env" || continue
+      if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] &&
+        ! grep -Fxq "HYPRLAND_INSTANCE_SIGNATURE=$HYPRLAND_INSTANCE_SIGNATURE" <<<"$env"; then
+        continue
+      fi
+      printf '%s\n' "$pid"
+    fi
+  done < <(pgrep -u "$UID" -f 'omarchy-launch-shell' 2>/dev/null)
+}
+
+# Stop launchers first so their trap stands them down and stops their shells.
+while IFS= read -r pid; do
+  kill -TERM "$pid" 2>/dev/null
+done < <(omarchy_launcher_pids)
+
 # By pid, not path: Quickshell refuses a path whose config is gone.
 while timeout 30 quickshell kill -p "$CONFIG_DIR" --any-display >/dev/null 2>&1; do :; done
 while IFS= read -r pid; do

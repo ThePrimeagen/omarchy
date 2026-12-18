@@ -8,8 +8,20 @@ test_tmp=$(mktemp -d)
 restart_pid_one=""
 restart_pid_two=""
 restart_pid_three=""
+launcher_cleanup_file=""
+launcher_shells=""
 
 cleanup() {
+  if [[ -n $launcher_cleanup_file && -f $launcher_cleanup_file ]]; then
+    while read -r pid; do
+      [[ -n $pid ]] && kill -KILL "$pid" 2>/dev/null || true
+    done <"$launcher_cleanup_file"
+  fi
+  if [[ -n $launcher_shells && -d $launcher_shells ]]; then
+    for f in "$launcher_shells"/shell.*; do
+      [[ -e $f ]] && kill -KILL "${f##*.}" 2>/dev/null || true
+    done
+  fi
   [[ -n $restart_pid_one ]] && kill "$restart_pid_one" 2>/dev/null || true
   [[ -n $restart_pid_three ]] && kill "$restart_pid_three" 2>/dev/null || true
   [[ -n $restart_pid_two ]] && kill "$restart_pid_two" 2>/dev/null || true
@@ -207,7 +219,43 @@ else
 fi
 SH
 
-chmod +x "$restart_bin/qs" "$restart_bin/quickshell" "$restart_bin/hyprctl" "$restart_bin/systemd-cat" "$restart_bin/systemctl" "$restart_bin/busctl"
+# Keep launcher discovery off the host's process table while still applying
+# the real pgrep's user and full-command-line filters to the candidates.
+cat >"$restart_bin/pgrep" <<'SH'
+#!/bin/bash
+uid=""
+full=0
+pattern=""
+while (( $# > 0 )); do
+  case $1 in
+    -u) uid=${2:-}; shift 2 ;;
+    -f) full=1; shift ;;
+    *) pattern=$1; shift ;;
+  esac
+done
+candidates=${OMARCHY_TEST_LAUNCHER_CANDIDATES:-/nonexistent}
+[[ -f $candidates ]] || exit 1
+matched=1
+while read -r pid; do
+  [[ -n $pid && -r /proc/$pid/cmdline ]] || continue
+  if [[ -n $uid ]]; then
+    [[ $(awk '/^Uid:/ { print $2 }' "/proc/$pid/status" 2>/dev/null) == "$uid" ]] || continue
+  fi
+  cmdline=$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)
+  if (( full )); then
+    subject=$cmdline
+  else
+    subject=${cmdline%% *}
+    subject=${subject##*/}
+  fi
+  [[ $subject =~ $pattern ]] || continue
+  printf '%s\n' "$pid"
+  matched=0
+done <"$candidates"
+exit $matched
+SH
+
+chmod +x "$restart_bin/qs" "$restart_bin/quickshell" "$restart_bin/hyprctl" "$restart_bin/systemd-cat" "$restart_bin/systemctl" "$restart_bin/busctl" "$restart_bin/pgrep"
 
 sleep 30 &
 restart_pid_one=$!
@@ -554,3 +602,187 @@ restart_pid_one=""
 [[ $(<"$restart_state") == 303 ]] || fail "restart with missing runtime dir still brings up a fresh shell"
 [[ ! -s $cover_log ]] || fail "restart skips the cover when XDG_RUNTIME_DIR cannot be resolved" "$(cat "$cover_log")"
 pass "restart skips the cover when XDG_RUNTIME_DIR does not exist"
+
+# A real launcher supervising a shell that exits non-zero during the restart
+# must be stopped before its backoff relaunches beside the fresh shell. Other
+# sessions' and checkouts' launchers stay alone.
+launcher_root="$test_tmp/launcher-root"
+launcher_bin="$test_tmp/launcher-bin"
+launcher_runtime="$test_tmp/launcher-runtime"
+launcher_home="$test_tmp/launcher-home"
+launcher_shells="$test_tmp/launcher-shells"
+launcher_candidates="$test_tmp/launcher-candidates"
+launcher_cleanup_file="$test_tmp/launcher-pids"
+launcher_log="$test_tmp/launcher.log"
+launcher_qs_log="$test_tmp/launcher-quickshell.log"
+launcher_logger_log="$test_tmp/launcher-logger.log"
+launcher_dispatch_log="$test_tmp/launcher-dispatch.log"
+launcher_ipc_log="$test_tmp/launcher-ipc.log"
+mkdir -p "$launcher_root/shell" "$launcher_bin" "$launcher_runtime" "$launcher_home" "$launcher_shells"
+python3 - "$launcher_runtime" <<'PYTHON'
+import socket
+import sys
+
+with socket.socket(socket.AF_UNIX) as listener:
+    listener.bind(f"{sys.argv[1]}/wayland-1")
+PYTHON
+touch "$launcher_root/shell/shell.qml"
+for cmd in omarchy-shell omarchy-launch-shell omarchy-cmd-missing omarchy-hyprland-session-locked; do
+  ln -s "$ROOT/bin/$cmd" "$launcher_bin/$cmd"
+done
+for cmd in systemd-cat systemctl busctl pgrep; do
+  ln -s "$restart_bin/$cmd" "$launcher_bin/$cmd"
+done
+
+cat >"$launcher_bin/qs" <<'SH'
+#!/bin/bash
+
+printf '%s\n' "$*" >>"$OMARCHY_TEST_IPC_LOG"
+
+case "$*" in
+  *'shell ping')
+    for f in "$OMARCHY_TEST_SHELL_STATE"/shell.*; do
+      [[ -e $f ]] || continue
+      if kill -0 "${f##*.}" 2>/dev/null; then
+        printf 'ok\n'
+        exit 0
+      fi
+    done
+    exit 1
+    ;;
+  *'shell desktopReady')
+    printf 'true\n'
+    ;;
+esac
+SH
+
+cat >"$launcher_bin/quickshell" <<'SH'
+#!/bin/bash
+
+state=${OMARCHY_TEST_SHELL_STATE:?}
+case " $* " in
+  *"/restart-cover.qml"* | *"/startup-cover.qml"*) exit 0 ;;
+  *' list '*)
+    printf '['
+    sep=""
+    for f in "$state"/shell.*; do
+      [[ -e $f ]] || continue
+      pid=${f##*.}
+      kill -0 "$pid" 2>/dev/null || continue
+      printf '%s{"config_path":"%s/shell/shell.qml","pid":%s}' "$sep" "$OMARCHY_PATH" "$pid"
+      sep=,
+    done
+    printf ']\n'
+    ;;
+  *' kill --pid '*)
+    kill -TERM "$3" 2>/dev/null || exit 1
+    while kill -0 "$3" 2>/dev/null; do sleep 0.01; done
+    ;;
+  *' kill -p '*)
+    for f in "$state"/shell.*; do
+      [[ -e $f ]] || continue
+      pid=${f##*.}
+      kill -0 "$pid" 2>/dev/null || continue
+      kill -TERM "$pid" 2>/dev/null
+      while kill -0 "$pid" 2>/dev/null; do sleep 0.01; done
+      rm -f "$f"
+      exit 0
+    done
+    exit 1
+    ;;
+  *' -n -p '*)
+    touch "$state/shell.$$"
+    printf '%s\n' "$*" >>"$OMARCHY_TEST_QS_LOG"
+    trap 'rm -f "$state/shell.$$"; exit 255' TERM
+    while :; do sleep 0.05; done
+    ;;
+esac
+SH
+
+cat >"$launcher_bin/hyprctl" <<'SH'
+#!/bin/bash
+
+if [[ ${1:-} == "instances" && ${2:-} == "-j" ]]; then
+  if [[ -S $XDG_RUNTIME_DIR/wayland-1 ]]; then
+    printf '[{"instance":"%s","wl_socket":"wayland-1"}]\n' "${HYPRLAND_INSTANCE_SIGNATURE:-launcher-test}"
+  else
+    printf '[]\n'
+  fi
+elif [[ ${1:-} == "-j" && ${2:-} == "monitors" ]]; then
+  printf '[{"name":"eDP-1","solitaryBlockedBy":["WINDOWED","CANDIDATE"]}]\n'
+elif [[ ${1:-} == "dispatch" && ${2:-} == hl.dsp.exec_cmd* ]]; then
+  printf '%s\n' "${2:-}" >>"$OMARCHY_TEST_DISPATCH_LOG"
+  OMARCHY_PATH="$OMARCHY_TEST_SESSION_PATH" omarchy-launch-shell >>"$OMARCHY_TEST_LAUNCHER_LOG" 2>&1 &
+  printf '%s\n' "$!" >>"$OMARCHY_TEST_LAUNCHER_PIDS"
+  printf 'ok\n'
+else
+  exit 1
+fi
+SH
+
+cat >"$launcher_bin/logger" <<'SH'
+#!/bin/bash
+
+shift 2
+printf '%s\n' "$*" >>"$OMARCHY_TEST_LOGGER_LOG"
+SH
+chmod +x "$launcher_bin/qs" "$launcher_bin/quickshell" "$launcher_bin/hyprctl" "$launcher_bin/logger"
+
+env OMARCHY_PATH="$launcher_root" HYPRLAND_INSTANCE_SIGNATURE=other-session \
+  bash -c 'exec -a omarchy-launch-shell sleep 30' &
+decoy_session=$!
+env OMARCHY_PATH="$test_tmp/other-root" HYPRLAND_INSTANCE_SIGNATURE=launcher-test \
+  bash -c 'exec -a omarchy-launch-shell sleep 30' &
+decoy_tree=$!
+printf '%s\n%s\n' "$decoy_session" "$decoy_tree" >"$launcher_cleanup_file"
+
+PATH="$launcher_bin:$PATH" \
+OMARCHY_PATH="$launcher_root" \
+XDG_RUNTIME_DIR="$launcher_runtime" \
+HYPRLAND_INSTANCE_SIGNATURE=launcher-test \
+HOME="$launcher_home" \
+OMARCHY_TEST_SESSION_PATH="$launcher_root" \
+OMARCHY_TEST_SHELL_STATE="$launcher_shells" \
+OMARCHY_TEST_QS_LOG="$launcher_qs_log" \
+OMARCHY_TEST_LAUNCHER_LOG="$launcher_log" \
+OMARCHY_TEST_LOGGER_LOG="$launcher_logger_log" \
+  "$launcher_bin/omarchy-launch-shell" >"$launcher_log" 2>&1 &
+launcher_old_pid=$!
+printf '%s\n' "$launcher_old_pid" >>"$launcher_cleanup_file"
+
+for (( waited = 0; waited < 100; waited++ )); do
+  compgen -G "$launcher_shells/shell.*" >/dev/null && break
+  sleep 0.05
+done
+compgen -G "$launcher_shells/shell.*" >/dev/null || fail "the old launcher starts its shell" "$(cat "$launcher_log")"
+
+printf '%s\n%s\n%s\n' "$launcher_old_pid" "$decoy_session" "$decoy_tree" >"$launcher_candidates"
+
+launcher_restart_output=$(PATH="$launcher_bin:$PATH" \
+OMARCHY_PATH="$launcher_root" \
+XDG_RUNTIME_DIR="$launcher_runtime" \
+HYPRLAND_INSTANCE_SIGNATURE=launcher-test \
+HOME="$launcher_home" \
+OMARCHY_TEST_SESSION_PATH="$launcher_root" \
+OMARCHY_TEST_SHELL_STATE="$launcher_shells" \
+OMARCHY_TEST_QS_LOG="$launcher_qs_log" \
+OMARCHY_TEST_LAUNCHER_LOG="$launcher_log" \
+OMARCHY_TEST_LOGGER_LOG="$launcher_logger_log" \
+OMARCHY_TEST_LAUNCHER_CANDIDATES="$launcher_candidates" \
+OMARCHY_TEST_LAUNCHER_PIDS="$launcher_cleanup_file" \
+OMARCHY_TEST_DISPATCH_LOG="$launcher_dispatch_log" \
+OMARCHY_TEST_IPC_LOG="$launcher_ipc_log" \
+  timeout 10 "$ROOT/bin/omarchy-restart-shell" 2>&1) ||
+  fail "restart stops a real launcher whose shell exits non-zero" "$launcher_restart_output"$'\n'"$(cat "$launcher_log")"
+
+sleep 1.6
+[[ $(find "$launcher_shells" -name 'shell.*' | wc -l | tr -d ' ') == 1 ]] ||
+  fail "restart leaves exactly one supervised shell" "$(cat "$launcher_qs_log")"
+[[ $(wc -l <"$launcher_qs_log" | tr -d ' ') == 2 ]] ||
+  fail "the old launcher does not relaunch beside the fresh shell" "$(cat "$launcher_qs_log")"
+old_state=$(awk '{ print $3 }' "/proc/$launcher_old_pid/stat" 2>/dev/null || true)
+[[ -z $old_state || $old_state == "Z" ]] || fail "restart stops the old shell launcher"
+wait "$launcher_old_pid" 2>/dev/null || true
+kill -0 "$decoy_session" 2>/dev/null || fail "restart leaves another session's launcher running"
+kill -0 "$decoy_tree" 2>/dev/null || fail "restart leaves another checkout's launcher running"
+pass "restart stops only this session's launcher before replacing the shell"
