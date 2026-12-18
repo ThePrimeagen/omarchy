@@ -3,6 +3,12 @@
 # omarchy:summary=Show current background
 # omarchy:examples=omarchy theme bg current
 
+if (( $# != 0 )); then
+  echo "Unknown argument: $1" >&2
+  echo "Usage: omarchy-theme-bg-current" >&2
+  exit 2
+fi
+
 BACKGROUND_PATH=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null)
 
 if [[ -n $BACKGROUND_PATH ]]; then

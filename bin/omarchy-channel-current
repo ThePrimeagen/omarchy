@@ -4,6 +4,12 @@
 
 set -euo pipefail
 
+if (( $# != 0 )); then
+  echo "Unknown argument: $1" >&2
+  echo "Usage: omarchy-channel-current" >&2
+  exit 2
+fi
+
 # Dev is a linked source checkout: OMARCHY_PATH points somewhere other than
 # the package-backed install at /usr/share/omarchy. This takes precedence over
 # the package channels, since the checkout overrides whatever is installed.
