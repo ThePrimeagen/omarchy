@@ -2202,8 +2202,8 @@ Item {
 
       visible: root.tooltipShown && root.tooltipTarget !== null && root.tooltipText !== "" && root.targetBelongsToWindow(root.tooltipTarget, barWindow)
       color: "transparent"
-      implicitWidth: Math.ceil(tooltipBubble.implicitWidth)
-      implicitHeight: Math.ceil(tooltipBubble.implicitHeight)
+      implicitWidth: Math.ceil(tooltipBubble.implicitWidth) + 2 * Style.spacing.hairline
+      implicitHeight: Math.ceil(tooltipBubble.implicitHeight) + 2 * Style.spacing.hairline
 
       // Each show maps a fresh surface at a whole-number scale before Qt receives
       // the output's fractional one. Keep the bubble transparent until it matches the bar.
@@ -2256,6 +2256,10 @@ Item {
         opacity: tooltipWindow.revealed ? 1 : 0
         implicitWidth: tooltipLabel.implicitWidth + 20
         implicitHeight: tooltipLabel.implicitHeight + 14
+        x: Style.spacing.hairline
+        y: Style.spacing.hairline
+        width: tooltipWindow.width - 2 * Style.spacing.hairline
+        height: tooltipWindow.height - 2 * Style.spacing.hairline
         color: Commons.Color.tooltip.background
         borderSpec: Border.surfaceSpec("tooltip", "border", Commons.Color.tooltip.border, 1)
         radius: Style.cornerRadius
