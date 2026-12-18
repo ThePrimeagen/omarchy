@@ -92,6 +92,17 @@ ShellRoot {
     return null
   }
 
+  function assertLegacyBarApi() {
+    try {
+      scopedBarApi.centerHoverRevealSuppressed = true
+      root.assertEqual(scopedBarApi.centerHoverRevealSuppressed, true, "PluginBarApi accepts direct centerHoverRevealSuppressed writes")
+      scopedBarApi.setCenterHoverRevealSuppressed(false)
+      root.assertEqual(scopedBarApi.centerHoverRevealSuppressed, false, "PluginBarApi setter round-trips centerHoverRevealSuppressed")
+    } catch (error) {
+      root.fail("PluginBarApi accepts legacy centerHoverRevealSuppressed writes: " + error)
+    }
+  }
+
   function assertTrayChevronTogglesManage(item, label) {
     var chevron = trayChevronOf(item)
     root.assertTrue(chevron !== null, label + " exposes its expand chevron")
@@ -390,6 +401,7 @@ ShellRoot {
     running: true
     repeat: false
     onTriggered: {
+      root.assertLegacyBarApi()
       var entries = widgets()
       root.assertTrue(entries.length > 0, "bar widget list is not empty")
       for (var i = 0; i < entries.length; i++) root.loadWidget(entries[i])

@@ -20,6 +20,10 @@ QtObject {
   property bool vertical: false
   property bool barHidden: false
   property bool sessionLocked: false
+  // Legacy plugins assign or set this directly; hover suppression is gone, so
+  // accepting the write keeps their close() from throwing before hide().
+  property bool centerHoverRevealSuppressed: false
+  function setCenterHoverRevealSuppressed(value) { api.centerHoverRevealSuppressed = !!value }
   property int barSize: 0
   property bool transparent: false
   property bool foregroundAnimationEnabled: true
