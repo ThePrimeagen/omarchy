@@ -234,7 +234,11 @@ function o.exec_on_start(command)
 end
 
 function o.launch_on_start(command)
-  o.exec_on_start(o.launch(command))
+  if command == "hyprsunset" then
+    o.exec_on_start("omarchy-restart-hyprsunset")
+  else
+    o.exec_on_start(o.launch(command))
+  end
 end
 
 function o.launch_webapp(url)

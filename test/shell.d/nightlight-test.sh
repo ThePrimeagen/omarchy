@@ -21,6 +21,8 @@ trap 'rm -rf "$TMPDIR"' EXIT
 mkdir -p "$TMPDIR/bin"
 STATE="$TMPDIR/hyprsunset-temp"
 SHELL_LOG="$TMPDIR/omarchy-shell-log"
+UNIT_ACTIVE="$TMPDIR/unit-active"
+printf '1\n' >"$UNIT_ACTIVE"
 
 cat >"$TMPDIR/bin/hyprctl" <<'SH'
 #!/bin/bash
@@ -53,11 +55,27 @@ cat >"$TMPDIR/bin/omarchy-shell" <<'SH'
 printf '%s\n' "$*" >>"$OMARCHY_SHELL_LOG"
 SH
 
-chmod +x "$TMPDIR/bin/hyprctl" "$TMPDIR/bin/pgrep" "$TMPDIR/bin/omarchy-shell"
+cat >"$TMPDIR/bin/systemctl" <<'SH'
+#!/bin/bash
+if [[ $* == *is-active* ]]; then
+  [[ $(<"$HYPRSUNSET_UNIT_ACTIVE") == 1 ]]
+  exit
+fi
+exit 0
+SH
+
+cat >"$TMPDIR/bin/pkill" <<'SH'
+#!/bin/bash
+printf 'pkill %s\n' "$*" >>"$OMARCHY_SHELL_LOG"
+SH
+
+chmod +x "$TMPDIR/bin/hyprctl" "$TMPDIR/bin/pgrep" "$TMPDIR/bin/omarchy-shell" \
+  "$TMPDIR/bin/systemctl" "$TMPDIR/bin/pkill"
 
 nightlight_cli() {
   PATH="$TMPDIR/bin:$ROOT/bin:$PATH" \
   HYPRSUNSET_STATE="$STATE" \
+  HYPRSUNSET_UNIT_ACTIVE="$UNIT_ACTIVE" \
   OMARCHY_SHELL_LOG="$SHELL_LOG" \
     "$ROOT/bin/omarchy-toggle-nightlight" "$@"
 }
@@ -137,13 +155,44 @@ toggle_from_daylight 1
 [[ $(<"$STATE") == 4000 && ! -e $BOOT_PENDING ]] || fail "a hyprsunset still booting can't undo the toggle with its default"
 pass "a hyprsunset still booting can't undo the toggle with its default"
 
+cat >"$TMPDIR/bin/systemd-run" <<'SH'
+#!/bin/bash
+printf 'systemd-run %s\n' "$*" >>"$OMARCHY_SHELL_LOG"
+SH
+chmod +x "$TMPDIR/bin/systemd-run"
+
+# A hyprsunset started outside the unit (autostart, exec-once) is adopted by
+# the supervised unit instead of being left to die unsupervised.
+printf '0\n' >"$UNIT_ACTIVE"
+: >"$SHELL_LOG"
+toggle_from_daylight 100
+[[ $(<"$STATE") == 4000 ]] || fail "toggling with an unsupervised hyprsunset still applies the temperature"
+pass "toggling with an unsupervised hyprsunset still applies the temperature"
+grep -Fqx -- 'pkill -x hyprsunset' "$SHELL_LOG" &&
+  grep -Eq -- '^systemd-run --user .*--unit=omarchy-hyprsunset .*--property=Restart=always .* hyprsunset$' "$SHELL_LOG" ||
+  fail "toggling adopts an unsupervised hyprsunset under the supervised unit"
+pass "toggling adopts an unsupervised hyprsunset under the supervised unit"
+
+printf '4000\n' >"$STATE"
+: >"$SHELL_LOG"
+BOOT_PENDING="$BOOT_PENDING" HYPRSUNSET_AGE=100 nightlight_cli >/dev/null
+[[ $(<"$STATE") == 6500 ]] || fail "adopting an unsupervised hyprsunset keeps its temperature when toggling"
+pass "adopting an unsupervised hyprsunset keeps its temperature when toggling"
+
+printf '1\n' >"$UNIT_ACTIVE"
 printf '#!/bin/bash\nexit 1\n' >"$TMPDIR/bin/pgrep"
-printf '#!/bin/bash\nexit 0\n' >"$TMPDIR/bin/setsid"
-chmod +x "$TMPDIR/bin/setsid"
 : >"$BOOT_PENDING"
 toggle_from_daylight 100
 [[ $(<"$STATE") == 4000 && ! -e $BOOT_PENDING ]] || fail "a freshly started hyprsunset can't undo the toggle with its default"
 pass "a freshly started hyprsunset can't undo the toggle with its default"
+
+grep -Eq -- '^systemd-run --user .*--property=Restart=always .* hyprsunset$' "$SHELL_LOG" ||
+  fail "a freshly started hyprsunset is supervised so it restarts after exiting"
+pass "a freshly started hyprsunset is supervised so it restarts after exiting"
+
+rg -F 'if ! omarchy-runs-hyprsunset || ! systemctl --user is-active --quiet omarchy-hyprsunset; then omarchy-restart-hyprsunset' "$ROOT/shell/plugins/services/nightlight/Service.qml" >/dev/null ||
+  fail "the nightlight service adopts an unsupervised hyprsunset under supervision"
+pass "the nightlight service adopts an unsupervised hyprsunset under supervision"
 
 printf '6500\n' >"$STATE"
 : >"$SHELL_LOG"

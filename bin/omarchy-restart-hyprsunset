@@ -2,4 +2,14 @@
 
 # omarchy:summary=Restart the hyprsunset service (used for blue light filtering/night light).
 
-omarchy-restart-app hyprsunset
+systemctl --user stop omarchy-hyprsunset.service >/dev/null 2>&1 || true
+systemctl --user reset-failed omarchy-hyprsunset.service >/dev/null 2>&1 || true
+pkill -x hyprsunset 2>/dev/null || true
+
+env_args=()
+for var in WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE; do
+  [[ -n ${!var:-} ]] && env_args+=("--setenv=$var")
+done
+systemd-run --user --quiet --collect --unit=omarchy-hyprsunset \
+  --slice=app-graphical.slice --property=Restart=always \
+  "${env_args[@]}" -- hyprsunset
