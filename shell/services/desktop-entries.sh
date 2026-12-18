@@ -7,12 +7,16 @@
 #   dock-click<TAB><mode><TAB><id>
 #     its X-Omarchy-Dock-Click: how a dock click on the running app answers,
 #     with a new window (new) or one on this workspace if any (workspace)
+#   user<TAB><id>
+#     the winning entry comes from the user's applications directory, so
+#     configured default hides do not apply to it
 
 desktop_names=${1:-}
 
 declare -A seen_ids=()
 files=()
 ids=()
+user_ids=()
 
 collect_dir() {
   local dir=$1
@@ -32,6 +36,7 @@ collect_dir() {
 }
 
 collect_dir "$HOME/.local/share/applications"
+user_ids=("${ids[@]}")
 
 IFS=":" read -ra data_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 for data_dir in "${data_dirs[@]}"; do
@@ -101,3 +106,7 @@ awk -v desktop_names="$desktop_names" '
     }
   }
 ' "${files[@]}" 3< <(printf '%s\n' "${ids[@]}")
+
+for id in "${user_ids[@]}"; do
+  printf 'user\t%s\n' "$id"
+done

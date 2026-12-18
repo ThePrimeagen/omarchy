@@ -41,3 +41,8 @@ pass "hidden entries preserve nested IDs, unusual filenames, overrides, and desk
 clicks=$(awk -F'\t' '$1 == "dock-click" { print $2 " " $3 }' <<<"$actual")
 [[ $clicks == $'new agent\nworkspace files' ]] || fail "dock click modes ignore X-Omarchy-Dock-Click or its overrides: $clicks"
 pass "dock click modes come from X-Omarchy-Dock-Click, with the user's entry winning"
+
+user_entries=$(awk -F'\t' '$1 == "user" { print $2 }' <<<"$actual")
+expected_user=$'agent\nkde-foo\noverride\nuser-hidden'
+[[ $user_entries == "$expected_user" ]] || fail "user entries do not mark only winning user-owned desktop files: $user_entries"
+pass "user entries mark winning user-owned desktop files"

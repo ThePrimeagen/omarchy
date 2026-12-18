@@ -18,6 +18,7 @@ Item {
 
   property var configuredHiddenEntryIds: ({})
   property var desktopHiddenEntryIds: ({})
+  property var userEntryIds: ({})
   // Desktop id -> X-Omarchy-Dock-Click, which Quickshell doesn't parse.
   property var dockClickModes: ({})
 
@@ -76,7 +77,8 @@ Item {
 
   function isHiddenEntry(entry) {
     var id = String((entry && entry.id) || "")
-    return root.configuredHiddenEntryIds[id] === true || root.desktopHiddenEntryIds[id] === true
+    var configuredHidden = root.configuredHiddenEntryIds[id] === true && root.userEntryIds[id] !== true
+    return configuredHidden || root.desktopHiddenEntryIds[id] === true
   }
 
   function sortedEntries(query) {
@@ -197,6 +199,7 @@ Item {
   function loadDesktopEntryScan(rawText) {
     var hidden = ({})
     var dockClicks = ({})
+    var userEntries = ({})
     var lines = String(rawText || "").split(/\n/)
     for (var i = 0; i < lines.length; i++) {
       var fields = lines[i].split("\t")
@@ -204,9 +207,11 @@ Item {
       if (id.length === 0) continue
       if (fields[0] === "hidden") hidden[id] = true
       else if (fields[0] === "dock-click") dockClicks[id] = fields[1]
+      else if (fields[0] === "user") userEntries[id] = true
     }
     root.desktopHiddenEntryIds = hidden
     root.dockClickModes = dockClicks
+    root.userEntryIds = userEntries
     root.appsChanged()
   }
 
