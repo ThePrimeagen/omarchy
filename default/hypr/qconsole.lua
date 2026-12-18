@@ -152,7 +152,10 @@ hl.on("monitor.layout_changed", function()
 end)
 
 hl.on("monitor.focused", function()
-  refit()
+  local ws = hl.get_workspace(CONSOLE)
+  if ws and ws.visible then
+    refit()
+  end
 end)
 
 -- Special workspaces open on the monitor they are toggled on, not on whichever

@@ -232,6 +232,8 @@ monitor = dell
 written = #rules
 handlers["window.open"]()
 assert(#rules == written, "a window opening elsewhere does not rewrite a hidden console")
+handlers["monitor.focused"]()
+assert(#rules == written, "focusing another output does not rewrite a hidden console")
 
 -- A console nothing has opened yet has no workspace to read at all, and is
 -- sized as the console the seed is about to put a single agent into.
