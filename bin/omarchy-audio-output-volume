@@ -11,6 +11,13 @@ if [[ -z $action ]]; then
   exit 1
 fi
 
+# Drop overlapping key repeats before opening any pactl clients, so a held key
+# cannot exhaust pipewire-pulse connections. Mute stays outside the lock.
+if [[ $action != "mute-toggle" ]]; then
+  exec {lock_fd}>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-audio-output-volume.lock"
+  flock -n "$lock_fd" || exit 0
+fi
+
 # Resolve through any DSP sink to the physical one, so the keys always move real
 # loudness and the processing always sees full-scale input. Shared with the audio
 # panel and the output switcher.

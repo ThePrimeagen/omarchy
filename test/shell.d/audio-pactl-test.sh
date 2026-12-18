@@ -105,6 +105,7 @@ SH
 chmod +x "$work/bin"/*
 
 export MIC_STATE="$work/mic" CALLS="$work/calls" SOURCES="$work/sources" SINKS="$work/sinks" OUTPUTS="$work/outputs"
+export XDG_RUNTIME_DIR="$work"
 export PATH="$work/bin:$ROOT/bin:$PATH"
 
 calls() {
@@ -147,6 +148,27 @@ XDG_RUNTIME_DIR="$work" LC_ALL=en_US.UTF-8 omarchy-audio-output-volume mute-togg
 grep -qx 'C pactl get-sink-mute alsa_output.speakers' "$CALLS" ||
   fail 'audio-output-volume reads sink mute in the C locale' "$(calls)"
 pass 'audio-output-volume reads pactl outputs in the C locale'
+
+lock_dir="$work/locked"
+mkdir -p "$lock_dir"
+exec {held_lock}>"$lock_dir/omarchy-audio-output-volume.lock"
+flock -n "$held_lock" || fail 'test holds the volume lock'
+: >"$CALLS"
+XDG_RUNTIME_DIR="$lock_dir" omarchy-audio-output-volume +5 ||
+  fail 'overlapping volume repeat exits cleanly' "$(calls)"
+[[ ! -s $CALLS ]] ||
+  fail 'overlapping volume repeat drops before starting a pactl client' "$(calls)"
+XDG_RUNTIME_DIR="$lock_dir" omarchy-audio-output-volume mute-toggle ||
+  fail 'mute toggle runs while a volume repeat holds the lock' "$(calls)"
+grep -q 'pactl set-sink-mute alsa_output.speakers toggle' "$CALLS" ||
+  fail 'mute toggle still changes the sink under the volume lock' "$(calls)"
+exec {held_lock}>&-
+: >"$CALLS"
+XDG_RUNTIME_DIR="$lock_dir" omarchy-audio-output-volume +5 ||
+  fail 'volume repeat runs after the lock is released' "$(calls)"
+grep -q 'pactl set-sink-volume alsa_output.speakers ' "$CALLS" ||
+  fail 'volume repeat adjusts the sink after the lock is released' "$(calls)"
+pass 'overlapping volume repeats are dropped before starting clients, while mute still toggles'
 
 : >"$CALLS"
 SINK_VOLUME='Volume: front-left: 32768 /  50% / -18.06 dB,   front-right: 52428 /  80% / -5.81 dB' \
