@@ -322,6 +322,17 @@ grep -F 'hl.monitor({ output = "DP-2", position = "1000x0" }) hl.monitor({ outpu
   fail "monitor layout untangles a pile-up a third screen blocks" "actual: $(<"$eval_out")"
 pass "monitor layout untangles a pile-up a third screen blocks"
 
+# A monitor below the resized one keeps touching it by sliding into its new
+# width instead of going back to its old place and leaving a gap.
+fresh
+OMARCHY_TEST_MONITORS_JSON='[{"name":"DP-1","x":0,"y":0,"width":2560,"height":1440,"scale":1},{"name":"DP-2","x":2560,"y":0,"width":2560,"height":1440,"scale":1},{"name":"eDP-1","x":3072,"y":1440,"width":2400,"height":1500,"scale":1.25},{"name":"HDMI-A-1","x":5120,"y":0,"width":2560,"height":1440,"scale":1}]' \
+  run_layout --resized DP-2 2560x1440 1 2560x1440 1.25 2560x1440@60
+grep -F 'hl.monitor({ output = "eDP-1", position = "2688x1152" })' "$eval_out" >/dev/null ||
+  fail "monitor layout keeps a lower monitor touching the scaled one" "actual: $(<"$eval_out")"
+grep -F 'hl.monitor({ output = "HDMI-A-1", position = "4608x0" })' "$eval_out" >/dev/null ||
+  fail "monitor layout keeps the right monitor touching the scaled one" "actual: $(<"$eval_out")"
+pass "monitor layout slides a lower monitor into the scaled screen's new width"
+
 # The saved settings are read back on every config load, so a value out of
 # place (here a flag it doesn't know, shifting a connector into the scale)
 # saves nothing.
