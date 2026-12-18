@@ -400,6 +400,33 @@ grep -q '^SUPER + W / SUPER + Q  *→ Close window$' <<<"$rendered" ||
   fail "the two Close window chords still share a row" "$rendered"
 pass "picking a row runs its bind when Hyprland names Lua binds HL.Dispatcher or by address"
 
+# Reloading Hyprland renumbers Lua callback ids and addresses without changing
+# what the binds run, so the cache key must ignore them.
+rm -rf "$tmpdir/lua-id-cache"
+cat >"$batch_binds_file" <<BINDS
+$(reported_bind 64 "SPACE" "Omarchy menu" "HL.Dispatcher(global)" 371)
+$(reported_bind 64 "RETURN" "Terminal" "function: 0x55c70da57d20" 18)
+$(reported_bind 64 "W" "Close window" "__lua" 66)
+BINDS
+env -i PATH="$batch_stub:$ROOT/bin:$PATH" HOME="$home" \
+  XDG_CACHE_HOME="$tmpdir/lua-id-cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" bash "$menu" --records >/dev/null
+lua_cache_before=$(printf '%s\n' "$tmpdir/lua-id-cache/omarchy"/keybindings-*.records)
+cat >"$batch_binds_file" <<BINDS
+$(reported_bind 64 "SPACE" "Omarchy menu" "HL.Dispatcher(global)" 12)
+$(reported_bind 64 "RETURN" "Terminal" "function: 0x55c70d111111" 7)
+$(reported_bind 64 "W" "Close window" "__lua" 99)
+BINDS
+lua_records=$(env -i PATH="$batch_stub:$ROOT/bin:$PATH" HOME="$home" \
+  XDG_CACHE_HOME="$tmpdir/lua-id-cache" OMARCHY_PATH="$ROOT" \
+  OMARCHY_TEST_BATCH_BINDS="$batch_binds_file" bash "$menu" --records)
+lua_cache_after=$(printf '%s\n' "$tmpdir/lua-id-cache/omarchy"/keybindings-*.records)
+[[ -n $lua_cache_before && $lua_cache_before == "$lua_cache_after" ]] ||
+  fail "changing Lua bind callback ids reuses the keybindings cache" "before: $lua_cache_before\nafter: $lua_cache_after"
+grep -qP '→ Terminal\texec\tomarchy-launch-terminal$' <<<"$lua_records" ||
+  fail "cached records still dispatch the Lua terminal bind" "$lua_records"
+pass "changing Lua bind callback ids reuses the keybindings cache"
+
 # A plugin that walks the window list while it loads must not wedge the scan,
 # and the binds after it must still be recovered from the Lua source.
 {

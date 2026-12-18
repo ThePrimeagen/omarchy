@@ -706,6 +706,22 @@ output_binding_records_uncached() {
   [[ -n $dynamic ]]
 }
 
+# Hyprland gives Lua binds opaque dispatchers and callback ids/addresses that
+# change across reloads without changing the bind. The menu resolves those
+# binds from the Lua source cache instead, so leave them out of the cache key.
+normalize_cache_binds() {
+  awk '
+    /^[ \t]*dispatcher: / {
+      value = $0
+      sub(/^[ \t]*dispatcher: /, "", value)
+      lua = (value == "__lua" || value ~ /^HL\.Dispatcher\(/ || value ~ /^function: 0x/)
+      if (lua) next
+    }
+    lua && /^[ \t]*arg: / { lua = 0; next }
+    { lua = 0; print }
+  '
+}
+
 keybindings_cache_key() {
   local lang hash _ batch f
   lang=$(omarchy-language 2>/dev/null) || lang=""
@@ -731,11 +747,13 @@ keybindings_cache_key() {
         cat "$f"
       done
       if [[ -n $batch ]]; then
-        printf '%s\n' "$batch"
+        printf '%s\n' "$batch" | normalize_cache_binds
       else
-        leading_keyboard
-        hyprctl devices 2>/dev/null | grep -F 'active keymap:'
-        hyprctl binds 2>/dev/null
+        {
+          leading_keyboard
+          hyprctl devices 2>/dev/null | grep -F 'active keymap:'
+          hyprctl binds 2>/dev/null
+        } | normalize_cache_binds
       fi
     } | sha256sum
   )
