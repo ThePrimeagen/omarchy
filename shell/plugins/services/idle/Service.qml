@@ -27,6 +27,8 @@ Item {
   readonly property int screensaverDelaySeconds: IdleModel.delayAfterFirstIdle(screensaverTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property int lockDelaySeconds: IdleModel.delayAfterFirstIdle(lockTimeoutSeconds, firstIdleTimeoutSeconds)
   readonly property bool idleEnabled: stayAwakeStateLoaded && !stayAwake && !appInhibited
+  // The lock command runs before the lock service hears about it, so cover both.
+  readonly property bool lockInFlight: lockProcess.running || !!(shell && shell.sessionLocked)
 
   // A retimed IdleMonitor can reuse its notification's address and never rebind isIdle; pulsing it off sends the pointer through null.
   // While idle that pulse would read as the user coming back, so retiming waits until they have.
@@ -83,6 +85,10 @@ Item {
   }
 
   function launchScreensaver() {
+    if (root.lockInFlight) {
+      logEvent("screensaver-skip", "lock in flight")
+      return
+    }
     root.screensaverStartedThisCycle = true
     screensaverLaunchGraceTimer.restart()
     runProcess(screensaverProcess, "screensaver", "[[ $(omarchy-shell lock isLocked 2>/dev/null) == \"true\" ]] || omarchy-launch-screensaver")
@@ -99,6 +105,10 @@ Item {
   }
 
   function startIdleCycle() {
+    if (root.lockInFlight) {
+      logEvent("idle-cycle-skip", "lock in flight")
+      return
+    }
     if (root.idledThisCycle) {
       logEvent("idle-cycle-already-running")
       return

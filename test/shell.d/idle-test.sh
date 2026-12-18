@@ -5,6 +5,8 @@ set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
 run_node_test <<'JS'
+const fs = require('fs')
+const vm = require('vm')
 const idle = requireFromRoot('shell/plugins/services/idle/IdleModel.js')
 
 assertEqual(idle.secondsFromConfig('42.9', 10), 42, 'idle floors configured seconds')
@@ -18,6 +20,81 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+
+// Exercise the real idle-cycle and screensaver gates against the lock state:
+// omarchy-system-lock runs before the lock service reports locked, so a fresh
+// idle cycle must not start a second screensaver while a lock is in flight.
+const serviceQml = fs.readFileSync(path.join(root, 'shell/plugins/services/idle/Service.qml'), 'utf8')
+const lockInFlightMatch = serviceQml.match(/readonly property bool lockInFlight:\s*([^\n]+)/)
+assert(lockInFlightMatch, 'idle service tracks a lock in flight from the command and lock service')
+const lockInFlightExpr = lockInFlightMatch[1]
+const launchScreensaverFn = serviceQml.match(/function launchScreensaver\(\) \{[\s\S]*?\n  \}/)[0]
+const startIdleCycleFn = serviceQml.match(/function startIdleCycle\(\) \{[\s\S]*?\n  \}/)[0]
+
+function makeIdleService() {
+  const events = []
+  const starts = []
+  const ctx = {
+    lockProcess: { running: false },
+    screensaverProcess: { running: false },
+    shell: { sessionLocked: false },
+    idledThisCycle: false,
+    screensaverStartedThisCycle: false,
+    screensaverEnabled: true,
+    lockEnabled: true,
+    screensaverTimeoutSeconds: 150,
+    lockTimeoutSeconds: 300,
+    screensaverDelaySeconds: 0,
+    lockDelaySeconds: 150,
+    screensaverTimer: { interval: 0, restart() {}, stop() {} },
+    lockTimer: { interval: 0, restart() {}, stop() {} },
+    screensaverLaunchGraceTimer: { running: false, restart() {}, stop() {} },
+    logEvent(event, details) { events.push(details ? event + ': ' + details : event) },
+    runProcess(process, label) { starts.push(label); return true }
+  }
+  ctx.root = ctx
+  vm.createContext(ctx)
+  Object.defineProperty(ctx, 'lockInFlight', {
+    get() { return vm.runInContext(lockInFlightExpr, ctx) }
+  })
+  vm.runInContext(`${launchScreensaverFn}\n${startIdleCycleFn}`, ctx)
+  return { ctx, events, starts }
+}
+
+let service = makeIdleService()
+service.ctx.lockProcess.running = true
+assertEqual(service.ctx.lockInFlight, true, 'running lock command counts as a lock in flight')
+service.ctx.startIdleCycle()
+assertEqual(service.ctx.idledThisCycle, false, 'idle cycle does not start while the lock command runs')
+assertEqual(service.starts.length, 0, 'no screensaver launches while the lock command runs')
+assert(service.events.includes('idle-cycle-skip: lock in flight'), 'skipped idle cycle logs its reason')
+
+service = makeIdleService()
+service.ctx.lockProcess.running = true
+service.ctx.launchScreensaver()
+assertEqual(service.ctx.screensaverStartedThisCycle, false, 'screensaver is not armed while the lock command runs')
+assertEqual(service.starts.length, 0, 'direct screensaver launch skips while the lock command runs')
+assert(service.events.includes('screensaver-skip: lock in flight'), 'skipped screensaver logs its reason')
+
+service = makeIdleService()
+service.ctx.shell.sessionLocked = true
+assertEqual(service.ctx.lockInFlight, true, 'lock service state counts as a lock in flight')
+service.ctx.startIdleCycle()
+assertEqual(service.ctx.idledThisCycle, false, 'idle cycle does not start once the lock service reports locked')
+assertEqual(service.starts.length, 0, 'no screensaver launches once the lock service reports locked')
+
+service = makeIdleService()
+assertEqual(service.ctx.lockInFlight, false, 'no lock in flight when idle')
+service.ctx.startIdleCycle()
+assertEqual(service.ctx.idledThisCycle, true, 'idle cycle starts when no lock is in flight')
+assertEqual(service.starts.length, 1, 'screensaver launches with no lock in flight')
+assertEqual(service.starts[0], 'screensaver', 'the launched process is the screensaver')
+assert(!service.events.includes('idle-cycle-skip: lock in flight'), 'a normal idle cycle does not log a lock skip')
+
+service = makeIdleService()
+service.ctx.launchScreensaver()
+assertEqual(service.ctx.screensaverStartedThisCycle, true, 'screensaver arms when no lock is in flight')
+assertEqual(service.starts[0], 'screensaver', 'direct screensaver launch runs with no lock in flight')
 JS
 
 test_tmp=$(mktemp -d)
