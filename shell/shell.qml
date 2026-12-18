@@ -117,7 +117,6 @@ ShellRoot {
   }
 
   onShellConfigChanged: {
-    if (failedBarId !== "") failedBarId = ""
     pluginRegistry.registryRevision++
     pluginRegistry.pluginsChanged()
   }
@@ -320,10 +319,12 @@ ShellRoot {
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
     onActiveChanged: if (!active) shell.bar = null
     onStatusChanged: {
-      if (status === Loader.Error) {
-        console.warn("bar option " + shell.activeBarId + " failed to load, falling back to " + shell.defaultBarId)
-        shell.failedBarId = shell.activeBarId
-      }
+      if (status !== Loader.Error) return
+      var failedId = shell.selectedBarId
+      console.warn("bar option " + failedId + " failed to load, falling back to " + shell.defaultBarId)
+      Qt.callLater(function() {
+        if (shell.selectedBarId === failedId) shell.failedBarId = failedId
+      })
     }
   }
 

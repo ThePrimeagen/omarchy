@@ -768,3 +768,147 @@ require_quickshell "fallback bar widgets"
     fail "the fallback bar draws its clock when shell.json has no bar section" "$geometry"
   pass "the fallback bar draws its clock when shell.json has no bar section"
 )
+
+# A compile-broken bar option falls back to the built-in bar and stays there
+# when unrelated bar settings change; only a new bar.id tries loading again.
+(
+  setup_scratch_shell
+  config="$SCRATCH_HOME/.config/omarchy/shell.json"
+  broken_id="repro.brokenbar"
+  good_id="repro.goodbar"
+
+  mkdir -p "$SCRATCH_HOME/.config/omarchy/plugins/$broken_id"
+  cat >"$SCRATCH_HOME/.config/omarchy/plugins/$broken_id/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$broken_id",
+  "name": "Broken Bar",
+  "version": "1.0.0",
+  "kinds": ["bar"],
+  "entryPoints": {"bar": "Bar.qml"}
+}
+JSON
+  cat >"$SCRATCH_HOME/.config/omarchy/plugins/$broken_id/Bar.qml" <<'QML'
+import QtQuick
+
+Item {
+  MissingScreenMoveRemap { }
+}
+QML
+
+  mkdir -p "$SCRATCH_HOME/.config/omarchy/plugins/$good_id"
+  cat >"$SCRATCH_HOME/.config/omarchy/plugins/$good_id/manifest.json" <<JSON
+{
+  "schemaVersion": 1,
+  "id": "$good_id",
+  "name": "Good Bar",
+  "version": "1.0.0",
+  "kinds": ["bar"],
+  "entryPoints": {"bar": "Bar.qml"}
+}
+JSON
+  cat >"$SCRATCH_HOME/.config/omarchy/plugins/$good_id/Bar.qml" <<'QML'
+import QtQuick
+import Quickshell.Io
+
+Item {
+  IpcHandler {
+    target: "repro-good-bar"
+    function ping(): string { return "ok" }
+  }
+}
+QML
+
+  mkdir -p "$SCRATCH_HOME/.config/omarchy"
+  jq --arg id "$broken_id" '.bar.id = $id' "$ROOT/config/omarchy/shell.json" >"$config"
+  start_scratch_shell
+  wait_scratch_shell
+
+  fallback_warnings() {
+    grep -Fc "bar option $1 failed to load, falling back to omarchy.bar" "$SCRATCH_LOG" 2>/dev/null || true
+  }
+
+  clock_visible() {
+    scratch_ipc shell debugBarGeometry 2>/dev/null |
+      jq -e 'any(.[]; .id == "omarchy.clock" and .visible)' >/dev/null 2>&1
+  }
+
+  wait_for_clock() {
+    local description="$1"
+    for _ in {1..120}; do
+      if clock_visible; then
+        return 0
+      fi
+      kill -0 "$SCRATCH_PID" 2>/dev/null || break
+      sleep 0.1
+    done
+    printf 'Geometry:\n' >&2
+    scratch_ipc shell debugBarGeometry 2>/dev/null | jq . >&2 || true
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "$description"
+  }
+
+  for _ in {1..120}; do
+    (( $(fallback_warnings "$broken_id") >= 1 )) && break
+    kill -0 "$SCRATCH_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  (( $(fallback_warnings "$broken_id") >= 1 )) || {
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "a compile-broken bar option falls back to the built-in bar"
+  }
+  wait_for_clock "the built-in bar stays visible after a compile-broken bar option fails"
+  pass "a compile-broken bar option falls back to the built-in bar"
+
+  jq '.bar.position = "bottom"' "$config" >"$config.tmp"
+  mv "$config.tmp" "$config"
+  for _ in {1..120}; do
+    [[ $(scratch_ipc shell listShellConfig 2>/dev/null | jq -r '.bar.position // empty') == "bottom" ]] && break
+    kill -0 "$SCRATCH_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  [[ $(scratch_ipc shell listShellConfig 2>/dev/null | jq -r '.bar.position // empty') == "bottom" ]] || {
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "an unrelated bar setting change reaches the shell"
+  }
+  sleep 1
+  (( $(fallback_warnings "$broken_id") == 1 )) || {
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "an unrelated bar setting change does not retry the broken bar option ($(fallback_warnings "$broken_id") load failures)"
+  }
+  wait_for_clock "an unrelated bar setting change keeps the built-in bar visible"
+  if grep -q 'Binding loop detected for property "activeBarId"' "$SCRATCH_LOG"; then
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "bar fallback does not loop on activeBarId"
+  fi
+  pass "an unrelated bar setting change keeps the built-in bar fallback"
+
+  jq --arg id "$good_id" '.bar.id = $id' "$config" >"$config.tmp"
+  mv "$config.tmp" "$config"
+  good_ping=""
+  for _ in {1..120}; do
+    good_ping=$(scratch_ipc repro-good-bar ping 2>/dev/null || true)
+    [[ $good_ping == "ok" ]] && break
+    kill -0 "$SCRATCH_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  [[ $good_ping == "ok" ]] || {
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "changing bar.id loads the newly selected bar option"
+  }
+  pass "changing bar.id loads the newly selected bar option"
+
+  jq --arg id "$broken_id" '.bar.id = $id' "$config" >"$config.tmp"
+  mv "$config.tmp" "$config"
+  for _ in {1..120}; do
+    (( $(fallback_warnings "$broken_id") >= 2 )) && break
+    kill -0 "$SCRATCH_PID" 2>/dev/null || break
+    sleep 0.1
+  done
+  (( $(fallback_warnings "$broken_id") >= 2 )) || {
+    sed -n '1,160p' "$SCRATCH_LOG" >&2
+    fail "changing bar.id retries the previously failed bar option"
+  }
+  wait_for_clock "the built-in bar returns after switching back to the broken bar option"
+  pass "changing bar.id retries a previously failed bar option"
+)
