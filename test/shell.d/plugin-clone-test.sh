@@ -200,3 +200,16 @@ fi
 [[ ! -e $TMPDIR/home/.config/omarchy/plugins/tester.osd ]] ||
   fail "failed clone discovery leaves a partial clone behind"
 pass "clone removes a partial clone when switching fails"
+
+cat >"$TMPDIR/bin/omarchy-plugin-enable" <<'SH'
+#!/bin/bash
+printf '%s %s\n' "${0##*/}" "$*" >>"$FAKE_CALLS"
+exit 1
+SH
+chmod +x "$TMPDIR/bin/omarchy-plugin-enable"
+if clone_plugin omarchy.osd >/dev/null 2>&1; then
+  fail "clone succeeds when enabling fails"
+fi
+[[ -d $TMPDIR/home/.config/omarchy/plugins/tester.osd ]] ||
+  fail "failed enable deletes the clone"
+pass "clone is kept after an enable attempt"

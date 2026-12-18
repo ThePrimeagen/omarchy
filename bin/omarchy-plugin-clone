@@ -136,9 +136,10 @@ target_dir="$PLUGINS_DIR/$new_id"
 mkdir -p "$PLUGINS_DIR"
 stage=$(mktemp -d "$PLUGINS_DIR/.clone.XXXXXX")
 clone_complete=0
+keep_clone=0
 cleanup() {
   [[ -d ${stage:-} ]] && rm -rf "$stage"
-  (( clone_complete )) || rm -rf "$target_dir"
+  (( clone_complete || keep_clone )) || rm -rf "$target_dir"
 }
 trap cleanup EXIT
 copy_plugin "$source_dir" "$source_manifest" "$stage"
@@ -156,6 +157,7 @@ for (( attempt = 0; attempt < 40; attempt++ )); do
   sleep 0.05
 done
 (( discovered )) || fail "cloned plugin '$new_id' was not discovered"
+keep_clone=1
 omarchy-plugin-enable "$new_id" >/dev/null
 clone_complete=1
 omarchy-notification-send -g 󰐱 \
