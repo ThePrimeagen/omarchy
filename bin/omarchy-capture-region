@@ -311,7 +311,11 @@ FREEZE_PID=""
 freeze_screen() {
   hyprpicker -r -z >/dev/null 2>&1 &
   FREEZE_PID=$!
-  sleep .1
+  for _ in {1..50}; do
+    hyprctl -j layers 2>/dev/null | jq -e --argjson pid "$FREEZE_PID" '[.. | objects | select(.pid? == $pid)] | length > 0' >/dev/null && break
+    kill -0 "$FREEZE_PID" 2>/dev/null || break
+    sleep 0.1
+  done
 }
 
 cleanup_freeze() {
