@@ -20,6 +20,8 @@ QtObject {
   property bool vertical: false
   property bool barHidden: false
   property bool sessionLocked: false
+  // Legacy plugins assign this directly; bar hover suppression is gone.
+  property bool centerHoverRevealSuppressed: false
   property int barSize: 0
   property bool transparent: false
   property bool foregroundAnimationEnabled: true

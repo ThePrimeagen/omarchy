@@ -126,8 +126,11 @@ PanelWindow {
   readonly property string barPos: bar ? bar.position : "top"
 
   function close() {
-    if (owner && "close" in owner) owner.close()
-    else root.open = false
+    try {
+      if (owner && "close" in owner) owner.close()
+    } finally {
+      if (root.open) root.open = false
+    }
   }
 
   function beginFocusPrime() {
