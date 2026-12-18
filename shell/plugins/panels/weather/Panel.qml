@@ -121,6 +121,10 @@ Panel {
   property bool editingLocation: false
   property bool savingLocation: false
   property bool savingLocationQueryStarted: false
+  property bool locationSaved: false
+  property bool savingLocationResponseDone: false
+  property var pendingLocationSave: null
+  property var previousLocationState: null
   property var locationSuggestions: []
   property int suggestionIndex: 0
   property string geocodePendingQuery: ""
@@ -255,6 +259,9 @@ Panel {
     }
     savingLocation = true
     savingLocationQueryStarted = false
+    locationSaved = false
+    savingLocationResponseDone = false
+    if (!locationSaveProc.running) previousLocationState = configuredLocationState
     configuredLocationState = {
       name: location.name,
       latitude: location.latitude,
@@ -273,6 +280,9 @@ Panel {
     if (!suggestion) return
     savingLocation = true
     savingLocationQueryStarted = false
+    locationSaved = false
+    savingLocationResponseDone = false
+    if (!locationSaveProc.running) previousLocationState = configuredLocationState
     configuredLocationState = {
       name: suggestion.name,
       latitude: suggestion.latitude,
@@ -283,7 +293,15 @@ Panel {
   }
 
   function finishSavingLocation() {
-    if (savingLocation && savingLocationQueryStarted) cancelEditingLocation()
+    if (!savingLocation || !savingLocationQueryStarted) return
+    if (locationSaved) cancelEditingLocation()
+    else savingLocationResponseDone = true
+  }
+
+  function failedSavingLocation(source) {
+    if (!savingLocation || !Model.weatherResponseCompletesSave(hasConfiguredCoordinates, source)) return
+    savingLocationResponseDone = true
+    if (locationSaved) cancelEditingLocation()
   }
 
   // The country rides along so the panel can pick units from the place itself
@@ -297,6 +315,11 @@ Panel {
     else
       args.push("--clear")
     if (name && country) args = args.concat(["--country", country])
+
+    if (locationSaveProc.running) {
+      pendingLocationSave = args
+      return
+    }
 
     locationSaveProc.command = args
     locationSaveProc.running = true
@@ -420,7 +443,10 @@ Panel {
   // wttr.in can be slow or flaky, especially for a location it hasn't
   // cached yet. Retry a few times before leaving it to the refresh timer.
   function scheduleForecastRetry() {
-    if (forecastRetries >= 3) return
+    if (forecastRetries >= 3) {
+      root.failedSavingLocation("wttr")
+      return
+    }
     forecastRetries++
     forecastRetryTimer.restart()
   }
@@ -435,7 +461,10 @@ Panel {
   // bar icon, so a dropped response (e.g. waking before the network is back)
   // must retry rather than wait out the refresh timer with a stale icon.
   function scheduleDailyForecastRetry() {
-    if (dailyForecastRetries >= 3) return
+    if (dailyForecastRetries >= 3) {
+      root.failedSavingLocation("open-meteo")
+      return
+    }
     dailyForecastRetries++
     dailyForecastRetryTimer.restart()
   }
@@ -493,8 +522,21 @@ Panel {
   Process {
     id: locationSaveProc
     onExited: function(exitCode) {
+      if (exitCode !== 0 && !root.pendingLocationSave) {
+        root.configuredLocationState = root.previousLocationState || Model.parseLocationFile(locationFile.text())
+        locationFile.reload()
+        root.cancelEditingLocation()
+        return
+      }
+      if (root.pendingLocationSave) {
+        locationSaveProc.command = root.pendingLocationSave
+        root.pendingLocationSave = null
+        locationSaveProc.running = true
+        return
+      }
       if (exitCode !== 0 || !root.savingLocation) return
 
+      root.locationSaved = true
       // FileView handles changed locations. Explicitly refresh here too so
       // saving the already-active location cannot strand the spinner.
       locationFile.reload()
@@ -506,6 +548,7 @@ Panel {
         dailyForecastProc.running = false
         Qt.callLater(root.refresh)
       }
+      if (root.savingLocationResponseDone) root.cancelEditingLocation()
     }
   }
 

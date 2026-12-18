@@ -77,9 +77,162 @@ assertEqual(weather.shouldUseImperial('', 'nl_NL', 'United States of America'), 
 assertEqual(weather.shouldUseImperial('metric', 'en_US', 'US'), false, 'explicit metric unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('imperial', 'nl_NL', 'NL'), true, 'explicit imperial unit overrides country and locale')
 assertEqual(weather.shouldUseImperial('', 'es_US.UTF-8', ''), true, 'non-English US territory locale reads imperial when no country is known')
+
+// 6. Location save state machine: run the panel's own handlers against a small
+//    stand-in so failed saves, exhausted retries and queued saves cannot leave
+//    the editor spinning or restore an unpersisted location.
+const fs = require('fs')
+const panelSource = fs.readFileSync(root + '/shell/plugins/panels/weather/Panel.qml', 'utf8')
+const saveExitedBody = panelSource.match(/id: locationSaveProc[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}/)[1]
+const panelFunctions = ['finishSavingLocation', 'failedSavingLocation', 'scheduleForecastRetry', 'scheduleDailyForecastRetry', 'persistLocation', 'commitLocation']
+  .map(name => {
+    const match = panelSource.match(new RegExp('  function ' + name + '\\([^\\n]*\\) \\{[\\s\\S]*?\\n  \\}'))
+    return match ? match[0] : '  function ' + name + '() {}'
+  })
+  .join('\n')
+
+function weatherPanelRoot(overrides) {
+  const persisted = { name: 'Paris', latitude: 48.8566, longitude: 2.3522, country: 'FR' }
+  const state = {
+    Model: weather,
+    Qt: { callLater: callback => state.later.push(callback) },
+    locationSaveProc: { running: false, command: null },
+    locationFile: {
+      text: () => JSON.stringify(state.persisted),
+      reload: () => { state.reloads++ }
+    },
+    forecastProc: { running: false },
+    dailyForecastProc: { running: false },
+    forecastRetryTimer: { restart: () => { state.retryTimers++ } },
+    dailyForecastRetryTimer: { restart: () => { state.retryTimers++ } },
+    persisted: persisted,
+    configuredLocationState: Object.assign({}, persisted),
+    editingLocation: true,
+    savingLocation: false,
+    savingLocationQueryStarted: false,
+    locationSaved: false,
+    savingLocationResponseDone: false,
+    pendingLocationSave: null,
+    previousLocationState: null,
+    locationSuggestions: [],
+    suggestionIndex: 0,
+    forecastRetries: 0,
+    dailyForecastRetries: 0,
+    reloads: 0,
+    refreshes: 0,
+    cancelled: 0,
+    retryTimers: 0,
+    later: [],
+    fieldText: '',
+    locationInput: () => ({ text: state.fieldText }),
+    cancelEditingLocation: () => {
+      state.cancelled++
+      state.editingLocation = false
+      state.savingLocation = false
+      state.savingLocationQueryStarted = false
+    },
+    refresh: () => { state.refreshes++ }
+  }
+  Object.assign(state, overrides)
+  Object.defineProperty(state, 'hasConfiguredCoordinates', {
+    get: () => !isNaN(parseFloat(String(state.configuredLocationState.latitude))) && !isNaN(parseFloat(String(state.configuredLocationState.longitude)))
+  })
+  new Function('root', `
+    with (root) {
+${panelFunctions}
+      root.finishSavingLocation = finishSavingLocation
+      root.failedSavingLocation = failedSavingLocation
+      root.scheduleForecastRetry = scheduleForecastRetry
+      root.scheduleDailyForecastRetry = scheduleDailyForecastRetry
+      root.persistLocation = persistLocation
+      root.commitLocation = commitLocation
+      root.locationSaveExited = function(exitCode) {${saveExitedBody}}
+    }
+  `)(state)
+  return state
+}
+
+// A failed save helper clears the spinner, reloads the file and restores what was persisted.
+{
+  const panel = weatherPanelRoot({ savingLocation: true, locationSaved: false })
+  panel.previousLocationState = panel.configuredLocationState
+  panel.configuredLocationState = { name: 'Amsterdam', latitude: 52.37403, longitude: 4.88969, country: 'NL' }
+  panel.locationSaveExited(1)
+  assert(panel.cancelled === 1 && !panel.editingLocation && !panel.savingLocation, 'weather clears the location editor when the save helper exits non-zero')
+  assertDeepEqual(panel.configuredLocationState, panel.persisted, 'weather restores the persisted location when the save helper exits non-zero')
+  assertEqual(panel.reloads, 1, 'weather reloads weather.json after a failed save')
+}
+
+// A successful fetch that arrives before the save helper confirms is not lost.
+{
+  const panel = weatherPanelRoot({ savingLocation: true, savingLocationQueryStarted: true, locationSaved: false })
+  panel.finishSavingLocation()
+  assert(panel.cancelled === 0 && panel.savingLocation, 'weather waits for the save helper before closing the location editor')
+  panel.locationSaveExited(0)
+  assert(panel.cancelled === 1 && !panel.savingLocation && !panel.editingLocation, 'weather closes the editor once a successful save confirms the completed fetch')
+}
+
+// The normal path still closes only when the post-save forecast succeeds.
+{
+  const panel = weatherPanelRoot({ savingLocation: true, savingLocationQueryStarted: true, locationSaved: false })
+  panel.locationSaveExited(0)
+  assert(panel.cancelled === 0 && panel.savingLocation && panel.savingLocationQueryStarted, 'weather keeps the spinner while the post-save forecast loads')
+  panel.finishSavingLocation()
+  assert(panel.cancelled === 1 && !panel.savingLocation, 'weather closes the editor when the post-save forecast succeeds')
+}
+
+// Only the provider that completes the save may unlock the editor on exhausted retries.
+{
+  const panel = weatherPanelRoot({ savingLocation: true, locationSaved: true })
+  panel.dailyForecastRetries = 3
+  panel.scheduleDailyForecastRetry()
+  assert(panel.cancelled === 1 && !panel.savingLocation, 'weather clears the spinner when the completing daily forecast exhausts retries')
+}
+{
+  const panel = weatherPanelRoot({ savingLocation: true, locationSaved: true })
+  panel.forecastRetries = 3
+  panel.scheduleForecastRetry()
+  assert(panel.cancelled === 0 && panel.savingLocation, 'weather ignores wttr retry exhaustion while open-meteo completes the save')
+}
+{
+  const panel = weatherPanelRoot({ savingLocation: true, locationSaved: true })
+  panel.configuredLocationState = { name: 'Paris', latitude: null, longitude: null, country: 'FR' }
+  panel.dailyForecastRetries = 3
+  panel.scheduleDailyForecastRetry()
+  assert(panel.cancelled === 0 && panel.savingLocation, 'weather ignores daily forecast retry exhaustion while wttr completes the save')
+}
+{
+  const panel = weatherPanelRoot({ savingLocation: true, savingLocationQueryStarted: true, locationSaved: false })
+  panel.configuredLocationState = { name: 'Paris', latitude: null, longitude: null, country: 'FR' }
+  panel.previousLocationState = panel.persisted
+  panel.forecastRetries = 3
+  panel.scheduleForecastRetry()
+  assert(panel.cancelled === 0 && panel.savingLocation, 'weather keeps the save spinner until the location helper exits')
+  panel.locationSaveExited(0)
+  assert(panel.cancelled === 1 && !panel.savingLocation && !panel.editingLocation, 'weather unlocks the editor when retries exhausted during a save that later succeeds')
+}
+
+// A save that arrives while the helper is running is queued and a later failure
+// still restores the last persisted location, not an intermediate optimistic one.
+{
+  const panel = weatherPanelRoot()
+  panel.fieldText = 'Amsterdam'
+  panel.commitLocation()
+  assert(panel.savingLocation && panel.locationSaveProc.running, 'weather starts the location save helper')
+  panel.fieldText = 'Berlin'
+  panel.commitLocation()
+  assertDeepEqual(panel.pendingLocationSave, ['omarchy-weather-location', '--set', 'Berlin'], 'weather queues a save that arrives while the helper is running')
+  assertDeepEqual(panel.locationSaveProc.command, ['omarchy-weather-location', '--set', 'Amsterdam'], 'weather leaves the active helper command alone while queueing')
+  panel.locationSaveExited(1)
+  assertDeepEqual(panel.locationSaveProc.command, ['omarchy-weather-location', '--set', 'Berlin'], 'weather runs the queued save after the active save exits')
+  assert(panel.locationSaveProc.running, 'weather keeps the queued save helper running')
+  panel.locationSaveExited(1)
+  assertDeepEqual(panel.configuredLocationState, panel.persisted, 'weather restores the last persisted location after queued saves fail')
+  assert(panel.cancelled === 1 && !panel.savingLocation && !panel.editingLocation, 'weather unlocks the editor after queued saves fail')
+}
 JS
 
-# 6. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
+# 7. CLI contract for omarchy-weather-location (--country optional, validated, backward compatible).
 test_tmp=$(mktemp -d)
 trap 'rm -rf "$test_tmp"' EXIT
 
