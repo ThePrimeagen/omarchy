@@ -53,19 +53,20 @@ PanelWindow {
   readonly property bool surfaceReady: shown && !remapping && backingWindowVisible
     && width > 1 && height > 1
   // Wait for fullscreen geometry so no smaller opening frame is stretched
-  // across the output.
+  // across the output. Allow one pixel for fractional-scale rounding.
   readonly property bool geometryReady: backingWindowVisible && !!targetScreen
-    && width === targetScreen.width && height === targetScreen.height
+    && Math.abs(width - targetScreen.width) <= 1 && Math.abs(height - targetScreen.height) <= 1
 
   // Confirm targetMonitor matches the focused monitor on the first reveal of
   // each mapping so equal-logical-size, mixed-scale outputs wait for
   // wl_surface.enter instead of revealing at the primary screen's scale. Once
   // confirmed, focus changes on other monitors (e.g. cursor movement over a
-  // click-through OSD) do not blank the showing overlay. Fractional scale uses
+  // click-through OSD) do not blank the showing overlay. Qt reports 1x for
+  // sub-1 outputs, so clamp both scales to at least 1. Fractional scale uses
   // units of 1/120; compare in those units to tolerate floating point rounding.
   readonly property bool scaleReady: !!targetMonitor
     && (focusConfirmed || targetMonitor === Hyprland.focusedMonitor)
-    && Math.round(devicePixelRatio * 120) === Math.round(targetMonitor.scale * 120)
+    && Math.round(Math.max(1, devicePixelRatio) * 120) === Math.round(Math.max(1, targetMonitor.scale) * 120)
   readonly property bool strictReady: geometryReady && scaleReady
   property bool revealFallbackReady: false
   readonly property bool contentReady: strictReady || (surfaceReady && revealFallbackReady)
