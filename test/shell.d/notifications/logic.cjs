@@ -467,7 +467,7 @@ const capacityFunctions = ['pinDeckDisplay', 'showsOn', 'fullscreenOn',
   'durationFor', 'liveCount', 'reserveLive', 'releaseLive',
   'nextKey', 'rowIndexFor', 'keyForOriginal', 'keyForDuplicate', 'handleNotification', 'notify', 'deliver', 'watchNotification', 'showRow', 'release', 'closeToast',
   'closeToasts', 'unmarkLeaving', 'finishDeparted', 'newestLive', 'finishLeaving', 'finishClose', 'clearAll', 'dismissNewest', 'dismissBySummary', 'releaseHeld', 'restoreRows', 'actionsOf', 'senderActions', 'dismissOne',
-  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'focusWindow',
+  'deedsFor', 'runDeed', 'invokeAction', 'invokeSenderAction', 'actOnNewest', 'act', 'clickable', 'activate', 'openWindows', 'windowForPid', 'windowForSource', 'windowsForSource', 'mostRecent', 'focusWindow',
   'storePut', 'storeClose', 'storeDrop', 'storeRecord', 'saveSoon', 'loadLive']
 
 function newCapacityScope() {
@@ -771,6 +771,38 @@ const summaries = rows => Array.from(rows, row => row.summary)
   assert.equal(s.act(), 'ok')
   assert.equal(focused.length, 1, "a card from an app with a window open focuses that window")
   assert.equal(s.leaving[s.toasts.get(0).key], 'activated')
+}
+
+{ // A browser's site outranks its shared sender process; a dotted native app keeps its pid.
+  const windows = [
+    { lastIpcObject: { class: 'chromium', pid: 42, address: '0x1', focusHistoryID: 0 } },
+    { lastIpcObject: { class: 'chrome-teams.microsoft.com__-Default', pid: 42, address: '0x2', focusHistoryID: 1 } },
+    { lastIpcObject: { class: 'not.org.telegram.desktop', pid: 99, address: '0x3', focusHistoryID: 0 } },
+    { lastIpcObject: { class: 'org.telegram.desktop', pid: 55, address: '0x4', focusHistoryID: 1 } },
+  ]
+  const focused = []
+  const s = newCapacityScope()
+  s.Hyprland.toplevels = { values: windows }
+  s.Hyprland.dispatch = x => focused.push(x)
+  const browser = s.fakeNotification(7, 'Teams')
+  browser.appName = 'Chromium'
+  browser.actions = []
+  browser.body = '<a href="https://teams.microsoft.com/">teams.microsoft.com</a>\n\nHi'
+  browser.hints = { 'sender-pid': 42 }
+  s.admit(browser)
+  assert.equal(s.act(), 'ok')
+  assert.equal(focused[0], 'hl.dsp.focus({window = hl.get_window("address:0x2")})')
+  const native = newCapacityScope()
+  native.Hyprland.toplevels = { values: windows }
+  native.Hyprland.dispatch = x => focused.push(x)
+  const telegram = native.fakeNotification(8, 'Native')
+  telegram.appName = 'org.telegram.desktop'
+  telegram.actions = []
+  telegram.body = 'Hi'
+  telegram.hints = { 'sender-pid': 55 }
+  native.admit(telegram)
+  assert.equal(native.act(), 'ok')
+  assert.equal(focused[1], 'hl.dsp.focus({window = hl.get_window("address:0x4")})')
 }
 
 { // A clicked card rises out before it goes; a keypress clears every card with one jump.

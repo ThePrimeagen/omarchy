@@ -1237,8 +1237,11 @@ Item {
     var handled = invokeSenderAction(key, "default")
     if (!handled && row) {
       // Source first, link last: a Slack message quoting a link is still a
-      // Slack notification, and that link is clickable in its text.
-      var win = windowForPid(row.senderPid) || windowForSource(row.source)
+      // Slack notification, and that link is clickable in its text. A browser
+      // site names its own window; a shared process is only a fallback.
+      var win = Markup.isBrowser(row.app) && Markup.hostname(row.source)
+        ? windowForSource(row.source) || windowForPid(row.senderPid)
+        : windowForPid(row.senderPid) || windowForSource(row.source)
       if (win) focusWindow(win)
       else if (Markup.hostname(row.source))
         Security.openExternalUrl("https://" + Markup.hostname(row.source) + "/")
