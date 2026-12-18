@@ -407,6 +407,7 @@ Panel {
   // If the list empties (station gone, e.g. wifi off), bounce the cursor
   // back to the DNS row so the panel doesn't end up with no cursor at all.
   onWifiNetworksChanged: {
+    if (passwordSsid !== "" && wifiIndexForSsid(passwordSsid) < 0) cancelPasswordPrompt()
     if (wifiNetworks.length === 0) {
       selectedIndex = -1
       wifiActionFocused = false
@@ -431,6 +432,7 @@ Panel {
   }
 
   onWifiDeviceChanged: {
+    if (!wifiDevice) cancelPasswordPrompt()
     setScannerEnabled(true)
     syncWifiNetworks()
     resetActiveApSignal()
