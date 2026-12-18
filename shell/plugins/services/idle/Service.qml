@@ -49,6 +49,9 @@ Item {
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
+  property bool activeDuringLaunchGrace: false
+  property bool dismissedAwaitingActivity: false
+  property int dismissedActiveAt: 0
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
@@ -92,6 +95,7 @@ Item {
     logEvent("lock-system", reason || "requested")
     screensaverTimer.stop()
     lockTimer.stop()
+    lockConfirmTimer.stop()
     screensaverLaunchGraceTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
@@ -99,6 +103,17 @@ Item {
   }
 
   function startIdleCycle() {
+    if (root.dismissedAwaitingActivity) {
+      // A dismissal's own activity can make the monitor report idle again
+      // before a full timeout has passed since it; only a report arriving at
+      // least one first-idle timeout after that activity starts a new cycle.
+      if (root.firstIdleTimeoutSeconds > 0 && Date.now() - root.dismissedActiveAt < root.firstIdleTimeoutSeconds * 1000) {
+        logEvent("idle-cycle-suppressed", "screensaver dismissed while idle")
+        return
+      }
+      root.dismissedAwaitingActivity = false
+      root.dismissedActiveAt = 0
+    }
     if (root.idledThisCycle) {
       logEvent("idle-cycle-already-running")
       return
@@ -107,6 +122,7 @@ Item {
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
+    root.activeDuringLaunchGrace = false
 
     // Set this cycle's deadlines once: a bound interval would restart a pending
     // timer from the moment shell.json changes, locking early or late.
@@ -131,20 +147,27 @@ Item {
     logEvent("idle-cycle-cancel", reason || "requested")
     screensaverTimer.stop()
     lockTimer.stop()
+    lockConfirmTimer.stop()
     screensaverLaunchGraceTimer.stop()
 
     if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.activeDuringLaunchGrace = false
+    root.dismissedAwaitingActivity = false
+    root.dismissedActiveAt = 0
   }
 
   function handleActiveSignal() {
+    if (root.dismissedAwaitingActivity) root.dismissedActiveAt = Date.now()
     if (!root.idledThisCycle) return
 
     // Starting the screensaver can make the compositor report activity, so the
-    // launch grace ignores it.
+    // launch grace ignores it. Latch activity seen in the grace so it is not
+    // lost if the idle monitor reports idle again before the grace ends.
     if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running) {
+      root.activeDuringLaunchGrace = true
       logEvent("idle-monitor-active", "screensaver cycle remains armed")
       return
     }
@@ -154,14 +177,22 @@ Item {
 
   function userReturned() {
     // Input the screensaver never sees (a bound media key, a touchscreen) still means the user is back.
-    if (root.screensaverStartedThisCycle) screensaverStopProcess.running = true
+    var wasScreensaver = root.screensaverStartedThisCycle
+    if (wasScreensaver) screensaverStopProcess.running = true
     cancelIdleCycle("activity")
+    if (wasScreensaver) {
+      root.dismissedAwaitingActivity = true
+      root.dismissedActiveAt = Date.now()
+    }
   }
 
   function handleScreensaverExited() {
-    // Closing while the user is active is a dismissal, even inside the launch grace.
-    if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) {
+    // The screensaver closing is a dismissal, even inside the launch grace.
+    if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle) {
+      if (screensaverProcess.running) screensaverStopProcess.running = true
       cancelIdleCycle("screensaver-dismissed")
+      root.dismissedAwaitingActivity = true
+      root.dismissedActiveAt = Date.now()
     }
   }
 
@@ -191,6 +222,7 @@ Item {
         idleMonitorRearm: idleMonitorRearmTimer.running,
         screensaver: screensaverTimer.running,
         lock: lockTimer.running,
+        lockConfirm: lockConfirmTimer.running,
         screensaverLaunchGrace: screensaverLaunchGraceTimer.running
       },
       processes: {
@@ -298,7 +330,31 @@ Item {
     onTriggered: {
       if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
       // A deadline inside the launch grace must not lock a user who is already back.
-      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+      if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && (root.activeDuringLaunchGrace || !idleMonitor.isIdle)) root.userReturned()
+      // A screensaver that is no longer running was dismissed, however the
+      // idle monitor reported that dismissal.
+      else if (root.screensaverStartedThisCycle && !screensaverProcess.running) root.handleScreensaverExited()
+      // A dismissal just before the deadline can land after it, so give its
+      // exit or activity report a window to cancel before locking.
+      else if (root.screensaverStartedThisCycle) lockConfirmTimer.restart()
+      else root.lockSystem("lock-timeout")
+    }
+  }
+
+  Timer {
+    id: lockConfirmTimer
+    interval: 3000
+    repeat: false
+    onTriggered: {
+      if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
+      if (root.screensaverStartedThisCycle && (root.activeDuringLaunchGrace || !idleMonitor.isIdle)) root.userReturned()
+      else if (root.screensaverStartedThisCycle && !screensaverProcess.running) root.handleScreensaverExited()
+      // A move to the position the pointer is already in produces no movement,
+      // so neither the idle monitor nor the screensaver reports it. When the
+      // screensaver is still up at the lock deadline the user may already be
+      // back through input of that kind, and locking would lock them out, so
+      // return to the desktop instead of locking.
+      else if (root.screensaverStartedThisCycle) root.userReturned()
       else root.lockSystem("lock-timeout")
     }
   }
@@ -308,12 +364,14 @@ Item {
     interval: 3000
     repeat: false
     onTriggered: {
-      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) root.userReturned()
+      if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && (root.activeDuringLaunchGrace || !idleMonitor.isIdle)) root.userReturned()
+      else if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !screensaverProcess.running) root.handleScreensaverExited()
     }
   }
 
   Process {
     id: screensaverProcess
+    onRunningChanged: if (!running) root.handleScreensaverExited()
     onExited: function(exitCode, exitStatus) {
       root.logEvent("process-exit", "screensaver exitCode=" + exitCode + " status=" + exitStatus)
       root.handleScreensaverExited()
