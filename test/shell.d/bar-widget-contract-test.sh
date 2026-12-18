@@ -37,3 +37,5 @@ PY
 
 OMARCHY_QML_BAR_WIDGETS="$bar_widgets" \
   run_qml_fixture bar-widget-contract "bar widget contracts pass" Ui Commons
+
+run_qml_fixture media-marquee "media marquee moves on the first cycle and resets a short title" Ui Commons

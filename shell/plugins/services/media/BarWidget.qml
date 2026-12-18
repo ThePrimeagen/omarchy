@@ -57,6 +57,7 @@ BarWidget {
       clip: true
       anchors.verticalCenter: parent.verticalCenter
       visible: !root.bar.vertical && root.title !== ""
+      onWidthChanged: Qt.callLater(labelText.refreshScroll)
 
       Text {
         id: labelText
@@ -68,6 +69,17 @@ BarWidget {
         anchors.verticalCenter: parent.verticalCenter
 
         property bool needsScroll: implicitWidth > scrollClip.width
+        function refreshScroll() {
+          // Widths settle after the track text arrives. Read the settled
+          // bounds explicitly so the animation never latches 0->0, and restart
+          // a running scroll when the geometry changes.
+          if (scrollClip.width <= 0 || implicitWidth <= scrollClip.width) return
+          scrollAnim.from = scrollClip.width
+          scrollAnim.to = -implicitWidth
+          if (scrollAnim.running) scrollAnim.restart()
+        }
+        onImplicitWidthChanged: Qt.callLater(refreshScroll)
+        Component.onCompleted: Qt.callLater(refreshScroll)
 
         // Each frame of the scroll redraws the bar, so it only runs while the
         // track is playing and this bar surface is actually visible on screen.
