@@ -16,10 +16,15 @@ done
 
 # Without --title, the window is named after the command it runs.
 if [[ -z $TITLE ]]; then
+  args=("${@:2}")
   TITLE=$1
+  if [[ $TITLE == "omarchy-agent-suspend-guard" ]]; then
+    TITLE=${args[0]}
+    args=("${args[@]:1}")
+  fi
   if [[ $TITLE == "env" ]]; then
     skip=0
-    for arg in "${@:2}"; do
+    for arg in "${args[@]}"; do
       if (( skip )); then skip=0; continue; fi
       [[ $arg == "-u" ]] && { skip=1; continue; }
       [[ $arg != -* && $arg != *=* ]] && { TITLE=$arg; break; }

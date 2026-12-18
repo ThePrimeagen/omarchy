@@ -34,6 +34,7 @@
   "agents.resumeDirMissing": "Agent resume skipped",
   "agents.resumeDirMissingBody": "Saved directory does not exist: %1",
   "agents.runningStayOn": "Running sessions stay on %1.",
+  "agents.suspended": "Agent suspended. Press Enter to resume.",
   "agents.runningFollow": "Running sessions use it too.",
   "agents.runningCaughtUp": "Running sessions on %1 moved over too.",
   "agents.runningKeepTheirs": "Running sessions keep the account they started on until restarted.",

@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# omarchy:summary=Run a command under a suspend guard so Ctrl+Z can resume it
+# omarchy:args=<command> [args...]
+# omarchy:hidden=true
+
+# An agent is the only process in its terminal, so Ctrl+Z would hand it to a
+# terminal with no job control. Keep it as a foreground job here, where a stop
+# drops back to a resume prompt instead of freezing the window for good.
+set -m
+
+saved_tty=""
+[[ -t 0 ]] && saved_tty=$(stty -g 2>/dev/null)
+
+"$@"
+status=$?
+while (( status == 147 || status == 148 || status == 149 || status == 150 )); do
+  [[ -n $saved_tty ]] && stty "$saved_tty" 2>/dev/null
+  printf '\n%s\n' "$(omarchy-i18n agents.suspended)"
+  read -r _ || exit 1
+  fg %1 >/dev/null 2>&1
+  status=$?
+done
+exit "$status"
