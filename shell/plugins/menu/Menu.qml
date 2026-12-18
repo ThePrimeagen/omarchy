@@ -1626,6 +1626,7 @@ Item {
             id: backButton
             visible: root.activeMenu !== "root"
             enabled: !root.deleteConfirmOpen
+            size: root.headerHeight
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             iconText: Commons.I18n.rightToLeft ? "→" : "←"
