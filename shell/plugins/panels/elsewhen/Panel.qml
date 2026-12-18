@@ -145,6 +145,8 @@ Panel {
   readonly property bool zoomIdle: zoom === 0 || zoom === 1
   readonly property real bigGlobeOpacity: Util.clamp(zoom / 0.12, 0, 1)
   readonly property real globeStageHeight: Style.space(378)
+  // Keeps the last row's bottom border clear of the stage and scroller clips.
+  readonly property real listBottomSlack: Style.space(12)
   // Far enough for the top row to fall past the whole list.
   readonly property real knockFall: (listWrap ? listWrap.implicitHeight : 0) + Style.space(220)
 
@@ -418,9 +420,10 @@ Panel {
     if (!scroller) return
     if (!item) { scroller.scrollToTop(); return }
     var top = item.mapToItem(scrollContent, 0, 0).y
+    var bottom = top + item.height + listBottomSlack
     if (top < scroller.contentY) scroller.scrollTo(top)
-    else if (top + item.height > scroller.contentY + scroller.height)
-      scroller.scrollTo(Math.min(scroller.maxScroll, top + item.height - scroller.height))
+    else if (bottom > scroller.contentY + scroller.height)
+      scroller.scrollTo(Math.min(scroller.maxScroll, bottom - scroller.height))
   }
 
   // Surrogate pairs rather than literal glyphs, which re-encoding can break.
@@ -1201,6 +1204,7 @@ Panel {
             width: parent.width
             height: Math.max(1, listWrap.implicitHeight
                     + (root.globeStageHeight - listWrap.implicitHeight) * root.zoom)
+                    + root.listBottomSlack * (1 - root.zoom)
 
             // Clipped, so knocked rows fall out of the panel.
             Item {
