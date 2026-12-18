@@ -451,6 +451,8 @@ function M.focus(slot, monitor_name)
 
     local id = M.workspace_id(monitor, slot)
     reclaim(monitor, id)
+    -- Settling the monitor it came from can take focus; it belongs here.
+    hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
     hl.dispatch(hl.dsp.focus({ workspace = tostring(id) }))
   end, "o.workspaces.focus(" .. slot .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
 end
@@ -467,6 +469,7 @@ function M.move_window(slot, follow)
 
     local id = M.workspace_id(monitor, slot)
     reclaim(monitor, id)
+    hl.dispatch(hl.dsp.focus({ monitor = monitor.name }))
     hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
   end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
 end

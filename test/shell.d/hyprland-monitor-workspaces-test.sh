@@ -376,6 +376,44 @@ check(shows("eDP-1") >= 1 and shows("eDP-1") <= 10, "the laptop falls back to on
 ' || fail "a workspace an unplug left elsewhere comes home on its key"
 pass "a workspace an unplug left elsewhere comes home on its key"
 
+run_lua focus_stays '
+plug("DP-1", 0, "Dell", 1)
+plug("DP-2", 1, "Center", 11)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+-- The center monitor was left showing an empty workspace 2 of the left one.
+world.focused = "DP-2"
+hl.dispatch(hl.dsp.focus({ workspace = "2" }))
+world.focused = "DP-1"
+
+hl.dispatch(m.focus(2, "DP-1"))
+check(world.focused == "DP-1", "focus stayed on the target monitor, not " .. tostring(world.focused))
+check(shows("DP-1") == 2 and on(2) == "DP-1", "the workspace opened on the target monitor")
+check(shows("DP-2") ~= 2, "the other monitor did not take the workspace")
+' || fail "Super + N keeps focus on its monitor when settling another steals it"
+pass "Super + N keeps focus on its monitor when settling another steals it"
+
+run_lua move_window_stays '
+plug("DP-1", 0, "Dell", 1)
+plug("DP-2", 1, "Center", 11)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+window("0xa", 1)
+world.active_window = "0xa"
+world.focused = "DP-2"
+hl.dispatch(hl.dsp.focus({ workspace = "2" }))
+world.focused = "DP-1"
+
+hl.dispatch(m.move_window(2, false))
+check(world.focused == "DP-1", "focus stayed on the target monitor, not " .. tostring(world.focused))
+check(on(2) == "DP-1", "the workspace opened on the target monitor, not " .. tostring(on(2)))
+check(world.windows["0xa"].workspace == 2, "the window moved to the workspace")
+check(shows("DP-1") == 1, "a silent move stays behind")
+' || fail "moving a window keeps focus on its monitor when settling another steals it"
+pass "moving a window keeps focus on its monitor when settling another steals it"
+
 run_lua reclaim_monitorless '
 plug("DP-1", 0, "Dell", 1)
 world.focused = "DP-1"
