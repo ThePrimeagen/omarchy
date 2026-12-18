@@ -1384,6 +1384,23 @@ ShellRoot {
     return true
   }
 
+  function hideAll() {
+    var ids = ({})
+    for (var k in openPanelIds) ids[k] = true
+    for (var loaderId in panelLoaders) {
+      var loader = panelLoaders[loaderId]
+      if (loader && loader.item && loader.item.opened === true) ids[loaderId] = true
+    }
+    for (var id in ids) hide(id)
+    var plugins = shell.pluginRegistry && shell.pluginRegistry.installedPlugins
+      ? shell.pluginRegistry.installedPlugins : null
+    if (plugins) {
+      for (var barId in plugins) {
+        if (shell.isBarWidgetPanelPlugin(barId) && shell.isPluginOpen(barId)) hide(barId)
+      }
+    }
+  }
+
   function isPluginOpen(pluginId) {
     var id = shell.pluginRegistry.resolveEnabledId(pluginId)
     if (shell.isBarWidgetPanelPlugin(id)) {
@@ -2232,6 +2249,10 @@ ShellRoot {
 
     function hide(id: string): void {
       shell.hide(id)
+    }
+
+    function hideAll(): void {
+      shell.hideAll()
     }
 
     function toggle(id: string, payloadJson: string): void {
