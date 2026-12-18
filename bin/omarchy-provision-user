@@ -92,10 +92,10 @@ fi
 # into each harness that reads its own global instructions file.
 "$OMARCHY_PATH/bin/omarchy-agent-instructions" >/dev/null || true
 
-mkdir -p ~/Downloads ~/Pictures ~/Videos ~/.config/gtk-3.0
+mkdir -p ~/Downloads ~/Pictures ~/Videos ~/.local/share/desktop ~/.config/gtk-3.0
 xdg-user-dirs-update --set TEMPLATES "$HOME"
 xdg-user-dirs-update --set PUBLICSHARE "$HOME"
-xdg-user-dirs-update --set DESKTOP "$HOME"
+xdg-user-dirs-update --set DESKTOP "$HOME/.local/share/desktop"
 # Name the rest now, so a first login in another language does not create
 # translated folders beside the English ones Omarchy made and bookmarked. A
 # folder the user already named, in any language, stays theirs.
