@@ -8,7 +8,7 @@ height=${2:-900}
 x=${3:-}
 y=${4:-}
 
-read -r pinned addr < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "")"')
+read -r pinned addr workspace < <(hyprctl activewindow -j | jq -r '"\(.pinned // false) \(.address // "") \(.workspace.name // "")"')
 [[ -n $addr ]] || exit 0
 window="address:$addr"
 
@@ -81,5 +81,12 @@ else
     hypr_dispatch "hl.dsp.window.tag({ window = \"$window\", tag = \"+pop\" })" tagwindow +pop "$window"
   elif (( status != 0 )); then
     exit 1
+  fi
+
+  if [[ $workspace == special || $workspace == special:* ]]; then
+    target=$(hyprctl monitors -j | jq -r '.[] | select(.focused) | .activeWorkspace.name')
+    hypr_dispatch \
+      "hl.dsp.window.move({ workspace = \"$target\", follow = false, window = \"$window\" })" \
+      movetoworkspacesilent "$target,$window"
   fi
 fi

@@ -160,6 +160,10 @@ if [[ \$1 == "activewindow" ]]; then
   fi
   exit 0
 fi
+if [[ \$1 == "monitors" && -n \${POP_MONITORS_JSON:-} ]]; then
+  printf '%s\n' "\$POP_MONITORS_JSON"
+  exit 0
+fi
 printf '%s\n' "\$*" >>"$tmp/hyprctl-pop-calls"
 if [[ \$1 == "--batch" ]]; then
   case "\${POP_BATCH_MODE:-ok}" in
@@ -198,6 +202,14 @@ POP_ACTIVE_JSON='{"address":"0x1234","pinned":false}' POP_BATCH_MODE=ok \
   grep -Fq 'hl.dsp.window.center({ window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" &&
   grep -Fq 'hl.dsp.window.tag({ window = "address:0x1234", tag = "+pop" })' "$tmp/hyprctl-pop-calls" ||
   fail "omarchy-hyprland-window-pop batches unpinned window pop in one IPC call" "$(<"$tmp/hyprctl-pop-calls")"
+
+rm -f "$tmp/hyprctl-pop-calls"
+POP_ACTIVE_JSON='{"address":"0x1234","pinned":false,"workspace":{"name":"special:scratchpad"}}' \
+  POP_MONITORS_JSON='[{"focused":true,"activeWorkspace":{"name":"2"}}]' POP_BATCH_MODE=ok \
+  PATH="$tmp/bin:$PATH" "$ROOT/bin/omarchy-hyprland-window-pop" 1200 800
+grep -Fq 'hl.dsp.window.move({ workspace = "2", follow = false, window = "address:0x1234" })' "$tmp/hyprctl-pop-calls" ||
+  fail "omarchy-hyprland-window-pop moves a popped scratchpad window to the regular workspace" "$(<"$tmp/hyprctl-pop-calls")"
+pass "omarchy-hyprland-window-pop moves a popped scratchpad window to the regular workspace"
 
 rm -f "$tmp/hyprctl-pop-calls"
 POP_ACTIVE_JSON='{"address":"0x1234","pinned":true}' POP_BATCH_MODE=ok \
