@@ -5,6 +5,8 @@
 
 clients=$(hyprctl clients -j) || exit 1
 
+omarchy-shell -q shell hide omarchy.menu
+
 # Capture the owning processes before their windows disappear. Window closure
 # alone does not mean an application has finished writing its shutdown state.
 if [[ ${1:-} == "--wait" ]]; then
