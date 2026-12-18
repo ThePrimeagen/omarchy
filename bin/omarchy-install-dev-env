@@ -70,7 +70,9 @@ symfony)
   ;;
 python)
   echo -e "Installing Python...\n"
-  mise use --global python@latest
+  # A global pin puts Mise's Python ahead of /usr/bin, where apps with an
+  # embedded Python (Blender) pick it up and crash. Install without pinning.
+  mise install python@latest
   ;;
 elixir)
   echo -e "Installing Elixir...\n"

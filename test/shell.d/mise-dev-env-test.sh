@@ -31,3 +31,10 @@ grep -q 'uv' "$mise_log" && fail "Python removal does not remove the independent
 [[ -e $test_home/.local/bin/uv && -e $test_home/.local/bin/uvx && -e $test_home/.cargo/bin/uv ]] ||
   fail "Python removal preserves uv commands"
 pass "Python removal preserves the default uv tool"
+
+: >"$mise_log"
+bash "$ROOT/bin/omarchy-install-dev-env" python >/dev/null
+if grep -qE -- '(--global| -g ).*python|python.*(--global| -g )' "$mise_log"; then
+  fail "Python install does not pin Python globally in mise" "$(cat "$mise_log")"
+fi
+pass "Python install does not pin Python globally in mise"
