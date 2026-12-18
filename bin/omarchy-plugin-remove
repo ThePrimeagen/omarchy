@@ -66,7 +66,7 @@ if [[ -z $id ]]; then
   if [[ -z $plugins ]]; then
     fail "no plugins installed"
   else
-    id=$(gum choose --header="$(omarchy-i18n plugin.removeWhich)" <<<"$plugins") || fail "cancelled"
+    id=$(gum choose --header="$(omarchy-i18n plugin.removeWhich)" <<<"$plugins") || exit 130
   fi
   [[ -n $id ]] || fail "nothing selected"
 fi
@@ -89,11 +89,11 @@ if [[ -f $target/manifest.json ]]; then
 fi
 
 if [[ -L $target ]]; then
-  confirm "$(omarchy-i18n plugin.confirmUnlink "$id" "$(readlink "$target")")" || fail "aborted"
+  confirm "$(omarchy-i18n plugin.confirmUnlink "$id" "$(readlink "$target")")" || exit 130
 elif [[ -d $target/.git ]]; then
-  confirm "$(omarchy-i18n plugin.confirmDelete "$id")" || fail "aborted"
+  confirm "$(omarchy-i18n plugin.confirmDelete "$id")" || exit 130
 else
-  confirm "$(omarchy-i18n plugin.confirmRemove "$id")" || fail "aborted"
+  confirm "$(omarchy-i18n plugin.confirmRemove "$id")" || exit 130
 fi
 
 if [[ $was_enabled == "true" ]]; then
