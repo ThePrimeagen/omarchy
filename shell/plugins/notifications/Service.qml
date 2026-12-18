@@ -915,6 +915,7 @@ Item {
     delete fresh[key]
     // A placeholder (the empty-history notice) was never recorded.
     if (key.indexOf("placeholder") !== 0) storeClose(key, reason)
+    delete replayKeys[key]
     layoutRevision += 1
   }
 
@@ -1328,6 +1329,8 @@ Item {
   // Persisted rows: on screen oldest first, history newest first.
   property var liveEntries: []
   property var historyEntries: []
+  // Replayed card key -> the history entry it came back from.
+  property var replayKeys: ({})
   property var unsaved: ({})
   property var storeReloads: ({})
 
@@ -1344,10 +1347,18 @@ Item {
     saveSoon("live")
   }
 
-  // A row that closes moves from live to history.
+  // A row that closes moves from live to history. A dismissed or clicked
+  // replay is forgotten instead; one that merely expires stays in history.
   function storeClose(key, reason) {
     var entry = Store.liveEntry(liveEntries, key)
-    if (!entry) return
+    if (!entry) {
+      var source = replayKeys[key]
+      if (source && (reason === "dismissed" || reason === "activated")) {
+        historyEntries = Store.dropHistory(historyEntries, source)
+        saveSoon("history")
+      }
+      return
+    }
     storeDrop(key)
     storeRecord(entry, reason)
   }
@@ -1523,6 +1534,7 @@ Item {
          replay ? i >= 0 : i < rows.length; i += replay ? -1 : 1) {
       var row = Store.restored(rows[i])
       if (!row) continue
+      var source = row.key
       if (liveKeys[row.key]) {
         // Startup must not overwrite a newer live arrival. Replaying the same
         // entry deliberately creates a separate card.
@@ -1531,6 +1543,7 @@ Item {
         row.groupKey = Markup.regroup(row)
       }
       if (!reserveLive(row.key)) break
+      if (replay) replayKeys[row.key] = source
       showRow(row)
     }
   }

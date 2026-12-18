@@ -244,6 +244,10 @@ function addHistory(entries, entry, now) {
   return retain([winner].concat(rest), now)
 }
 
+function dropHistory(entries, key) {
+  return entries.filter(function(entry) { return entry.key !== key })
+}
+
 // A newer row for the same key replaces the old one in place; the oldest go
 // once there are more than the deck can hold.
 function putLive(entries, row) {

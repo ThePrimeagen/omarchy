@@ -484,7 +484,7 @@ function newCapacityScope() {
     arriving: '', jumping: false, travel: 24, arriveDuration: 250, leaveDuration: 200, placements: {},
     notificationWidth: 380,
     held: [], doNotDisturb: false,
-    liveEntries: [], historyEntries: [], unsaved: {}, liveLoaded: false,
+    liveEntries: [], historyEntries: [], replayKeys: {}, unsaved: {}, liveLoaded: false,
     saveTimer: { running: false, start() {} },
     deckDisplayName: '',
     hyprRevision: 0,
@@ -1133,6 +1133,21 @@ for (const replay of [false, true]) { // Replay and startup restore share held r
   assert.deepEqual(summaries(s.toasts.rows), ['Replay', 'Original'])
   assert.equal(new Set(s.toasts.rows.map(r => r.key)).size, 2)
   assert.equal(new Set(s.toasts.rows.map(r => r.groupKey)).size, 2, 'the replayed card is its own deck')
+}
+
+{ // Dismissing or clicking a replayed history card forgets its entry; expiry keeps it.
+  const s = newCapacityScope()
+  const history = ['h1', 'h2', 'h3'].map(key => ({ key, summary: key }))
+  s.historyEntries = history.slice()
+  s.restoreRows([{ key: 'h1', summary: 'Live' }], false)
+  s.restoreRows(history, true)
+  s.drainCallLater()
+  const dismissed = s.toasts.rows.find(r => r.key !== 'h1' && r.summary === 'h1')
+  assert.ok(dismissed, 'the colliding replay gets a new card key')
+  s.finishClose(dismissed.key, 'activated')
+  s.finishClose('h2', 'dismissed')
+  s.finishClose('h3', 'expired')
+  assert.deepEqual(Array.from(s.historyEntries, e => e.key), ['h3'], 'clicked and dismissed replays leave history; expired replay stays')
 }
 
 { // Clearing pending rows cancels their callbacks even if replay reuses the exact key.
