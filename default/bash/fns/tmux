@@ -27,11 +27,13 @@ tdl() {
   # If second AI provided, split the AI pane vertically
   if [[ -n $ai2 ]]; then
     ai2_pane=$(tmux split-window -v -t "$ai_pane" -c "$current_dir" -P -F '#{pane_id}')
-    tmux send-keys -t "$ai2_pane" "$ai2" C-m
+    tmux send-keys -t "$ai2_pane" -l -- "$ai2"
+    tmux send-keys -t "$ai2_pane" C-m
   fi
 
   # Run ai in the right pane
-  tmux send-keys -t "$ai_pane" "$ai" C-m
+  tmux send-keys -t "$ai_pane" -l -- "$ai"
+  tmux send-keys -t "$ai_pane" C-m
 
   # Run nvim in the left pane
   tmux send-keys -t "$editor_pane" "$EDITOR ." C-m
@@ -143,7 +145,8 @@ tsl() {
   done
 
   for pane in "${panes[@]}"; do
-    tmux send-keys -t "$pane" "$cmd" C-m
+    tmux send-keys -t "$pane" -l -- "$cmd"
+    tmux send-keys -t "$pane" C-m
   done
 
   tmux select-pane -t "${panes[0]}"
