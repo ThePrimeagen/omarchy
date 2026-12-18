@@ -111,14 +111,18 @@ cat >"$stub_bin/hyprctl" <<'STUB'
 case $1 in
 monitors)
   echo '[
-    {"name": "eDP-1", "focused": true, "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 1}},
-    {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}}
+    {"name": "eDP-1", "focused": true, "x": 0, "y": 0, "width": 1920, "height": 1200, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 1}, "specialWorkspace": {"name": ""}},
+    {"name": "DP-1", "focused": false, "x": 1920, "y": 0, "width": 2560, "height": 1440, "scale": 1, "transform": 0, "mirrorOf": "none", "activeWorkspace": {"id": 2}, "specialWorkspace": {"name": "special:scratchpad", "address": "special:scratchpad"}}
   ]'
   ;;
 clients)
   echo '[
     {"at": [2000, 100], "size": [800, 600], "hidden": false, "workspace": {"id": 2}},
-    {"at": [2100, 200], "size": [300, 300], "hidden": false, "workspace": {"id": 3}}
+    {"at": [2000, 750], "size": [800, 600], "hidden": false, "workspace": {"id": 2}},
+    {"at": [2100, 200], "size": [300, 300], "hidden": false, "workspace": {"id": 3}},
+    {"at": [1990, 90], "size": [820, 620], "hidden": false, "workspace": {"name": "special:scratchpad", "address": "special:scratchpad"}},
+    {"at": [2700, 900], "size": [300, 300], "hidden": false, "workspace": {"name": "special:scratchpad", "address": "special:scratchpad"}},
+    {"at": [2400, 100], "size": [200, 200], "hidden": false, "workspace": {"name": "special:other", "address": "special:other"}}
   ]'
   ;;
 esac
@@ -127,10 +131,11 @@ printf '#!/bin/bash\ncat >"$SLURP_RECTS"\necho "$SLURP_OUT"\n' >"$stub_bin/slurp
 printf '#!/bin/bash\n' >"$stub_bin/hyprpicker"
 chmod +x "$stub_bin"/*
 
-picked=$(SLURP_OUT="2200,300 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
+picked=$(SLURP_OUT="2500,900 1x1" SLURP_RECTS="$stub_bin/rects" PATH="$stub_bin:$PATH" "$ROOT/bin/omarchy-capture-region" smart --match-monitor)
 [[ $picked == "monitor:DP-1" ]] || fail "a bare click on an unfocused monitor snaps to it (got: $picked)"
 
 rects=$(<"$stub_bin/rects")
-[[ $rects == *"2000,100 800x600"* && $rects != *"2100,200 300x300"* ]] || fail "the picker hints windows on every visible workspace and no hidden one (got: $rects)"
+[[ $rects == *"2000,750 800x600"* && $rects == *"1990,90 820x620"* && $rects == *"2700,900 300x300"* && $rects != *"2000,100 800x600"* && $rects != *"2100,200 300x300"* && $rects != *"2400,100 200x200"* ]] ||
+  fail "the picker hints windows on every visible workspace, prefers the shown special workspace over fully covered windows while keeping partially visible ones, and omits hidden ones (got: $rects)"
 
 pass "capture picker snaps a bare click on any monitor"

@@ -42,16 +42,44 @@ JQ_MONITOR_GEO='
 # monitor's content and has no place of its own in the layout.
 JQ_LAID_OUT='select((.mirrorOf // "none") == "none")'
 
+# Special workspaces carry an id and name on older Hyprland and only a name and
+# address on newer releases, so key workspaces by whichever is present.
+JQ_WORKSPACE_KEY='
+  def workspace_key:
+    if (.name // "") != "" then .name
+    elif (.address // "") != "" then .address
+    else .id end;
+  def shown_special_key:
+    select(((.name // "") != "") or ((.address // "") != "")) | workspace_key;
+'
+
 visible_workspaces() {
-  hyprctl monitors -j | jq -c "[.[] | ${JQ_LAID_OUT} | .activeWorkspace.id]"
+  hyprctl monitors -j | jq -c "${JQ_WORKSPACE_KEY}
+    [.[] | ${JQ_LAID_OUT}] as \$monitors
+    | {ws: ([\$monitors[] | (.activeWorkspace | workspace_key)]
+            + [\$monitors[] | (.specialWorkspace | shown_special_key)] | unique),
+       special: ([\$monitors[] | (.specialWorkspace | shown_special_key)] | unique)}"
 }
 
 # Hidden group members and windows stacked at identical geometry collapse to
 # one rectangle: slurp cannot tell them apart, and duplicates would stall the
-# Tab cycle on the first copy.
+# Tab cycle on the first copy. A window fully covered by a shown special
+# workspace is left out so the window on top gets the pick.
 window_rects() {
-  hyprctl clients -j | jq -r --argjson ws "$(visible_workspaces)" \
-    '[.[] | select(.workspace.id as $id | ($ws | index($id)) != null and .hidden != true) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"] | unique[]'
+  local workspaces
+  workspaces=$(visible_workspaces)
+  hyprctl clients -j | jq -r --argjson visible "$workspaces" \
+    "${JQ_WORKSPACE_KEY}"'
+      [.[] | select(.hidden != true) | (.workspace | workspace_key) as $key
+        | select(($visible.ws | index($key)) != null)
+        | {x: .at[0], y: .at[1], w: .size[0], h: .size[1], special: (($visible.special | index($key)) != null)}]
+      | . as $rects
+      | [$rects[] | . as $r
+        | select($r.special or
+            (($rects | any(.special and .x <= $r.x and .y <= $r.y
+                and .x + .w >= $r.x + $r.w and .y + .h >= $r.y + $r.h)) | not))
+        | "\(.x),\(.y) \(.w)x\(.h)"]
+      | unique[]'
 }
 
 monitor_rects() {
