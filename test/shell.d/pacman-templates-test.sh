@@ -153,6 +153,12 @@ cat >"$SUDO_TEST_ROOT/bin/omarchy-channel-current" <<'STUB'
 echo "${SUDO_TEST_CHANNEL:-unknown}"
 STUB
 chmod +x "$SUDO_TEST_ROOT/bin/omarchy-channel-current"
+cat >"$SUDO_TEST_ROOT/bin/pacman-conf" <<'STUB'
+#!/bin/bash
+[[ ${1:-} == "IgnorePkg" && -n ${SUDO_TEST_IGNORE_PKG:-} ]] || exit 0
+printf '%s\n' $SUDO_TEST_IGNORE_PKG
+STUB
+chmod +x "$SUDO_TEST_ROOT/bin/pacman-conf"
 
 refresh() {
   "$SUDO_TEST_ROOT/bin/omarchy-refresh-pacman" "$@" >"$boundary_tmp/output" 2>&1
@@ -194,14 +200,42 @@ hook = events.index('step:omarchy-hook pre-refresh-pacman')
 upgrade = 'step:pacman -Syyuu --noconfirm'
 if channel in ('stable', 'rc'):
   # The -dev pair is edge's: an old build of it in a stable or rc repository is
-  # left to the channel switch's swap.
-  upgrade += ' --ignore omarchy-dev,omarchy-settings-dev'
+  # swapped for the missing release pair in the same transaction, so its edge
+  # dependencies do not block the downgrade. --ask 4 accepts the conflict
+  # removal --noconfirm would decline.
+  upgrade += ' --ignore omarchy-dev,omarchy-settings-dev --ask 4 omarchy omarchy-settings'
 transaction = events.index(upgrade)
 assert events.index(expected[-1]) < hook < transaction, events
 PY
   done
 done
 pass "a refresh renders and copies the named channel, or the platform default when the current channel is unknown, then runs the hook and the upgrade"
+
+# Held release packages keep their IgnorePkg hold during the swap, and an
+# installed release package stays in the normal -Syyuu upgrade/downgrade path
+# instead of being named explicitly.
+reset_boundary
+SUDO_TEST_IGNORE_PKG=omarchy refresh stable || fail "refresh stable with omarchy held" "$(cat "$boundary_tmp/output")"
+grep -Fxq "step:pacman -Syyuu --noconfirm --ignore omarchy-dev,omarchy-settings-dev --ask 4 omarchy-settings" "$SUDO_TEST_LOG" ||
+  fail "a held release package stays out of the swap transaction" "$(events)"
+reset_boundary
+SUDO_TEST_INSTALLED="omarchy omarchy-settings" refresh stable || fail "refresh stable with the release pair installed" "$(cat "$boundary_tmp/output")"
+grep -Fxq "step:pacman -Syyuu --noconfirm --ignore omarchy-dev,omarchy-settings-dev" "$SUDO_TEST_LOG" ||
+  fail "an installed release pair is left to -Syyuu" "$(events)"
+reset_boundary
+SUDO_TEST_INSTALLED="omarchy-dev omarchy-settings-dev" refresh stable || fail "refresh stable with the dev pair installed" "$(cat "$boundary_tmp/output")"
+grep -Fxq "step:pacman -Syyuu --noconfirm --ignore omarchy-dev,omarchy-settings-dev --ask 4 omarchy omarchy-settings" "$SUDO_TEST_LOG" ||
+  fail "installed dev providers accept the conflict swap with the release pair" "$(events)"
+reset_boundary
+if SUDO_TEST_IGNORE_PKG=omarchy SUDO_TEST_INSTALLED="omarchy-dev omarchy-settings-dev" refresh stable; then
+  fail "a held release package with the dev pair installed must refuse to swap"
+fi
+grep -q "Cannot switch to stable while omarchy is held in IgnorePkg" "$boundary_tmp/output" ||
+  fail "the held-package refusal says which package must be unheld" "$(cat "$boundary_tmp/output")"
+if grep -q "^step:pacman " "$SUDO_TEST_LOG"; then
+  fail "a held release package refusal does not run a doomed transaction" "$(events)"
+fi
+pass "a refresh honors release package holds and swaps missing release packages even when the dev pair provides them"
 
 # Arch's dotnet-runtime 11 split .NET 10 into its own package, which a channel
 # refresh with Pinta installed must pull in alongside the upgrade.

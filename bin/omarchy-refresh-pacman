@@ -63,10 +63,46 @@ omarchy-hook pre-refresh-pacman
 # A stable or rc repository can still list an old -dev build (stable's listed
 # 4.0.0.r1832 from August to October 2026), and -uu would move an edge machine
 # onto it here, before omarchy-channel-set swaps the pair, and leave the
-# machine on that old build. The -dev pair is left to the swap.
+# machine on that old build. Ignoring the -dev pair alone would keep its edge
+# dependencies required and block the downgrade, so name the missing release
+# packages in the same transaction to swap it. Name only missing, unheld
+# real packages, checked by exact name because pacman -Q resolves providers
+# (an installed -dev pair provides both): -Syyuu updates or downgrades an
+# installed pair and honors its IgnorePkg holds, while naming one explicitly
+# would override a hold. Replacing the pair also needs --ask 4 because
+# --noconfirm answers conflict-removal prompts with No. A hold on a missing
+# release package while a dev build is installed cannot swap cleanly, so
+# refuse before the transaction instead of running a doomed upgrade.
 ignore=()
+release=()
+swap=()
 if [[ $channel == "stable" || $channel == "rc" ]]; then
   ignore=(--ignore omarchy-dev,omarchy-settings-dev)
+  holds=()
+  mapfile -t holds < <(LC_ALL=C pacman-conf IgnorePkg 2>/dev/null || true)
+  dev=false
+  for pkg in omarchy-dev omarchy-settings-dev; do
+    if pacman -Qq "$pkg" &>/dev/null; then dev=true; fi
+  done
+  for pkg in omarchy omarchy-settings; do
+    held=false
+    for pattern in "${holds[@]}"; do
+      case $pkg in $pattern) held=true ;; esac
+    done
+    if ! pacman -Qq "$pkg" 2>/dev/null | grep -Fxq "$pkg"; then
+      if $held; then
+        if $dev; then
+          echo "Cannot switch to $channel while $pkg is held in IgnorePkg. Unhold omarchy and omarchy-settings so the -dev pair can be replaced." >&2
+          exit 1
+        fi
+      else
+        release+=("$pkg")
+      fi
+    fi
+  done
+  if (( ${#release[@]} > 0 )); then
+    swap=(--ask 4)
+  fi
 fi
 
 # Arch split .NET 10 out of dotnet-runtime when 11 took the name, and pacman won't pull it in for Pinta by itself.
@@ -76,4 +112,4 @@ if pacman -Q pinta &>/dev/null; then
 fi
 
 # Reset all package DBs and then update
-omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" "${also[@]}"
+omarchy-update-pacman -Syyuu --noconfirm "${ignore[@]}" "${swap[@]}" "${also[@]}" "${release[@]}"
