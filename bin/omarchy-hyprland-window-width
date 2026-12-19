@@ -63,11 +63,25 @@ window_width() {
   hyprctl clients -j | jq -er --arg address "$address" '.[] | select(.address == $address) | .size[0]'
 }
 
+window_height() {
+  local address="$1"
+
+  hyprctl clients -j | jq -er --arg address "$address" '.[] | select(.address == $address) | .size[1]'
+}
+
 resize_width_by() {
   local window="$1"
   local delta="$2"
 
   hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $delta, y = 0, relative = true })" resizeactive "$delta" 0 "$window"
+}
+
+resize_width_to() {
+  local window="$1"
+  local width="$2"
+  local height="$3"
+
+  hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })" resizewindowpixel "exact $width $height,$window"
 }
 
 save_width() {
@@ -98,6 +112,8 @@ restore_width() {
   local current_width=""
   local delta=""
   local direction=""
+  local fullscreen=""
+  local height=""
   local next_width=""
   local probe=""
   local probe_delta=""
@@ -136,7 +152,25 @@ restore_width() {
     fi
   done
 
-  [[ -n $direction ]] || exit 1
+  if [[ -z $direction ]]; then
+    fullscreen=$(jq -r '.fullscreen // 0' <<<"$active")
+
+    if ((fullscreen & 1)); then
+      hypr_dispatch "hl.dsp.window.fullscreen({ window = \"$window\", mode = \"maximized\", action = \"unset\" })" fullscreen 1 "$window"
+    fi
+
+    if ((fullscreen & 2)); then
+      hypr_dispatch "hl.dsp.window.fullscreen({ window = \"$window\", mode = \"fullscreen\", action = \"unset\" })" fullscreen 0 "$window"
+    fi
+
+    if [[ $(jq -r '.floating // false' <<<"$active") != "true" ]]; then
+      hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"on\" })" togglefloating "$window"
+    fi
+
+    height=$(window_height "$address")
+    resize_width_to "$window" "$width" "$height"
+    return
+  fi
 
   for _ in {1..6}; do
     delta=$((width - current_width))
