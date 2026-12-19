@@ -308,25 +308,12 @@ pick() {
 }
 
 FREEZE_PID=""
-freeze_screen() {
-  hyprpicker -r -z >/dev/null 2>&1 &
-  FREEZE_PID=$!
-  sleep .1
-}
-
-cleanup_freeze() {
-  [[ $KEEP_FREEZE == true ]] && return
-  [[ -n $FREEZE_PID ]] && kill $FREEZE_PID 2>/dev/null
-}
-trap cleanup_freeze EXIT
 
 case "$MODE" in
 region)
-  freeze_screen
   SELECTION=$(pick)
   ;;
 windows)
-  freeze_screen
   SELECTION=$(get_rectangles | pick -r)
   ;;
 fullscreen)
@@ -334,7 +321,6 @@ fullscreen)
   ;;
 smart | *)
   RECTS=$(get_rectangles)
-  freeze_screen
   SELECTION=$(echo "$RECTS" | pick)
 
   # A bare click (area < 20px^2) snaps to whichever rectangle it landed in,
