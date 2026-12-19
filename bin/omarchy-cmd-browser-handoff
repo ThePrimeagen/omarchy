@@ -22,6 +22,10 @@ case $(type -P "$1") in
 esac
 shift
 
+# A bare command line only activates a window the running browser already
+# has, and the prewarmed browser may have none, so ask for a new window.
+[[ $# -gt 0 ]] || set -- --new-window
+
 # A data directory from the environment or command line belongs to another
 # browser, and a cold launch (no live socket) can exit before reading flags.
 [[ -z ${CHROME_USER_DATA_DIR:-}${CHROME_CONFIG_HOME:-} ]] || exit 1
