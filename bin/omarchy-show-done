@@ -11,8 +11,24 @@ code="${1:-0}"
 
 # gum 2.0 no longer lets a spun command read the terminal, so the wait has to
 # happen here. Its own query replies are still queued on the tty; drop those or
-# they answer the keypress for the user.
-while read -rsn 1 -t 0.1 _ </dev/tty; do :; done
+# they answer the keypress for the user. So is anything typed while the command
+# ran. Reading the queue back is not enough for that: a byte typed while the
+# command ran is not reliably delivered to a timed read, in canonical mode or
+# in non-canonical mode, so it can survive the drain and answer the read
+# below. Discard the queue in the tty itself with tcflush, which drops
+# everything queued whatever mode the tty is in, then read back anything that
+# arrives while draining, in non-canonical mode where it comes back at once,
+# and put the tty's settings back before prompting.
+drain_tty() {
+  local tty_settings
+  python3 -c 'import os, termios; fd = os.open("/dev/tty", os.O_RDWR); termios.tcflush(fd, termios.TCIFLUSH); os.close(fd)' </dev/tty 2>/dev/null || true
+  tty_settings=$(stty -g </dev/tty 2>/dev/null) || return 0
+  stty -icanon -echo </dev/tty 2>/dev/null || return 0
+  stty min 0 time "$1" </dev/tty 2>/dev/null || return 0
+  while (( $(dd if=/dev/tty bs=4096 count=1 2>/dev/null | wc -c) > 0 )); do :; done
+  stty "$tty_settings" </dev/tty 2>/dev/null || stty sane </dev/tty 2>/dev/null || true
+}
+drain_tty 1
 
 # Prompt on the terminal rather than stdout, or a caller that redirects us
 # leaves the user waiting on a prompt they were never shown.
@@ -21,5 +37,12 @@ if (( code == 0 )); then
 else
   printf '\n\033[31m● \033[0m%s' "$(omarchy-i18n done.failed "$code")" >/dev/tty
 fi
+
+# A byte typed while the command ran can reach the tty only once the command
+# and its sudo have exited, i.e. after the drain above, so drain again after
+# the verdict, until the tty has been quiet for half a second, before waiting
+# for the user's own keypress.
+drain_tty 5
+
 read -rsn 1 </dev/tty
 echo >/dev/tty
