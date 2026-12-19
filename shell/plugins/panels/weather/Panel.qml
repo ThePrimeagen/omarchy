@@ -125,6 +125,7 @@ Panel {
   property int suggestionIndex: 0
   property string geocodePendingQuery: ""
   property string geocodeActiveQuery: ""
+  property string geocodeResultsQuery: ""
 
   // Shared hero/bar icon state, updated with each successful weather response.
   property string label: ""
@@ -226,6 +227,7 @@ Panel {
     savingLocation = false
     savingLocationQueryStarted = false
     locationSuggestions = []
+    geocodeResultsQuery = ""
     suggestionIndex = 0
     Qt.callLater(function() {
       var locationField = root.locationInput()
@@ -253,6 +255,10 @@ Panel {
       clearLocation()
       return
     }
+    if (locationSuggestions.length === 0 || geocodeResultsQuery !== locationField.text.trim()) {
+      cancelEditingLocation()
+      return
+    }
     savingLocation = true
     savingLocationQueryStarted = false
     configuredLocationState = {
@@ -271,6 +277,11 @@ Panel {
 
   function pickSuggestion(suggestion) {
     if (!suggestion) return
+    var locationField = root.locationInput()
+    if (!locationField || geocodeResultsQuery !== locationField.text.trim()) {
+      cancelEditingLocation()
+      return
+    }
     savingLocation = true
     savingLocationQueryStarted = false
     configuredLocationState = {
@@ -309,6 +320,7 @@ Panel {
     var query = locationField ? locationField.text.trim() : ""
     if (query.length < 2) {
       locationSuggestions = []
+      geocodeResultsQuery = ""
       return
     }
     geocodePendingQuery = query
@@ -478,6 +490,7 @@ Panel {
       waitForEnd: true
       onStreamFinished: {
         root.locationSuggestions = root.editingLocation ? Model.parseGeocodingResults(text) : []
+        root.geocodeResultsQuery = root.editingLocation ? root.geocodeActiveQuery : ""
         root.suggestionIndex = 0
         if (root.geocodePendingQuery !== root.geocodeActiveQuery) Qt.callLater(root.startGeocode)
       }
