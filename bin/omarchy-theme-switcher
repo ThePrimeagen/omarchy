@@ -119,4 +119,16 @@ if [[ $print_rows == true ]]; then
   menu_args+=(--print-rows)
 fi
 
-exec omarchy-menu-images "${menu_args[@]}" "$preview_dir"
+if [[ $print_rows == true ]]; then
+  exec omarchy-menu-images "${menu_args[@]}" "$preview_dir"
+fi
+
+theme=$(omarchy-menu-images "${menu_args[@]}" "$preview_dir")
+status=$?
+
+(( status == 0 )) || exit "$status"
+
+if [[ -n $theme ]]; then
+  printf '%s\n' "$theme"
+  omarchy-theme-set "$theme"
+fi
