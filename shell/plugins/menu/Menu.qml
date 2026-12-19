@@ -615,7 +615,7 @@ Item {
   }
 
   function nameSearchText(entry) {
-    return MenuModel.nameSearchText(entry)
+    return MenuModel.nameSearchText(entry, root.items)
   }
 
   function termInSearchWords(term, text) {
@@ -636,7 +636,7 @@ Item {
   // list around it is the point. Search is a list of what you can do, so it
   // leaves them out.
   function matchesQuery(entry, query) {
-    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry))
+    return MenuModel.matchesQuery(entry, query, root.isVisible(entry) && !root.isDisabled(entry), root.items)
   }
 
   function searchScore(entry, query) {

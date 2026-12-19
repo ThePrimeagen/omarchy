@@ -367,12 +367,13 @@ function snapshotTitleParts(title) {
   return [match[1], match[2].slice(separator + 3) + " · " + match[2].slice(0, separator)]
 }
 
-function nameSearchText(entry) {
+function nameSearchText(entry, items) {
   if (!entry) return ""
   var aliases = []
   var values = (Array.isArray(entry.aliases) ? entry.aliases : []).concat(Array.isArray(entry.searchTerms) ? entry.searchTerms : [])
   for (var i = 0; i < values.length; i++) aliases.push(searchableToken(values[i]))
-  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" ")].join(" ").toLowerCase()
+  var path = items ? pathFor(items, entry.id) : ""
+  return [entry.label, entry.snapshotTitle || "", searchableToken(leafIdFor(entry.id)), aliases.join(" "), path].join(" ").toLowerCase()
 }
 
 function termInSearchWords(term, text) {
@@ -400,11 +401,11 @@ function descriptionTextMatches(query, text) {
   return true
 }
 
-function matchesQuery(entry, query, visible) {
+function matchesQuery(entry, query, visible, items) {
   if (!entry || entry.id === "root") return false
   if (!visible) return false
 
-  var nameText = nameSearchText(entry)
+  var nameText = nameSearchText(entry, items)
   var descriptionText = String(entry.description || "").toLowerCase()
   var terms = String(query || "").toLowerCase().trim().split(/\s+/)
 
@@ -421,7 +422,7 @@ function matchesQuery(entry, query, visible) {
 function searchScore(items, entry, query) {
   var needle = String(query || "").toLowerCase().trim()
   var label = entry.label.toLowerCase()
-  var nameText = nameSearchText(entry)
+  var nameText = nameSearchText(entry, items)
   var descriptionText = String(entry.description || "").toLowerCase()
   var score = 80
 
