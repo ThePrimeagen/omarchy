@@ -1,0 +1,18 @@
+#!/bin/bash
+
+# omarchy:summary=Toggle floating for the focused window.
+
+set -euo pipefail
+
+read -r floating addr < <(hyprctl activewindow -j | jq -r '"\(.floating // false) \(.address // "")"')
+[[ -n $addr ]] || exit 0
+
+window="address:$addr"
+
+if [[ $floating == "true" ]]; then
+  action="off"
+else
+  action="on"
+fi
+
+hyprctl dispatch "hl.dsp.window.float({ action = \"$action\", window = \"$window\" })" >/dev/null
