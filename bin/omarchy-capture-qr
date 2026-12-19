@@ -11,10 +11,7 @@ cleanup_freeze() {
 }
 trap cleanup_freeze EXIT
 
-hyprpicker -r -z >/dev/null 2>&1 &
-PID=$!
-sleep .1
-SELECTION=$(slurp 2>/dev/null)
+{ read -r PID; read -r SELECTION; } < <(omarchy-capture-region smart --keep-freeze)
 
 [[ -z $SELECTION ]] && exit 0
 
