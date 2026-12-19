@@ -70,6 +70,19 @@ resize_width_by() {
   hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $delta, y = 0, relative = true })" resizeactive "$delta" 0 "$window"
 }
 
+clear_fullscreen() {
+  local window="$1"
+  local state="$2"
+
+  if ((state & 1)); then
+    hypr_dispatch "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"unset\", window = \"$window\" })" fullscreen 0
+  fi
+
+  if ((state & 2)); then
+    hypr_dispatch "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"unset\", window = \"$window\" })" fullscreen 0
+  fi
+}
+
 save_width() {
   local active="$1"
   local key="$2"
@@ -103,6 +116,7 @@ restore_width() {
   local probe_delta=""
   local width=""
   local window=""
+  local fullscreen=""
 
   if [[ ! -f $state_file ]]; then
     notify_missing_width "$key" "$workspace"
@@ -116,6 +130,9 @@ restore_width() {
   [[ -n $address ]] || exit 1
 
   window="address:$address"
+
+  fullscreen=$(jq -r '.fullscreen // 0' <<<"$active")
+  clear_fullscreen "$window" "$fullscreen"
 
   current_width=$(window_width "$address")
   ((current_width == width)) && return
