@@ -691,6 +691,14 @@ Item {
     }
   }
 
+  Component.onCompleted: {
+    refreshThemeRows()
+    refreshBackgroundRows()
+    refreshCurrentBackground()
+    refreshExtraThemes()
+    refreshStockThemes()
+  }
+
   function startImageScan(serial, dirs) {
     if (loadImagesProc.running) {
       loadImagesProc.queuedSerial = serial
