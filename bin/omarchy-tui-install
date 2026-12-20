@@ -95,6 +95,17 @@ if [[ -z $APP_NAME || -z $APP_EXEC || -z $ICON_REF ]]; then
   exit 1
 fi
 
+if [[ $WINDOW_STYLE != "float" && $WINDOW_STYLE != "tile" ]]; then
+  echo "Invalid window style: $WINDOW_STYLE (expected float or tile)" >&2
+  exit 1
+fi
+
+read -r APP_CMD _ <<<"$APP_EXEC"
+if ! command -v -- "$APP_CMD" &>/dev/null; then
+  echo "Command not found: $APP_CMD" >&2
+  exit 1
+fi
+
 require_plain_name "$APP_NAME"
 
 DESKTOP_FILE="$HOME/.local/share/applications/$APP_NAME.desktop"
