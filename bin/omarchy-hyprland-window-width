@@ -63,11 +63,31 @@ window_width() {
   hyprctl clients -j | jq -er --arg address "$address" '.[] | select(.address == $address) | .size[0]'
 }
 
-resize_width_by() {
-  local window="$1"
-  local delta="$2"
+window_height() {
+  local address="$1"
 
-  hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $delta, y = 0, relative = true })" resizeactive "$delta" 0 "$window"
+  hyprctl clients -j | jq -er --arg address "$address" '.[] | select(.address == $address) | .size[1]'
+}
+
+resize_width_to() {
+  local window="$1"
+  local width="$2"
+  local height="$3"
+
+  hypr_dispatch "hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })" resizeactive exact "$width" "$height" "$window"
+}
+
+fullscreen_window() {
+  local window="$1"
+  local mode="$2"
+
+  hypr_dispatch "hl.dsp.window.fullscreen({ mode = \"$mode\", action = \"unset\", window = \"$window\" })" fullscreen 0 "$window"
+}
+
+float_window() {
+  local window="$1"
+
+  hypr_dispatch "hl.dsp.window.float({ window = \"$window\", action = \"on\" })" togglefloating "$window"
 }
 
 save_width() {
@@ -96,11 +116,11 @@ restore_width() {
   local state_file="$4"
   local address=""
   local current_width=""
-  local delta=""
-  local direction=""
+  local floating=""
+  local fullscreen=""
+  local height=""
+  local maximized=""
   local next_width=""
-  local probe=""
-  local probe_delta=""
   local width=""
   local window=""
 
@@ -120,35 +140,36 @@ restore_width() {
   current_width=$(window_width "$address")
   ((current_width == width)) && return
 
-  for probe in 10 -10; do
-    resize_width_by "$window" "$probe"
-    next_width=$(window_width "$address")
+  fullscreen=$(jq -r '.fullscreen // 0' <<<"$active")
+  maximized=$(jq -r '.maximized // false' <<<"$active")
 
-    if ((next_width != current_width)); then
-      if (((next_width - current_width) * probe > 0)); then
-        direction=1
-      else
-        direction=-1
-      fi
+  if ((fullscreen == 1)) || [[ $maximized == "true" ]]; then
+    fullscreen_window "$window" maximized
+    current_width=$(window_width "$address")
+    ((current_width == width)) && return
+  elif ((fullscreen == 2)); then
+    fullscreen_window "$window" fullscreen
+    current_width=$(window_width "$address")
+    ((current_width == width)) && return
+  fi
 
-      current_width=$next_width
-      break
-    fi
-  done
-
-  [[ -n $direction ]] || exit 1
+  height=$(window_height "$address")
 
   for _ in {1..6}; do
-    delta=$((width - current_width))
-    ((delta == 0)) && break
-
-    probe_delta=$((delta * direction))
-    resize_width_by "$window" "$probe_delta"
+    resize_width_to "$window" "$width" "$height"
     next_width=$(window_width "$address")
-
+    ((next_width == width)) && return
     ((next_width == current_width)) && break
     current_width=$next_width
   done
+
+  floating=$(jq -r '.floating // false' <<<"$active")
+
+  if [[ $floating != "true" ]]; then
+    float_window "$window"
+    resize_width_to "$window" "$width" "$height"
+    current_width=$(window_width "$address")
+  fi
 }
 
 action=${1:-}
