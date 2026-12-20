@@ -20,9 +20,17 @@ THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 THEME_SET_LOG="$HOME/.local/state/omarchy/theme-set.log"
 THEME_RETINT_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-retint.lock"
 THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
+THEME_APPLIED_SEQUENCE_PATH="$HOME/.local/state/omarchy/current/theme.applied-sequence"
 USER_THEMES_PATH="$HOME/.config/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
+
+# Order switches by PID: the kernel allocates a new process's PID when its
+# launcher forks it, in launch order, so a later-launched switch carries the
+# larger number even when the scheduler runs it before an earlier-launched
+# one. A counter taken here instead would record the order the scheduler
+# happened to run the processes in, which is the race this guards against.
+THEME_SEQUENCE=$$
 
 # What a theme installed from a git repo may not ship, because these run code.
 # Hyprland requires a theme's hyprland.lua at login and Neovim loads its
@@ -405,6 +413,15 @@ fi
 exec 9>"$THEME_SET_LOCK"
 flock 9
 
+# A switch launched earlier that reaches the lock after a later-launched one
+# has already applied is superseded, so it leaves the theme as it is.
+APPLIED_THEME_SEQUENCE=$(cat "$THEME_APPLIED_SEQUENCE_PATH" 2>/dev/null || true)
+[[ $APPLIED_THEME_SEQUENCE =~ ^[0-9]+$ ]] || APPLIED_THEME_SEQUENCE=0
+if (( APPLIED_THEME_SEQUENCE > THEME_SEQUENCE )); then
+  flock -u 9
+  exit 0
+fi
+
 # A current video frame only represents the screen after its opening fade.
 # Finish that short reveal before capturing the next outgoing cover.
 if [[ $THEME_HEADLESS != "1" && $OMARCHY_THEME_SKIP_BACKGROUND != "1" ]]; then
@@ -511,6 +528,7 @@ fi
 # Swap next theme in as current
 rm -rf "$CURRENT_THEME_PATH"
 mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
+printf '%s\n' "$THEME_SEQUENCE" >"$THEME_APPLIED_SEQUENCE_PATH"
 # Name this switch, so its deferred retints can tell when a later one replaced
 # the theme. A directory's inode would do, except that it can be reused.
 # A token that could not be written proves nothing either way, so then the
