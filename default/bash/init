@@ -203,4 +203,14 @@ if [[ $- == *i* && ${TERM:-} != "dumb" && ${TERM:-} != "linux" && ${PS0-} != *"_
   PS0+='${| _omarchy_set_title; }'
 fi
 
+_omarchy_automated_script_link() {
+  if [[ -f $HOME/.automated_script.sh && ! -e $HOME/automated_script.sh ]]; then
+    ln -s .automated_script.sh "$HOME/automated_script.sh" 2>/dev/null || true
+  fi
+}
+
+if [[ $- == *i* && ${PS0-} != *"_omarchy_automated_script_link"* ]]; then
+  PS0+='${| _omarchy_automated_script_link; }'
+fi
+
 source "$OMARCHY_PATH/default/bash/completions"

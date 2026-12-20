@@ -80,6 +80,20 @@ fi
 
 export PATH
 
+case "$-" in
+  *i*)
+    _omarchy_automated_script_link() {
+      if [ -f "$HOME/.automated_script.sh" ] && [ ! -e "$HOME/automated_script.sh" ]; then
+        ln -s .automated_script.sh "$HOME/automated_script.sh" 2>/dev/null || true
+      fi
+    }
+    case "${PS0-}" in
+      *"_omarchy_automated_script_link"*) ;;
+      *) PS0="${PS0-}"'${| _omarchy_automated_script_link; }' ;;
+    esac
+    ;;
+esac
+
 # SSH_AUTH_SOCK comes from ~/.config/environment.d, which only the graphical
 # session reads. Point SSH logins at the TPM agent too, unless they forwarded
 # an agent of their own.
