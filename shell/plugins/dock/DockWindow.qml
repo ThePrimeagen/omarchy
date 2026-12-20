@@ -331,7 +331,7 @@ PanelWindow {
   color: "transparent"
   WlrLayershell.namespace: "omarchy-dock"
   WlrLayershell.layer: WlrLayer.Top
-  WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+  WlrLayershell.keyboardFocus: window.menuOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
   // Kept clear of the bar's reserved edge, without reserving one of its own:
   // floating windows go where they are put.
   exclusionMode: ExclusionMode.Normal
@@ -396,6 +396,11 @@ PanelWindow {
     active: window.menuOpen
     windows: [window]
     onCleared: window.closeMenu()
+  }
+
+  Item {
+    focus: window.menuOpen
+    Keys.onEscapePressed: window.closeMenu()
   }
 
   // A glassy dock stands its icons on a see-through shelf of the theme's
