@@ -138,7 +138,8 @@ pass "restore keeps the opt-out marker when packages fail to install"
 pass "restore clears the opt-out marker once the packages are back"
 
 rm -f "$marker"
-OMARCHY_TEST_CONFIRM=1 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null
+OMARCHY_TEST_CONFIRM=1 "$ROOT/bin/omarchy-remove-preinstalls" >/dev/null && status=0 || status=$?
+(( status == 130 )) || fail "declining Remove Preinstalls reports cancellation" "exit status was $status"
 [[ ! -e $marker ]] || fail "declining Remove Preinstalls changes nothing"
 pass "declining Remove Preinstalls changes nothing"
 

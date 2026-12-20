@@ -25,4 +25,6 @@ if gum confirm --affirmative "$(omarchy-i18n common.yes)" --negative "$(omarchy-
     signed \
     fantasi \
     flowtunes
+else
+  exit 130
 fi
