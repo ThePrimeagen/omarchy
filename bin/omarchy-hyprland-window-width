@@ -103,6 +103,7 @@ restore_width() {
   local probe_delta=""
   local width=""
   local window=""
+  local fullscreen=""
 
   if [[ ! -f $state_file ]]; then
     notify_missing_width "$key" "$workspace"
@@ -116,6 +117,14 @@ restore_width() {
   [[ -n $address ]] || exit 1
 
   window="address:$address"
+
+  fullscreen=$(jq -r '.fullscreen // 0' <<<"$active")
+
+  if [[ $fullscreen == "1" ]]; then
+    hypr_dispatch "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"unset\", window = \"$window\" })" fullscreen 0 "$window"
+  elif [[ $fullscreen == "2" ]]; then
+    hypr_dispatch "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"unset\", window = \"$window\" })" fullscreen 0 "$window"
+  fi
 
   current_width=$(window_width "$address")
   ((current_width == width)) && return
