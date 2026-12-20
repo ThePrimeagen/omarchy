@@ -14,7 +14,7 @@ PanelWindow {
   // Whether the overlay is showing. Drive this instead of visible.
   property bool shown: false
   property int shownLayer: WlrLayer.Overlay
-  property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
+  property int shownKeyboardFocus: WlrKeyboardFocus.OnDemand
 
   property bool remapping: false
   property bool closeRecoveryAttempted: false

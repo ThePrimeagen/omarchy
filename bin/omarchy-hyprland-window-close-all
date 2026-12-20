@@ -3,6 +3,10 @@
 # omarchy:summary=Close all open windows
 # omarchy:args=[--wait]
 
+# Layer surfaces are not Hyprland clients, so hide any open shell overlay
+# (menu, keybindings, pickers) alongside the client windows below.
+omarchy-shell -q shell hideAll >/dev/null 2>&1 || true
+
 clients=$(hyprctl clients -j) || exit 1
 
 # Capture the owning processes before their windows disappear. Window closure

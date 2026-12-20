@@ -2239,6 +2239,29 @@ ShellRoot {
       shell.hide(id)
     }
 
+    // Hide every open panel (menu, keybindings, pickers, bar panels), which
+    // are layer surfaces no Hyprland window dispatch can reach. Answers "ok"
+    // when something was open, so a caller closing the active window can
+    // close an overlay instead of the window behind it.
+    function hideAll(): string {
+      var ids = []
+      var seen = ({})
+      for (var openId in shell.openPanelIds) {
+        if (!seen[openId]) { seen[openId] = true; ids.push(openId) }
+      }
+      for (var loaderId in shell.panelLoaders) {
+        if (!seen[loaderId]) { seen[loaderId] = true; ids.push(loaderId) }
+      }
+      var hidden = false
+      for (var i = 0; i < ids.length; i++) {
+        if (shell.isPluginOpen(ids[i])) {
+          shell.hide(ids[i])
+          hidden = true
+        }
+      }
+      return hidden ? "ok" : "none"
+    }
+
     function toggle(id: string, payloadJson: string): void {
       shell.toggle(id, payloadJson)
     }

@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# omarchy:summary=Close active window
+
+# An open shell overlay is a layer surface, not a Hyprland window: closing
+# the window behind it would leave the sheet up, so close the overlay instead.
+if [[ $(omarchy-shell shell hideAll 2>/dev/null) == "ok" ]]; then
+  exit 0
+fi
+
+hyprctl dispatch 'hl.dsp.window.close()'
