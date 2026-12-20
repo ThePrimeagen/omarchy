@@ -76,7 +76,7 @@ target="$PLUGINS_DIR/$id"
 [[ -e $target || -L $target ]] || fail "plugin '$id' is not installed"
 
 was_enabled=""
-shell_plugins=$(omarchy-shell shell listPlugins)
+shell_plugins=$(omarchy-plugin-list --json)
 if [[ -n $shell_plugins ]]; then
   was_enabled=$(jq -r --arg id "$id" '
     .[] | select(.id == $id) | .enabled

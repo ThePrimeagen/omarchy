@@ -25,7 +25,54 @@ while (( $# > 0 )); do
   shift
 done
 
+plugins_dir="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+
+disk_third_party_ids() {
+  local manifest id
+  local -a ids=()
+  shopt -s nullglob
+  for manifest in "$plugins_dir"/*/manifest.json; do
+    [[ -f $manifest ]] || continue
+    id=$(jq -r 'select(type == "object" and .schemaVersion == 1 and (.id | type == "string") and (.id | length > 0) and (.id | startswith("omarchy.") | not) and (.kinds | type == "array") and (.entryPoints | type == "object")) | .id' "$manifest" 2>/dev/null || true)
+    [[ -n $id ]] && ids+=("$id")
+  done
+  shopt -u nullglob
+  if (( ${#ids[@]} > 0 )); then
+    printf '%s\n' "${ids[@]}" | LC_ALL=C sort -u
+  fi
+}
+
+snapshot_third_party_ids() {
+  jq -r '.[] | select(.firstParty | not) | .id' <<<"$1" | LC_ALL=C sort -u
+}
+
+wait_for_plugin_scan() {
+  local attempt state idle=0
+  for (( attempt = 0; attempt < 40; attempt++ )); do
+    state=$(omarchy-shell shell pluginScanState)
+    if [[ $state == "scanning" ]]; then
+      idle=0
+    else
+      idle=$((idle + 1))
+      if (( idle >= 2 )); then
+        return 0
+      fi
+    fi
+    sleep 0.05
+  done
+}
+
 plugins=$(omarchy-shell shell listPlugins)
+scan_state=$(omarchy-shell shell pluginScanState)
+
+if [[ $scan_state == "scanning" ]]; then
+  wait_for_plugin_scan
+  plugins=$(omarchy-shell shell listPlugins)
+elif [[ $(disk_third_party_ids) != "$(snapshot_third_party_ids "$plugins")" ]]; then
+  omarchy-shell shell rescanPlugins >/dev/null
+  wait_for_plugin_scan
+  plugins=$(omarchy-shell shell listPlugins)
+fi
 
 if [[ $json == "true" ]]; then
   printf '%s\n' "$plugins"

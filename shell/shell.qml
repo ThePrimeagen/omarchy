@@ -2110,6 +2110,11 @@ ShellRoot {
       shell.rescanPlugins()
     }
 
+    function pluginScanState(): string {
+      return (shell.pluginRegistry.scanning || shell.pluginReloading
+        || shell.pluginReloadPending || shell.pluginRescanPending) ? "scanning" : "idle"
+    }
+
     // Rebuilds every plugin from fresh code, for an update that kept its manifest.
     function reloadPlugins(): void {
       shell.reloadPlugins()
