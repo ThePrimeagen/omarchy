@@ -10,6 +10,31 @@ set -o pipefail
 authdir=/etc/fido2
 authfile=/etc/fido2/fido2
 
+# Check sysfs for a FIDO2/U2F HID authenticator (Usage Page 0xF1D0: bytes 06 d0 f1)
+# or a USB CCID smartcard/NFC interface (class 0b) before libfido2 is installed.
+has_fido2_hardware_sysfs() {
+  local desc hex intf
+  shopt -s nullglob
+  for desc in /sys/class/hidraw/hidraw*/device/report_descriptor; do
+    [[ -r $desc ]] || continue
+    hex=$(od -An -tx1 -v "$desc" 2>/dev/null) || continue
+    hex=${hex//$'\n'/ }
+    if [[ $hex =~ (^|[[:space:]])06[[:space:]]+d0[[:space:]]+f1([[:space:]]|$) ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  for intf in /sys/bus/usb/devices/*/bInterfaceClass; do
+    [[ -r $intf ]] || continue
+    if [[ $(<"$intf") == "0b" ]]; then
+      shopt -u nullglob
+      return 0
+    fi
+  done
+  shopt -u nullglob
+  return 1
+}
+
 check_fido2_hardware() {
   tokens=$(fido2-token -L 2>/dev/null)
   if [[ -z $tokens ]]; then
@@ -65,6 +90,16 @@ EOF
 
 setup_fido2() {
   echo -e "\e[32mSetting up FIDO2 device for authentication.\n\e[0m"
+
+  # Bail before prompting for sudo / installing packages when no key is attached.
+  if command -v fido2-token >/dev/null 2>&1; then
+    if ! check_fido2_hardware; then
+      exit 1
+    fi
+  elif ! has_fido2_hardware_sysfs; then
+    echo -e "\e[31m\nNo FIDO2 device detected. Please plug it in (you may need to unlock it as well).\e[0m"
+    exit 1
+  fi
 
   # Install required packages
   echo "Installing required packages..."

@@ -12,6 +12,10 @@ set -e
 # The menu and the first-run invitation start this with no terminal, so with
 # the panel unavailable (its plugin disabled, say) it opens one for itself.
 if [[ -z ${1:-} ]]; then
+  if ! omarchy-hw-fingerprint; then
+    echo -e "\e[31mNo fingerprint sensor detected.\e[0m"
+    exit 1
+  fi
   if [[ $(omarchy-shell shell summon omarchy.fingerprint 2>/dev/null) == "ok" ]]; then
     exit 0
   elif [[ ! -t 0 ]]; then
