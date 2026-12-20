@@ -4,7 +4,13 @@
 # omarchy:args=<start|stop|toggle>
 
 case "${1:-}" in
-  start|toggle) voxtype record "$1" ;;
+  start|toggle)
+    if omarchy-cmd-missing voxtype; then
+      echo "The selected dictation backend (voxtype) is not installed." >&2
+      exit 1
+    fi
+    voxtype record "$1"
+    ;;
   stop)
     if omarchy-cmd-missing voxtype || [[ $(voxtype status) == "stopped" ]]; then
       exit 0

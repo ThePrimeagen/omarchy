@@ -4,7 +4,13 @@
 # omarchy:args=<start|stop|toggle>
 
 case "${1:-}" in
-  start) superwhisper start ;;
+  start)
+    if omarchy-cmd-missing superwhisper; then
+      echo "The selected dictation backend (superwhisper) is not installed." >&2
+      exit 1
+    fi
+    superwhisper start
+    ;;
   stop)
     if omarchy-cmd-missing superwhisper || ! systemctl --user is-active --quiet superwhisper.service; then
       exit 0
@@ -12,6 +18,12 @@ case "${1:-}" in
       superwhisper stop
     fi
     ;;
-  toggle) superwhisper record ;;
+  toggle)
+    if omarchy-cmd-missing superwhisper; then
+      echo "The selected dictation backend (superwhisper) is not installed." >&2
+      exit 1
+    fi
+    superwhisper record
+    ;;
   *) echo "Usage: omarchy dictation superwhisper <start|stop|toggle>" >&2; exit 1 ;;
 esac

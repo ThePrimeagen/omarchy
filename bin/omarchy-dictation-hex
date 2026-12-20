@@ -24,6 +24,10 @@ hex_idle() {
 }
 
 start() {
+  if omarchy-cmd-missing hex; then
+    echo "The selected dictation backend (hex) is not installed." >&2
+    return 1
+  fi
   hex dictation start
   local result=$?
   if (( result == not_running )); then
