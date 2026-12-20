@@ -49,6 +49,7 @@ Item {
   property bool pendingStayAwakePersist: false
   property bool idledThisCycle: false
   property bool screensaverStartedThisCycle: false
+  property bool lockDeferredThisCycle: false
   property string lastEvent: "starting"
   property string lastEventAt: ""
   // Apps holding org.freedesktop.ScreenSaver inhibits. They suppress idle like
@@ -95,6 +96,7 @@ Item {
     screensaverLaunchGraceTimer.stop()
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.lockDeferredThisCycle = false
     runProcess(lockProcess, "lock", "omarchy-system-lock")
   }
 
@@ -107,6 +109,7 @@ Item {
     logEvent("idle-cycle-start", "screensaver=" + root.screensaverTimeoutSeconds + " lock=" + root.lockTimeoutSeconds)
     root.idledThisCycle = true
     root.screensaverStartedThisCycle = false
+    root.lockDeferredThisCycle = false
 
     // Set this cycle's deadlines once: a bound interval would restart a pending
     // timer from the moment shell.json changes, locking early or late.
@@ -137,6 +140,7 @@ Item {
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
+    root.lockDeferredThisCycle = false
   }
 
   function handleActiveSignal() {
@@ -159,8 +163,9 @@ Item {
   }
 
   function handleScreensaverExited() {
-    // Closing while the user is active is a dismissal, even inside the launch grace.
-    if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle && !idleMonitor.isIdle) {
+    // The screensaver closes on input it handles itself, which may not flip
+    // the idle monitor active, so its exit is a dismissal on its own.
+    if (root.idleEnabled && root.idledThisCycle && root.screensaverStartedThisCycle) {
       cancelIdleCycle("screensaver-dismissed")
     }
   }
@@ -299,6 +304,13 @@ Item {
       if (!root.idleEnabled || !root.idledThisCycle || !root.lockEnabled) return
       // A deadline inside the launch grace must not lock a user who is already back.
       if (root.screensaverStartedThisCycle && screensaverLaunchGraceTimer.running && !idleMonitor.isIdle) root.userReturned()
+      else if (root.screensaverStartedThisCycle && !root.lockDeferredThisCycle && screensaverProcess.running) {
+        // The screensaver closes on input it handles itself, so give its exit
+        // a grace interval to cancel the lock before locking.
+        root.lockDeferredThisCycle = true
+        lockTimer.interval = screensaverLaunchGraceTimer.interval
+        lockTimer.restart()
+      }
       else root.lockSystem("lock-timeout")
     }
   }
