@@ -140,25 +140,25 @@ authorize_key() {
 prompt_for_github_user() {
   local username
 
-  username=$(gum input --prompt "$(omarchy-i18n sshd.githubUserPrompt)" --placeholder "dhh") || exit 1
+  username=$(gum input --prompt "$(omarchy-i18n sshd.githubUserPrompt)" --placeholder "dhh") || exit 130
   if [[ -z $username ]]; then
     echo -e "\e[31mNo GitHub username given.\e[0m" >&2
-    exit 1
+    exit 130
   fi
 
-  omarchy-security-ssh-sync "$username"
+  GITHUB_USER="$username"
 }
 
 authorize_pasted_key() {
   local key
 
-  key=$(gum input --prompt "$(omarchy-i18n sshd.publicKeyPrompt)" --placeholder "ssh-ed25519 AAAA... user@host") || exit 1
+  key=$(gum input --prompt "$(omarchy-i18n sshd.publicKeyPrompt)" --placeholder "ssh-ed25519 AAAA... user@host") || exit 130
   if [[ -z $key ]]; then
     echo -e "\e[31mNo SSH key given.\e[0m" >&2
-    exit 1
+    exit 130
   fi
 
-  authorize_key "$key" || exit 1
+  KEY="$key"
 }
 
 # Only called after a key is authorized. Disabling password authentication
@@ -206,21 +206,25 @@ setup_sshd() {
 
   # Nothing listens and no port opens until a key is authorized and passwords are
   # off, so a cancelled prompt or a rejected key leaves the machine as it was.
+  # Prompt before installing, so cancelling changes nothing at all.
+  if [[ -z $KEY && -z $GITHUB_USER ]]; then
+    from_github=$(omarchy-i18n sshd.keyFromGithub)
+    paste_key=$(omarchy-i18n sshd.keyPaste)
+    choice=$(gum choose "$from_github" "$paste_key" --header "$(omarchy-i18n sshd.howToAddKey)") || exit 130
+    echo
+    case "$choice" in
+    "$from_github") prompt_for_github_user ;;
+    "$paste_key") authorize_pasted_key ;;
+    *) exit 130 ;;
+    esac
+  fi
+
   install_openssh
 
-  echo
   if [[ -n $KEY ]]; then
     authorize_key "$KEY" || exit 1
   elif [[ -n $GITHUB_USER ]]; then
     omarchy-security-ssh-sync "$GITHUB_USER"
-  else
-    from_github=$(omarchy-i18n sshd.keyFromGithub)
-    paste_key=$(omarchy-i18n sshd.keyPaste)
-    case $(gum choose "$from_github" "$paste_key" --header "$(omarchy-i18n sshd.howToAddKey)") in
-    "$from_github") prompt_for_github_user ;;
-    "$paste_key") authorize_pasted_key ;;
-    *) exit 1 ;;
-    esac
   fi
 
   disable_password_auth
