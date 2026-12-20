@@ -19,7 +19,24 @@ BACKGROUND_TRANSITION_CACHE="$HOME/.cache/omarchy/background-transitions"
 THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 THEME_SET_LOG="$HOME/.local/state/omarchy/theme-set.log"
 THEME_RETINT_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-retint.lock"
+THEME_VISIBLE_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-visible.lock"
 THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
+THEME_PENDING_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.pending-generation"
+THEME_PENDING_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-pending.lock"
+
+# Record this request under a short lock before waiting for the swap lock, so
+# a request issued after this one is named in theme.pending-generation. The
+# swap lock alone says only which request is scheduled first.
+ISSUED_THEME_GENERATION="$$-${EPOCHREALTIME//[!0-9]/}"
+mkdir -p "${THEME_PENDING_GENERATION_PATH%/*}" 2>/dev/null || true
+exec 7>"$THEME_PENDING_LOCK"
+flock 7
+if ! printf '%s\n' "$ISSUED_THEME_GENERATION" >"$THEME_PENDING_GENERATION_PATH" 2>/dev/null; then
+  ISSUED_THEME_GENERATION=""
+fi
+flock -u 7
+exec 7>&-
+
 USER_THEMES_PATH="$HOME/.config/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
 OMARCHY_PACKAGED_THEMES_PATH="${OMARCHY_PACKAGED_THEMES_PATH:-/usr/share/omarchy/themes}"
@@ -508,6 +525,12 @@ if [[ $THEME_BACKGROUND_COVER == "true" ]]; then
   wait_for_theme_intro loading themeIntroCoverStatus "$(stat -Lc '%d:%i' "$NEXT_THEME_PATH")"
 fi
 
+# A request issued after this one claimed the pending generation while this
+# one staged, so leave the swap to that request.
+if [[ -n $ISSUED_THEME_GENERATION && $(<"$THEME_PENDING_GENERATION_PATH") != "$ISSUED_THEME_GENERATION" ]] 2>/dev/null; then
+  exit 0
+fi
+
 # Swap next theme in as current
 rm -rf "$CURRENT_THEME_PATH"
 mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
@@ -515,7 +538,10 @@ mv "$NEXT_THEME_PATH" "$CURRENT_THEME_PATH"
 # the theme. A directory's inode would do, except that it can be reused.
 # A token that could not be written proves nothing either way, so then the
 # retints run as if this switch were the latest.
-APPLIED_THEME_GENERATION="$$-${EPOCHREALTIME//[!0-9]/}"
+APPLIED_THEME_GENERATION="$ISSUED_THEME_GENERATION"
+if [[ -z $APPLIED_THEME_GENERATION ]]; then
+  APPLIED_THEME_GENERATION="$$-${EPOCHREALTIME//[!0-9]/}"
+fi
 if ! printf '%s\n' "$APPLIED_THEME_GENERATION" 2>/dev/null >"$THEME_GENERATION_PATH"; then
   APPLIED_THEME_GENERATION=""
 fi
@@ -643,7 +669,12 @@ if [[ $THEME_HEADLESS != "1" ]]; then
   if [[ -z $THEME_INTRO_TOKEN ]]; then
     visible_theme_commands+=(omarchy-restart-hyprctl)
   fi
-  run_parallel "${visible_theme_commands[@]}"
+  exec 8>"$THEME_VISIBLE_LOCK"
+  flock 8
+  if theme_still_current; then
+    run_parallel "${visible_theme_commands[@]}"
+  fi
+  exec 8>&-
 
   # A switch from the theme picker, the menu or a script returns once what is
   # on screen has changed and leaves the rest running behind it, with its
