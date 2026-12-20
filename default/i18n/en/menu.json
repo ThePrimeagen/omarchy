@@ -742,8 +742,8 @@
   "setup.config.xcompose": {
     "label": "XCompose"
   },
-  "remove.factory-reset": {
-    "label": "Factory Reset"
+  "setup.reset": {
+    "label": "Reset Computer"
   },
   "install.package": {
     "label": "Package"
