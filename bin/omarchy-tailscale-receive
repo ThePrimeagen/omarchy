@@ -6,6 +6,13 @@
 
 set -euo pipefail
 
+if omarchy-cmd-missing tailscale; then
+  message=$(omarchy-i18n tailscale.notInstalled)
+  echo "$message" >&2
+  omarchy-notification-send -g "󰒊" -u critical "$message" || true
+  exit 1
+fi
+
 once=false
 tailscale=(tailscale)
 bridge=""
