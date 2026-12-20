@@ -57,7 +57,7 @@ rm -rf "$rendered"
 # Allow user customization of /etc/pacman.conf before the upgrade runs, so
 # custom repositories and IgnorePkg entries shape the downgrade-capable
 # transaction below.
-omarchy-hook pre-refresh-pacman
+omarchy-hook pre-refresh-pacman || true
 
 # Stable and rc publish omarchy and omarchy-settings; the -dev pair is edge's.
 # A stable or rc repository can still list an old -dev build (stable's listed

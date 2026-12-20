@@ -249,7 +249,7 @@ if [[ ${1:-} == "-y" ]] || omarchy-update-confirm; then
   ensure_update_authorization
   omarchy-update-restart --services-only
 
-  omarchy-hook post-update
+  omarchy-hook post-update || true
   # Optional tool downloads must not skip boot verification or the reboot
   # prompt after system packages have already been upgraded.
   mise_updated=1
