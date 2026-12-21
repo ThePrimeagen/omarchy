@@ -12,7 +12,9 @@ if [[ -z $node_id || -z $sink_name ]]; then
   exit 1
 fi
 
-timeout 2 wpctl set-default "$node_id" 2>/dev/null || true
+sink_index=$(LC_ALL=C timeout 2 pactl list sinks short 2>/dev/null |
+  awk -v name="$sink_name" '$2 == name {print $1; exit}')
+timeout 2 wpctl set-default "${sink_index:-$node_id}" 2>/dev/null || true
 timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null || true
 
 # Move only real application streams. A DSP filter-chain's own output is also a

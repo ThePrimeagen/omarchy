@@ -12,7 +12,9 @@ if [[ -z $node_id || -z $source_name ]]; then
   exit 1
 fi
 
-wpctl set-default "$node_id" 2>/dev/null || true
+source_index=$(LC_ALL=C pactl list sources short 2>/dev/null |
+  awk -v name="$source_name" '$2 == name {print $1; exit}')
+wpctl set-default "${source_index:-$node_id}" 2>/dev/null || true
 pactl set-default-source "$source_name" 2>/dev/null || true
 
 # A filter's own capture (the input half of a filter chain, loopback or echo
