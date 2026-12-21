@@ -1,7 +1,28 @@
 local keyboard = require("default.hypr.keyboard")
 
-o.bind("SUPER + W", "Close window", hl.dsp.window.close())
-o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
+-- The speed-test overlays are layer-shell surfaces, not windows, so closing
+-- the focused window leaves them up. While one is open, Super+W/Q dismisses
+-- it (and stops its run) instead of closing the window behind it.
+local speedtest_layers = 0
+local function speedtest_layer(layer)
+  return layer.namespace == "omarchy-network-speedtest"
+    or layer.namespace == "omarchy-disk-speedtest"
+end
+hl.on("layer.opened", function(layer)
+  if speedtest_layer(layer) then speedtest_layers = speedtest_layers + 1 end
+end)
+hl.on("layer.closed", function(layer)
+  if speedtest_layer(layer) and speedtest_layers > 0 then speedtest_layers = speedtest_layers - 1 end
+end)
+local function close_window()
+  if speedtest_layers > 0 then
+    hl.exec_cmd("omarchy-shell shell hide omarchy.speedtest; omarchy-shell shell hide omarchy.disk-speedtest")
+  else
+    hl.dispatch(hl.dsp.window.close())
+  end
+end
+o.bind("SUPER + W", "Close window", close_window)
+o.bind("SUPER + Q", "Close window", close_window)
 o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-close-all")
 
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))

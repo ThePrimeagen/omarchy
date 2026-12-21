@@ -79,19 +79,42 @@ PanelWindow {
   // The window is instantiated hidden, so re-acquire focus after mapping and
   // fire the ignition sweep once the surface is actually on screen.
   onOpenChanged: {
-    if (open) Qt.callLater(function() {
-      if (!root.open) return
-      keyCatcher.forceActiveFocus()
-      leftDial.ignite()
-      rightDial.ignite()
-    })
+    if (open) {
+      focusPrimed = false
+      focusPrimeTimer.restart()
+      Qt.callLater(function() {
+        if (!root.open) return
+        keyCatcher.forceActiveFocus()
+        leftDial.ignite()
+        rightDial.ignite()
+      })
+    } else {
+      focusPrimeTimer.stop()
+      focusPrimed = false
+    }
   }
+  property bool focusPrimed: false
+
+  Timer {
+    id: focusPrimeTimer
+    // Leave enough time for multiple Qt/Wayland commit cycles after the
+    // backing window becomes visible while keeping the compositor-wide
+    // Exclusive phase imperceptibly short.
+    interval: 75
+    onTriggered: if (root.open) root.focusPrimed = true
+  }
+
   anchors { top: true; bottom: true; left: true; right: true }
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.namespace: root.layerNamespace
   WlrLayershell.layer: WlrLayer.Overlay
-  WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+  // Prime with Exclusive on every open, then settle on OnDemand, so the
+  // compositor's Super+W/Q close-window binds can fire and dismiss this
+  // overlay instead of being swallowed by the exclusive surface.
+  WlrLayershell.keyboardFocus: open
+    ? (focusPrimed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive)
+    : WlrKeyboardFocus.None
 
   // Deep scrim: with no card behind them, the floating dials need the
   // backdrop to carry the contrast on any wallpaper, like the near-black
@@ -111,6 +134,12 @@ PanelWindow {
     anchors.fill: parent
     focus: true
 
+    Keys.onPressed: function(event) {
+      if ((event.modifiers & Qt.MetaModifier) && (event.key === Qt.Key_W || event.key === Qt.Key_Q)) {
+        root.closeRequested()
+        event.accepted = true
+      }
+    }
     Keys.onEscapePressed: root.closeRequested()
     Keys.onReturnPressed: if (!root.running) root.runAgainRequested()
     Keys.onEnterPressed: if (!root.running) root.runAgainRequested()
