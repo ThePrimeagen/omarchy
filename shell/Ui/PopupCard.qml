@@ -77,6 +77,14 @@ PopupWindow {
   implicitHeight: contentHeight
 
   onOpenChanged: {
+    if (open) {
+      // The window is instantiated hidden, so the content's focus is
+      // evaluated before the surface is mapped and Escape would land
+      // nowhere. Re-acquire after mapping, as the keyboard panels do.
+      Qt.callLater(function() {
+        if (root.open) contentHolder.forceActiveFocus()
+      })
+    }
     if (!bar) return
     if (open) bar.requestPopout(coordinatorKey)
     else if (bar.activePopout === coordinatorKey) bar.releasePopout(coordinatorKey)
@@ -189,6 +197,8 @@ PopupWindow {
     Item {
       id: contentHolder
       anchors.fill: parent
+      focus: true
+      Keys.onEscapePressed: root.close()
       // Right-to-left languages read the card mirrored; the card itself
       // stays where the bar puts it.
       LayoutMirroring.enabled: Commons.I18n.rightToLeft

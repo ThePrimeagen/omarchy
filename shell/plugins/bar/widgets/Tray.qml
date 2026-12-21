@@ -475,12 +475,13 @@ BarWidget {
     }
   }
 
-  PopupCard {
+  KeyboardPanel {
     id: managePopup
     anchorItem: root
     owner: root
     bar: root.bar
     open: root.managePopupOpen
+    focusTarget: manageColumn
     onVisibleChanged: if (!visible) manageFlick.contentY = 0
     contentWidth: managePopup.fittedContentWidth(Style.space(300))
     contentHeight: managePopup.fittedContentHeight(
@@ -491,6 +492,8 @@ BarWidget {
     Column {
       id: manageColumn
       anchors.fill: parent
+      focus: true
+      Keys.onEscapePressed: root.close()
       spacing: Style.space(8)
 
       Column {
@@ -640,12 +643,13 @@ BarWidget {
     menu: root.activeTrayItem ? root.activeTrayItem.menu : null
   }
 
-  PopupCard {
+  KeyboardPanel {
     id: trayMenuPopup
     anchorItem: root.activeTrayAnchor || root
     owner: root
     bar: root.bar
     open: root.trayMenuOpen
+    focusTarget: trayMenuLayout
     // The card fades out over 140ms (visible stays true for that whole time --
     // see PopupCard's own visible: open || card.opacity > 0), so resetting on
     // "open" would swap a live submenu for the root menu mid-fade: a visible
@@ -654,7 +658,7 @@ BarWidget {
     // still resets immediately, from openTrayMenu() itself.
     onVisibleChanged: if (!visible) root.resetTrayMenu()
     padding: Style.space(8)
-    borderColor: Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45)
+    borderSpec: Border.localOrSurfaceSpec("popups", "border", Qt.rgba(root.foreground.r, root.foreground.g, root.foreground.b, 0.45), Commons.Color.popups.border, Math.max(1, Style.space(2)))
     contentWidth: trayMenuPopup.fittedContentWidth(Style.space(232))
     contentHeight: trayMenuPopup.fittedContentHeight(menuHeaderHeight + trayMenuColumn.implicitHeight, Style.space(420))
 
@@ -665,6 +669,8 @@ BarWidget {
     Column {
       id: trayMenuLayout
       anchors.fill: parent
+      focus: true
+      Keys.onEscapePressed: root.close()
       spacing: 0
 
       // Header for a drilled-into submenu: names where we are and walks back
