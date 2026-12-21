@@ -147,25 +147,23 @@ Singleton {
     command: ["/usr/bin/python3", Quickshell.env("OMARCHY_PATH") + "/default/input-methods/indicator.py"]
     running: root.shouldRunWatcher && !root.restartPending
     stdinEnabled: true
-    onRunningChanged: {
-      if (running && root.pendingCycle !== "") {
-        var cmd = root.pendingCycle
-        root.pendingCycle = ""
-        watcher.write(cmd)
-      }
-    }
     stdout: SplitParser {
       onRead: data => {
         try { root.state = JSON.parse(data) } catch (e) {}
+        if (root.pendingCycle !== "") {
+          var cmd = root.pendingCycle
+          root.pendingCycle = ""
+          watcher.write(cmd)
+        }
       }
     }
     onExited: {
-      root.pendingCycle = ""
       if (root.shouldRunWatcher) {
         root.state = ({})
         root.restartPending = true
         restart.restart()
       } else {
+        root.pendingCycle = ""
         root.applyProfile(profileFile.text())
         root.refreshProfilePath()
       }
