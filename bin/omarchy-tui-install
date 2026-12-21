@@ -103,6 +103,11 @@ fi
 
 require_plain_name "$APP_NAME"
 
+if [[ $WINDOW_STYLE != "float" && $WINDOW_STYLE != "tile" ]]; then
+  echo "Invalid window-style: $WINDOW_STYLE (must be float or tile)" >&2
+  exit 1
+fi
+
 DESKTOP_FILE="$HOME/.local/share/applications/$APP_NAME.desktop"
 mkdir -p "$(dirname "$DESKTOP_FILE")"
 
