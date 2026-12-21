@@ -1,6 +1,34 @@
 # File system
 if command -v eza &> /dev/null; then
-  alias ls='eza -lh --group-directories-first --icons=auto'
+  ls() {
+    local args=() arg
+    local sort_by_time=false
+
+    while (($#)); do
+      arg=$1
+      shift
+
+      if [[ $arg == -- ]]; then
+        args+=("$arg" "$@")
+        break
+      elif [[ $arg =~ ^-([a-zA-Z1]*)t(modified|changed|accessed|created)$ ]]; then
+        sort_by_time=true
+        [[ -n ${BASH_REMATCH[1]} ]] && args+=("-${BASH_REMATCH[1]}")
+      elif [[ $arg =~ ^-[a-zA-Z1]*t[a-zA-Z1]*$ && $arg != *I* && $arg != *w* ]]; then
+        sort_by_time=true
+        arg=${arg//t/}
+        [[ $arg != - ]] && args+=("$arg")
+      else
+        args+=("$arg")
+      fi
+    done
+
+    if [[ $sort_by_time == "true" ]]; then
+      eza -lh --group-directories-first --icons=auto --sort=time "${args[@]}"
+    else
+      eza -lh --group-directories-first --icons=auto "${args[@]}"
+    fi
+  }
   alias lsa='ls -a'
   alias lt='eza --tree --level=2 --long --icons --git'
   alias lta='lt -a'
