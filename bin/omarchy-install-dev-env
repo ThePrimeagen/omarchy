@@ -24,6 +24,9 @@ install_node() {
 }
 
 case "$1" in
+-h|--help|help)
+  echo "Usage: omarchy-install-dev-env <ruby|node|bun|deno|go|laravel|symfony|php|python|elixir|phoenix|rust|java|zig|ocaml|dotnet|clojure|scala>"
+  ;;
 ruby)
   echo -e "Installing Ruby on Rails...\n"
   omarchy-pkg-add libyaml
@@ -127,5 +130,9 @@ scala)
   mise use --global java@latest
   mise use --global scala@latest
   mise use --global scala-cli@latest
+  ;;
+*)
+  echo "Unknown environment: $1"
+  exit 1
   ;;
 esac
