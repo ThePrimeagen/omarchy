@@ -9,6 +9,8 @@ fronted=$(omarchy-audio-tuning fronted-sink 2>/dev/null || true)
 # pactl translates availability, headers and yes/no; parse them in the C locale.
 current_sink_name=$(timeout 2 pactl get-default-sink)
 
+sink_names=$(timeout 2 pactl list sinks short 2>/dev/null | awk '{print $2}')
+
 next_sink_index=""
 next_sink_name=""
 next_sink_description=""
@@ -22,7 +24,7 @@ next_sink_json_volume=""
 } < <(LC_ALL=C timeout 2 pactl -f json list sinks |
   jq -j --arg fronted "$fronted" --arg current "$current_sink_name" '
     [.[]
-      | select((.ports | length == 0) or ([.ports[]? | .availability != "not available"] | any))
+      | select((.name == $current) or (.name == "auto_null") or (.ports | length == 0) or ([.ports[]? | .availability != "not available"] | any))
       | select($fronted == "" or .name != $fronted)] as $sinks
     | if ($sinks | length) == 0 then empty else
         (($sinks | map(.name) | index($current)) as $idx
@@ -70,7 +72,22 @@ else
   icon_state="high"
 fi
 
-if [[ $next_sink_name != "$current_sink_name" ]]; then
+# PipeWire drops Dummy Output as soon as any other sink exists, so it is
+# not in the sink list to rotate back to. Recreate it, the null sink
+# PipeWire provides when no output exists, after the next sink has been
+# picked, so the following switch has Dummy Output to rotate to without
+# this switch rotating straight back to it.
+dummy_created=false
+if [[ $sink_names != *auto_null* && $next_sink_name != "auto_null" ]]; then
+  dummy_created=true
+  timeout 2 pactl load-module module-null-sink sink_name=auto_null sink_properties=device.description=\"Dummy Output\" >/dev/null 2>&1 || true
+  for _ in {1..20}; do
+    timeout 2 pactl list sinks short 2>/dev/null | awk '{print $2}' | grep -qx auto_null && break
+    sleep 0.1
+  done
+fi
+
+if [[ $next_sink_name != "$current_sink_name" || $dummy_created == "true" ]]; then
   omarchy-audio-output-set-default "$next_sink_index" "$next_sink_name"
 fi
 
