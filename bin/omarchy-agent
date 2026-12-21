@@ -131,6 +131,20 @@ if [[ -z $agent ]]; then
       printf '%s' "$prompt" | wl-copy
       omarchy-notification-send -g 󰅇 "$(omarchy-i18n agents.chooseForPrompt)" "$(omarchy-i18n agents.promptOnClipboardBody)"
     fi
+    # The agents panel is a layer-shell surface, not a window on the console:
+    # opened over an empty console it is the only thing there, and the console
+    # collapses as soon as the panel closes. Open the picker from a plain
+    # terminal in the console instead, so the console has a window to stay on
+    # and closing the picker leaves the empty console behind. The terminal is
+    # only a placeholder for that one showing: it closes with the console when
+    # the console is hidden, so the next open seeds the picker again rather
+    # than finding the console already filled by the placeholder.
+    console_open=$(hyprctl monitors -j 2>/dev/null | jq -r '.[] | select(.specialWorkspace.name == "special:qconsole") | .name' 2>/dev/null)
+    [[ -z $console_open ]] && console_open=$(hyprctl workspaces -j 2>/dev/null | jq -r '.[] | select(.name == "special:qconsole") | .name' 2>/dev/null)
+    console_empty=$(hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.workspace.name == "special:qconsole") | .address' 2>/dev/null)
+    if [[ -n $console_open && -z $console_empty ]]; then
+      exec omarchy-launch-tui --app-id="$app_id" bash -c 'omarchy-shell omarchy.agents open; (seen=false; while true; do kill -0 $PPID 2>/dev/null || exit; if hyprctl monitors -j 2>/dev/null | jq -e ".[] | select(.specialWorkspace.name == \"special:qconsole\")" >/dev/null 2>&1; then seen=true; elif $seen; then kill -KILL $PPID; exit; fi; sleep 0.5; done) & exec "${SHELL:-/bin/bash}"'
+    fi
     exec omarchy-shell omarchy.agents open
   fi
   echo "Choose default agent with: omarchy default agent <name>" >&2
