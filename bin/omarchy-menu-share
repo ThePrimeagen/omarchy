@@ -6,7 +6,7 @@
 # omarchy:args=<clipboard|file|folder> [path...]
 # omarchy:examples=omarchy share clipboard | omarchy share file ~/Downloads/example.txt
 
-if (($# == 0)); then
+if (($# == 0)) || [[ $1 != "clipboard" && $1 != "file" && $1 != "folder" ]]; then
   echo "Usage: omarchy-menu-share [clipboard|file|folder]"
   exit 1
 fi
