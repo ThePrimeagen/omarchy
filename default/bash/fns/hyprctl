@@ -1,0 +1,31 @@
+# Hyprland 0.57 advertises a `layouts` request in `hyprctl --help` ("Lists all
+# layouts available (including plugin'd ones)") but the compositor answers it
+# with "unknown request", while neighbouring requests like `devices` and
+# `version` work. When the real hyprctl says that, list the layouts Hyprland
+# ships with — the ones default/hypr/looknfeel.lua configures — and pass every
+# other request, and a `layouts` the compositor does answer, straight through.
+hyprctl() {
+  local -a args=("$@")
+  local i request=""
+  for (( i = 0; i < ${#args[@]}; i++ )); do
+    case "${args[i]}" in
+      --instance | --batch) (( i++ )) ;;
+      -*) ;;
+      *) request="${args[i]}"; break ;;
+    esac
+  done
+
+  if [[ $request == "layouts" ]]; then
+    local output status
+    output=$(command hyprctl "$@")
+    status=$?
+    if [[ $output == "unknown request" ]]; then
+      printf '%s\n' dwindle master scrolling
+      return 0
+    fi
+    printf '%s\n' "$output"
+    return "$status"
+  fi
+
+  command hyprctl "$@"
+}
