@@ -8,10 +8,10 @@ direction="${1:-next}"
 
 case "$direction" in
   next)
-    omarchy-shell media sourceSwitch
+    omarchy-shell -q media sourceSwitch
     ;;
   previous)
-    omarchy-shell media sourceSwitchPrevious
+    omarchy-shell -q media sourceSwitchPrevious
     ;;
   *)
     echo "Usage: omarchy-audio-source-switch [next|previous]" >&2

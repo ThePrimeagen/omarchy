@@ -265,7 +265,14 @@ Item {
 
   function switchSource(delta, transferPlayback, showFeedback) {
     var list = sourceCyclePlayers
-    if (!list || list.length === 0) return false
+    if (!list || list.length === 0) {
+      if (showFeedback === false) return false
+      pendingTrackOsd = null
+      Qt.callLater(function() {
+        root.showOsd(I18n.t("media.source"), "media-source", null)
+      })
+      return true
+    }
 
     var activeKey = playerKey(activePlayer)
     var index = 0
