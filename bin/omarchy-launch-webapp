@@ -41,5 +41,7 @@ if [[ -z $browser_exec ]]; then
 fi
 
 if ! omarchy-cmd-browser-handoff "$browser_exec" --app="$1" "${@:2}"; then
-  exec setsid omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
+  systemd-run --user --quiet --collect --unit="omarchy-browser-$(date +%s%N)" \
+    --property=StandardOutput=null --property=StandardError=null \
+    omarchy-launch-app -- "$browser_exec" --app="$1" "${@:2}"
 fi
