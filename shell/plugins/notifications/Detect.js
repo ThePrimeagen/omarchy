@@ -5,7 +5,7 @@
 
 // A code is only a code if the sender says so: by shape alone it is also an
 // order number, a port, a build number or a year.
-var CODE_WORDS = /\b(code|otp|one[\s-]?time|verification|verify|passcode|pin|2fa|two[\s-]factor|security key|confirm(?:ation)?)\b/i
+var CODE_WORDS = /\b(code|otp|one[\s-]?time|verification|verify|passcode|pin|2fa|two[\s-]factor|security key|confirm(?:ation)?|enter)\b/i
 
 // "482913", "482 913", "84 2139", "482-913", "G-482913".
 var CODE_SHAPE = /(?:^|[^\w-])((?:[A-Za-z]-)?\d{2,4}[\s-]\d{2,5}|(?:[A-Za-z]-)?\d{4,8})(?![\w-])/g

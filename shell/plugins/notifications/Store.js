@@ -33,7 +33,7 @@ function snapshot(n, key, urgencyEnum) {
   // it announced itself with.
   var plainBody = hints["omarchy-plain-body"] === true || hints["omarchy-plain-body"] === 1
   var id = plainBody ? { source: raw.app, body: raw.body, summary: raw.summary } : Markup.identify(raw)
-  var found = plainBody ? {} : Detect.scan(id.summary, id.body)
+  var found = Detect.scan(id.summary, id.body)
   // The hint may arrive as a list, which normalise() would read as no string.
   var argv = Security.parseExecArgv(hints["omarchy-exec-argv"])
   var actions = Security.parseExecActions(hints["omarchy-actions"])
@@ -61,7 +61,7 @@ function snapshot(n, key, urgencyEnum) {
     source: id.source,
     code: found.code,
     codes: found.codes,
-    link: found.link,
+    link: plainBody ? "" : found.link,
     image: img,
     urgency: typeof n.urgency === "number" ? n.urgency : urgencyEnum.Normal,
     expireTimeout: expire,
