@@ -67,7 +67,7 @@ for arg in "$@"; do
   --webcam-size=*) WEBCAM_SIZE="${arg#*=}" ;;
   --resolution=*) RESOLUTION="${arg#*=}" ;;
   --fullscreen) FULLSCREEN="true" ;;
-  --stop-recording) STOP_RECORDING="true" ;;
+  --stop-recording | --stop) STOP_RECORDING="true" ;;
   --status) STATUS="true" ;;
   esac
 done
@@ -133,6 +133,11 @@ start_webcam_overlay() {
     sleep 0.05
     ((waited++))
   done
+
+  if ! hyprctl clients -j | jq -e 'any(.[]; .title == "WebcamOverlay")' >/dev/null 2>&1; then
+    omarchy-notification-send -u critical -t 3000 "$(omarchy-i18n capture.noWebcam)"
+    return 1
+  fi
 
   [[ ${1:-} == region:* ]] && echo "${1#region:}" >"$REGION_FILE"
   omarchy-capture-webcam-resize "$WEBCAM_SIZE"
@@ -395,7 +400,9 @@ start_screenrecording() {
     esac
   fi
 
-  [[ $WEBCAM == "true" ]] && start_webcam_overlay "$target"
+  if [[ $WEBCAM == "true" ]]; then
+    start_webcam_overlay "$target" || return 1
+  fi
   start_cancelled && return 1
 
   local filename="$OUTPUT_DIR/screenrecording-$(date +'%Y-%m-%d_%H-%M-%S').mp4"
