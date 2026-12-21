@@ -6,6 +6,8 @@
 
 set -e
 
+trap 'exit 130' INT
+
 source "$OMARCHY_PATH/install/helpers/browser-policy.sh"
 
 opt_path="${OMARCHY_OPT_PATH:-/opt}"
@@ -82,7 +84,7 @@ chrome)
   ;;
 edge)
   echo "Installing Edge..."
-  omarchy-pkg-aur-add microsoft-edge-stable-bin || exit 1
+  omarchy-pkg-aur-add microsoft-edge-stable-bin || exit $?
 
   setup_chromium_policy_directory /etc/opt/edge/policies/managed
   copy_chromium_flags ~/.config/microsoft-edge-stable-flags.conf
@@ -93,7 +95,7 @@ edge)
   ;;
 brave)
   echo "Installing Brave..."
-  omarchy-pkg-aur-add brave-bin || exit 1
+  omarchy-pkg-aur-add brave-bin || exit $?
 
   setup_chromium_policy_directory /etc/brave/policies/managed
   copy_chromium_flags ~/.config/brave-flags.conf
@@ -105,7 +107,7 @@ brave)
   ;;
 brave-origin)
   echo "Installing Brave Origin..."
-  omarchy-pkg-aur-add brave-origin-bin || exit 1
+  omarchy-pkg-aur-add brave-origin-bin || exit $?
 
   setup_chromium_policy_directory /etc/brave/policies/managed
   copy_chromium_flags ~/.config/brave-origin-flags.conf
@@ -117,7 +119,7 @@ brave-origin)
   ;;
 firefox)
   echo "Installing Firefox..."
-  omarchy-pkg-add firefox || exit 1
+  omarchy-pkg-add firefox || exit $?
 
   browser_policy_setup_firefox_distribution /usr/lib/firefox/distribution
   setup_firefox_wayland
@@ -126,7 +128,7 @@ firefox)
   ;;
 zen)
   echo "Installing Zen..."
-  omarchy-pkg-aur-add zen-browser-bin || exit 1
+  omarchy-pkg-aur-add zen-browser-bin || exit $?
 
   browser_policy_setup_firefox_distribution /opt/zen-browser/distribution
   setup_firefox_wayland
@@ -135,7 +137,7 @@ zen)
   ;;
 ladybird)
   echo "Installing Ladybird..."
-  omarchy-pkg-add ladybird-bin || exit 1
+  omarchy-pkg-add ladybird-bin || exit $?
 
   omarchy-lifecycle-dispatch post-install ladybird
   announce_browser_installed "Ladybird"

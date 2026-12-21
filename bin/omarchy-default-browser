@@ -4,6 +4,8 @@
 # omarchy:args=[chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird]
 # omarchy:examples=omarchy default browser firefox | omarchy default browser brave
 
+trap 'exit 130' INT
+
 installing=false
 if [[ ${1:-} == "--install" ]]; then
   installing=true
@@ -45,7 +47,7 @@ if omarchy-cmd-missing "$command"; then
   if [[ $installing == "false" ]]; then
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
   else
-    omarchy-install-browser "$browser" || exit 1
+    omarchy-install-browser "$browser" || exit $?
   fi
 elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" ]] && ! omarchy-install-browser-extensions --check "$browser"; then
   # The bundled extensions reach each browser through copies taken at setup,
@@ -55,7 +57,7 @@ elif [[ $browser != "firefox" && $browser != "zen" && $browser != "ladybird" ]] 
     exec omarchy-launch-floating-terminal-with-presentation omarchy-default-browser --install "$browser"
   else
     [[ $installing == "true" ]] && echo "Updating $name browser extensions..."
-    omarchy-install-browser-extensions "$browser" || exit 1
+    omarchy-install-browser-extensions "$browser" || exit $?
   fi
 fi
 

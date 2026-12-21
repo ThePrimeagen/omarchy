@@ -4,6 +4,8 @@
 # omarchy:args=[plain|code|cursor|zed|sublime_text|helix|vim|emacs|nvim]
 # omarchy:examples=omarchy default editor | omarchy default editor plain | omarchy default editor helix
 
+trap 'exit 130' INT
+
 installing=false
 if [[ ${1:-} == "--install" ]]; then
   installing=true
@@ -54,7 +56,7 @@ if omarchy-cmd-missing "$editor"; then
     vim) echo "Installing $name..."; omarchy-pkg-add vim ;;
     emacs) omarchy-install-editor-emacs ;;
     nvim) echo "Installing $name..."; omarchy-pkg-add neovim ;;
-    esac || exit 1
+    esac || exit $?
   fi
 fi
 
