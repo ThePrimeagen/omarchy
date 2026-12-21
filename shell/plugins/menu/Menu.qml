@@ -647,8 +647,16 @@ Item {
     return MenuModel.displayRow(root.items, root.itemOrder, root.checkedResults, root.disabledResults, entry, detail, score, section)
   }
 
+  function guardsInFlight() {
+    return guardProc.running || root.guardsPending
+  }
+
   function rowSelectable(index) {
     if (index < 0 || index >= displayModel.count) return false
+    // While a guard batch is in flight every guarded row is dimmed, but the
+    // cursor still travels over the list as it stands; Enter and clicks on
+    // an action row are held back in activateIndex until the batch lands.
+    if (root.guardsInFlight()) return true
     return !displayModel.get(index).disabled
   }
 
@@ -955,6 +963,10 @@ Item {
     if (!root.rowSelectable(index)) return
 
     var row = displayModel.get(index)
+    // An action run on the previous batch's answers can reinstall software
+    // installed since then, so no action runs until the batch in flight
+    // lands; opening a submenu does not depend on those answers.
+    if (root.guardsInFlight() && row.kind !== "menu" && row.kind !== "link") return
     if (row.kind === "menu" || row.kind === "link") {
       root.setActiveMenu(row.target || row.itemId, true, fromPointer)
     } else if (row.kind === "app") {
@@ -1404,6 +1416,20 @@ Item {
   property var disabledResults: ({})   // id → true|false (dim, skip cursor)
   property bool guardsPending: false
 
+  // Until a batch lands, no `disabled:` answer is known for this menu, so
+  // every guarded row reads as disabled: dimmed and omitted from search,
+  // rather than running on the last batch's answer. The cursor still
+  // travels over the list, and actions are held back until it lands.
+  function pendingDisabledResults() {
+    var pending = ({})
+    var ids = Object.keys(root.items || {})
+    for (var i = 0; i < ids.length; i++) {
+      var entry = root.items[ids[i]]
+      if (entry && entry.disabled) pending[ids[i]] = true
+    }
+    return pending
+  }
+
   function evaluateGuards() {
     // Process ignores a command change while it is running, and `collected`
     // belongs to the run in flight, so a second evaluation cannot overwrite
@@ -1411,6 +1437,7 @@ Item {
     // The surviving tail then lands as the whole answer, and every id lost
     // with it goes back to showing, since a `when:` only hides on an explicit
     // false. Wait for the run in flight and evaluate once it lands instead.
+    root.disabledResults = root.pendingDisabledResults()
     if (guardProc.running) {
       root.guardsPending = true
       return
@@ -1466,7 +1493,7 @@ Item {
       }
       root.whenResults = nextWhen
       root.checkedResults = nextChecked
-      root.disabledResults = nextDisabled
+      root.disabledResults = root.guardsPending ? root.pendingDisabledResults() : nextDisabled
       if (root.opened) root.rebuildDisplay()
       // Run the evaluation that had to stand aside. Deferred by a turn so the
       // process is settled before its command is set again.
