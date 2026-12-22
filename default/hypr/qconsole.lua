@@ -14,20 +14,62 @@ local box = 2
 
 local CONSOLE = "special:qconsole"
 
--- Seed the console with the default agent the first time it opens, rather than
+-- Seed the console with the default agent every time it opens, rather than
 -- at boot, so nothing is running until it is wanted. The exec rule has to pin
 -- the workspace itself: Hyprland only tags a spawn with the workspace it came
 -- from while misc.initial_workspace_tracking is on, and looknfeel turns it off.
 -- Omarchy ships without a default agent, so --pick offers the choice instead
--- of an empty console that explains nothing. One that has to be installed
--- first does so in a floating terminal and then moves into the console; see
--- omarchy-default-agent. A console created by moving a window onto it is not
--- empty, and is left alone.
-hl.on("workspace.created", function(ws)
-  if ws and ws.name == CONSOLE and ws.is_empty then
+-- of an empty console that explains nothing. The panel it opens is a layer
+-- surface, not a window on the console, so an empty console has nothing to
+-- draw and is dropped: a plain terminal window (app-id
+-- org.omarchy.qconsole) is seeded with it to hold the console open under the
+-- panel. One that has to be installed first does so in a floating terminal
+-- and then moves into the console; see omarchy-default-agent. A console that
+-- already holds an app is left alone, and one holding only that terminal
+-- reopens the choice rather than seeding a second terminal.
+local function default_agent()
+  local home = os.getenv("HOME")
+  if not home then
+    return false
+  end
+  local file = io.open(home .. "/.config/omarchy/defaults/agent", "r")
+  if not file then
+    return false
+  end
+  local agent = file:read("*l")
+  file:close()
+  return agent ~= nil and agent ~= ""
+end
+
+local function only_placeholder(windows)
+  if #windows == 0 then
+    return false
+  end
+  for _, window in ipairs(windows) do
+    if window.class ~= "org.omarchy.qconsole" then
+      return false
+    end
+  end
+  return true
+end
+
+local function seed_console()
+  local windows = hl.get_workspace_windows(CONSOLE)
+  if #windows == 0 then
+    if default_agent() then
+      hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+    else
+      -- Two spawns, not one command joined by ";": the terminal launch
+      -- runs in a systemd scope and does not return until its bash does,
+      -- so the choice after it in one command would never run.
+      hl.exec_cmd("omarchy-launch-tui --app-id=org.omarchy.qconsole bash",
+        { workspace = CONSOLE .. " silent" })
+      hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+    end
+  elseif only_placeholder(windows) and not default_agent() then
     hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
   end
-end)
+end
 
 -- Dimming only applies while a special workspace is open, so the console gets
 -- its separation from the workspace underneath without costing anything the
@@ -160,6 +202,7 @@ end)
 -- take the monitor they are handed rather than looking one up.
 hl.on("workspace.special_active", function(ws, mon)
   if ws and ws.name == CONSOLE then
+    seed_console()
     refit(mon)
   end
 end)

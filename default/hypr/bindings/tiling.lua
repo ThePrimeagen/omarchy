@@ -32,7 +32,29 @@ end
 o.bind("SUPER + S", "Toggle scratchpad", hl.dsp.workspace.toggle_special("scratchpad"))
 o.bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ workspace = "special:scratchpad", follow = false }))
 o.bind("SUPER + U", "Toggle agent workspace", hl.dsp.workspace.toggle_special("agent"))
-o.bind("SUPER + code:49", "Toggle Quake console", hl.dsp.workspace.toggle_special("qconsole"))
+-- A console holding only the terminal seeded with the agent choice (see
+-- qconsole.lua) has no agent in it yet, so toggling it again reopens the
+-- choice over that terminal rather than hiding the console the choice was
+-- just dismissed from.
+local function toggle_qconsole()
+  local ws = hl.get_workspace("special:qconsole")
+  if ws and ws.visible then
+    local windows = hl.get_workspace_windows("special:qconsole")
+    local only_placeholder = #windows > 0
+    for _, window in ipairs(windows) do
+      if window.class ~= "org.omarchy.qconsole" then
+        only_placeholder = false
+      end
+    end
+    if only_placeholder then
+      hl.exec_cmd("omarchy-agent --pick", { workspace = "special:qconsole silent" })
+      return
+    end
+  end
+  hl.dispatch(hl.dsp.workspace.toggle_special("qconsole"))
+end
+o.bind_expressions[toggle_qconsole] = 'hl.dsp.workspace.toggle_special("qconsole")'
+o.bind("SUPER + code:49", "Toggle Quake console", toggle_qconsole)
 o.bind("SUPER + M", "Minimize window to the dock", "omarchy-hyprland-window-minimize")
 o.bind("SUPER + SHIFT + code:49", "Move window to Quake console", hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
 

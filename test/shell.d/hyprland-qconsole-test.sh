@@ -51,15 +51,35 @@ end
 assert(#rules > 0, "console is ruled even before a monitor can be read")
 assert(current().workspace == "special:qconsole")
 
--- Only an empty console is seeded: one created by moving a window onto it
--- already has its app, and other workspaces are none of its business.
-handlers["workspace.created"]({ name = "special:qconsole", is_empty = false })
-handlers["workspace.created"]({ name = "special:scratchpad", is_empty = true })
+-- Only an empty console is seeded when it opens: one holding an app already
+-- has it, and other workspaces are none of its business. With no default
+-- agent the choice panel is a layer surface, not a window, so a plain
+-- terminal is seeded with it to hold the console open under the panel.
+workspace = { name = "special:qconsole", visible = true, monitor = nil, windows = 1 }
+handlers["workspace.special_active"]({ name = "special:qconsole" }, nil)
+handlers["workspace.special_active"]({ name = "special:scratchpad" }, nil)
 assert(#spawned == 0, "only an empty console is seeded")
-handlers["workspace.created"]({ name = "special:qconsole", is_empty = true })
-assert(#spawned == 1 and spawned[1].cmd == "omarchy-agent --pick", "console is seeded with the default agent")
-assert(spawned[1].rules.workspace == "special:qconsole silent",
+workspace.windows = 0
+handlers["workspace.special_active"]({ name = "special:qconsole" }, nil)
+-- Two spawns, not one command joined by ";": the terminal launch runs in a
+-- systemd scope and does not return until its bash does, so the choice after
+-- it in one command would never run.
+assert(#spawned == 2 and spawned[1].cmd ==
+  "omarchy-launch-tui --app-id=org.omarchy.qconsole bash" and
+  spawned[2].cmd == "omarchy-agent --pick",
+  "an empty console is seeded with a terminal under the agent choice")
+assert(spawned[1].rules.workspace == "special:qconsole silent" and
+  spawned[2].rules.workspace == "special:qconsole silent",
   "the seed is pinned to the console rather than trusting the spawn to inherit it")
+-- A console holding only that terminal reopens the choice, without seeding
+-- a second terminal under it.
+local real_windows = hl.get_workspace_windows
+hl.get_workspace_windows = function() return { { floating = false, class = "org.omarchy.qconsole" } } end
+handlers["workspace.special_active"]({ name = "special:qconsole" }, nil)
+assert(#spawned == 3 and spawned[3].cmd == "omarchy-agent --pick",
+  "a console holding only the seeded terminal reopens the agent choice")
+hl.get_workspace_windows = real_windows
+workspace = nil
 
 local function rescale(height, scale, bar)
   monitor = { width = 1920, height = height, scale = scale, transform = 0, reserved = { top = bar, bottom = 0, left = 0, right = 0 } }
