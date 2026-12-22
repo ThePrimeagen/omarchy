@@ -123,6 +123,12 @@ if (($# < 1)); then
   exit 1
 fi
 
+if [[ $1 == "--action" || $1 == "--exec" || $1 == "--with" ]]; then
+  echo "Unknown option: $1" >&2
+  usage
+  exit 1
+fi
+
 headline=$1
 shift
 
