@@ -1031,6 +1031,8 @@ def main(argv: list[str]) -> int:
     if cmd in ("on", "off", "toggle"):
         if strip_double_dash(rest):
             raise UsageError(f"Usage: omarchy network wifi {cmd}")
+        if pick_wifi_device() is None:
+            raise RuntimeError("no Wi-Fi interface found")
         target = ("off" if radio_enabled() else "on") if cmd == "toggle" else cmd
         run_cmd(["nmcli", "radio", "wifi", target], check=True)
         if as_json:
