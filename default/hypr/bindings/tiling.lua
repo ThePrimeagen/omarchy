@@ -89,10 +89,151 @@ o.bind("SUPER + mouse:273", "Resize window", hl.dsp.window.resize(), { mouse = t
 o.bind("SUPER + G", "Toggle window grouping", hl.dsp.group.toggle())
 o.bind("SUPER + ALT + G", "Move active window out of group", hl.dsp.window.move({ out_of_group = true }))
 
-o.bind("SUPER + ALT + LEFT", "Move window to group on left", hl.dsp.window.move({ into_group = "l" }))
-o.bind("SUPER + ALT + RIGHT", "Move window to group on right", hl.dsp.window.move({ into_group = "r" }))
-o.bind("SUPER + ALT + UP", "Move window to group on top", hl.dsp.window.move({ into_group = "u" }))
-o.bind("SUPER + ALT + DOWN", "Move window to group on bottom", hl.dsp.window.move({ into_group = "d" }))
+-- movetogroupwindow only joins a neighbour that Hyprland already counts
+-- as grouped. When the active window is itself in a single-member group
+-- made with Super + G and there is no neighbour in the pressed direction,
+-- it does nothing, and the other window stays in its own tile. Moving that
+-- other window into the active window's group in the same direction, and
+-- grouping it first when neither window is grouped, collapses both tiles
+-- into one grouped tile.
+local function collect_addresses(value, addresses)
+  if type(value) == "string" and value:match("^0x") then
+    addresses[value] = true
+  elseif type(value) == "table" then
+    if type(value.address) == "string" then
+      addresses[value.address] = true
+    end
+
+    for _, entry in ipairs(value) do
+      collect_addresses(entry, addresses)
+    end
+
+    for key, entry in pairs(value) do
+      if type(key) == "string" and type(entry) == "boolean" then
+        addresses[key] = true
+      end
+    end
+  end
+end
+
+local function group_members(window)
+  local members = {}
+
+  if type(window) ~= "table" then
+    return members
+  end
+
+  collect_addresses(window.grouped, members)
+
+  if type(window.group) == "table" then
+    collect_addresses(window.group.grouped, members)
+    collect_addresses(window.group.windows, members)
+    collect_addresses(window.group.members, members)
+    collect_addresses(window.group.addresses, members)
+    collect_addresses(window.group.address, members)
+  elseif type(window.group) == "string" and window.group ~= "" then
+    for _, other in ipairs(hl.get_windows()) do
+      if other.group == window.group and other.address then
+        members[other.address] = true
+      end
+    end
+  end
+
+  return members
+end
+
+local function joined_group(window)
+  for address in pairs(group_members(window)) do
+    if address ~= window.address then
+      return true
+    end
+  end
+
+  return false
+end
+
+local function centre(window)
+  if type(window.at) ~= "table" or type(window.size) ~= "table" then
+    return nil
+  end
+
+  local x = (window.at.x or window.at[1] or 0) + (window.size.x or window.size[1] or 0) / 2
+  local y = (window.at.y or window.at[2] or 0) + (window.size.y or window.size[2] or 0) / 2
+
+  return x, y
+end
+
+local function neighbour_window(window, direction)
+  local opposite = { l = "r", r = "l", u = "d", d = "u" }[direction]
+  local members = group_members(window)
+  local fallback = nil
+  local wx, wy = centre(window)
+
+  for _, other in ipairs(hl.get_windows()) do
+    if other.address and other.address ~= window.address and not members[other.address] then
+      fallback = fallback or other
+
+      local ox, oy = centre(other)
+
+      if wx and ox then
+        if opposite == "l" and ox < wx then
+          return other
+        elseif opposite == "r" and ox > wx then
+          return other
+        elseif opposite == "u" and oy < wy then
+          return other
+        elseif opposite == "d" and oy > wy then
+          return other
+        end
+      end
+    end
+  end
+
+  return fallback
+end
+
+local function move_into_group(direction)
+  local window = hl.get_active_window()
+  if not window then
+    return
+  end
+
+  hl.dispatch(hl.dsp.window.move({ into_group = direction }))
+
+  local moved = hl.get_window("address:" .. window.address) or window
+  if joined_group(moved) then
+    return
+  end
+
+  local neighbour = neighbour_window(window, direction)
+  if not neighbour then
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    return
+  end
+
+  hl.dispatch(hl.dsp.focus({ window = "address:" .. neighbour.address }))
+  hl.dispatch(hl.dsp.window.move({ into_group = direction }))
+
+  local grouped_neighbour = hl.get_window("address:" .. neighbour.address) or neighbour
+  if joined_group(grouped_neighbour) then
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    return
+  end
+
+  if not group_members(grouped_neighbour)[neighbour.address] then
+    hl.dispatch(hl.dsp.group.toggle())
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+    hl.dispatch(hl.dsp.window.move({ into_group = direction }))
+    return
+  end
+
+  hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+end
+
+o.bind("SUPER + ALT + LEFT", "Move window to group on left", function() move_into_group("l") end)
+o.bind("SUPER + ALT + RIGHT", "Move window to group on right", function() move_into_group("r") end)
+o.bind("SUPER + ALT + UP", "Move window to group on top", function() move_into_group("u") end)
+o.bind("SUPER + ALT + DOWN", "Move window to group on bottom", function() move_into_group("d") end)
 
 o.bind("SUPER + ALT + TAB", "Next window in group", hl.dsp.group.next())
 o.bind("SUPER + ALT + SHIFT + TAB", "Previous window in group", hl.dsp.group.prev())
