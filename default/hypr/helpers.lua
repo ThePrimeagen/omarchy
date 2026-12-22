@@ -412,7 +412,11 @@ end
 -- Opt a window in to Omarchy's standard active/inactive transparency. The tag
 -- lets Appearance > Windows > Window Opacity turn these windows opaque or glassy.
 function o.transparent_window(match, opacity)
-  o.window(match, { opacity = opacity or "0.985 0.96", tag = "+transparent-window" })
+  if file_exists(paths.state_home .. "/omarchy/toggles/hypr/window-opaque.lua") then
+    o.window(match, { opacity = "1 1", opaque = true, tag = "+transparent-window" })
+  else
+    o.window(match, { opacity = opacity or "0.985 0.96", tag = "+transparent-window" })
+  end
 end
 
 -- Dynamic tags carry their name; rule-applied tags carry a trailing "*".
