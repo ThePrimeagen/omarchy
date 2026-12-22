@@ -131,7 +131,7 @@ restore)
   else
     echo "$(omarchy-i18n snapshot.restoreExplain "$target")"
   fi
-  gum confirm "$(omarchy-i18n snapshot.restoreConfirm)" || exit 1
+  gum confirm "$(omarchy-i18n snapshot.restoreConfirm)" || exit 130
   sudo omarchy-boot-sync restore-stage "$target"
   confirm_reboot "$(omarchy-i18n snapshot.restoreReboot)"
   ;;
