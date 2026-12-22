@@ -34,7 +34,25 @@ o.bind("SUPER + ALT + S", "Move window to scratchpad", hl.dsp.window.move({ work
 o.bind("SUPER + U", "Toggle agent workspace", hl.dsp.workspace.toggle_special("agent"))
 o.bind("SUPER + code:49", "Toggle Quake console", hl.dsp.workspace.toggle_special("qconsole"))
 o.bind("SUPER + M", "Minimize window to the dock", "omarchy-hyprland-window-minimize")
-o.bind("SUPER + SHIFT + code:49", "Move window to Quake console", hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
+-- A pinned window cannot be carried onto a special workspace, so the move
+-- alone leaves it behind pinned over the console. Unpin it first and let that
+-- land before moving it; qconsole.lua tiles it into the panel on arrival.
+o.bind("SUPER + SHIFT + code:49", "Move window to Quake console", function()
+  local window = hl.get_active_window()
+
+  if not window then
+    return
+  end
+
+  if window.pinned then
+    hl.dispatch(hl.dsp.window.pin({ window = "address:" .. window.address }))
+    hl.timer(function()
+      hl.dispatch(hl.dsp.window.move({ workspace = "special:qconsole", follow = false, window = "address:" .. window.address }))
+    end, { type = "oneshot", timeout = 50 })
+  else
+    hl.dispatch(hl.dsp.window.move({ workspace = "special:qconsole", follow = false }))
+  end
+end)
 
 o.bind("SUPER + TAB", "Next workspace", hl.dsp.focus({ workspace = "m+1" }))
 o.bind("SUPER + SHIFT + TAB", "Previous workspace", hl.dsp.focus({ workspace = "m-1" }))

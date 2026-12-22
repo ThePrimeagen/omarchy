@@ -24,9 +24,20 @@ local CONSOLE = "special:qconsole"
 -- omarchy-default-agent. A console created by moving a window onto it is not
 -- empty, and is left alone.
 hl.on("workspace.created", function(ws)
-  if ws and ws.name == CONSOLE and ws.is_empty then
-    hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+  if not (ws and ws.name == CONSOLE and ws.is_empty) then
+    return
   end
+
+  -- A window being moved onto the console, above all a pinned one, is not
+  -- counted on it yet when the workspace is created, so seeding on that
+  -- reading would open the picker over a console that is about to hold the
+  -- window. Let the move land, as the tile below does, and seed only a
+  -- console that is still empty then.
+  hl.timer(function()
+    if #hl.get_workspace_windows(CONSOLE) == 0 then
+      hl.exec_cmd("omarchy-agent --pick", { workspace = CONSOLE .. " silent" })
+    end
+  end, { type = "oneshot", timeout = 50 })
 end)
 
 -- Dimming only applies while a special workspace is open, so the console gets
@@ -155,12 +166,86 @@ hl.on("monitor.focused", function()
   refit()
 end)
 
+-- A popped-out window arrives pinned, and a pinned window cannot be tiled
+-- while it stays pinned, nor carried onto a special workspace at all: the
+-- binding unpins it before moving it, and the checks below unpin one that
+-- still arrives pinned. The address form is the one
+-- omarchy-hyprland-window-pop uses to pin and unpin.
+local function unpin(window)
+  if window and window.address then
+    hl.dispatch(hl.dsp.window.pin({ window = "address:" .. window.address }))
+  end
+end
+
+-- Windows carried onto the console by Super+Shift+Grave, in case a pinned
+-- one is still not counted on the console when it opens.
+local intended = {}
+
+local function tile(window)
+  hl.timer(function()
+    -- Read the window as it stands now rather than as it stood when the move
+    -- was made: an unpin dispatched on the way in may have landed since, and
+    -- pinning is a toggle, so unpinning again would pin it back.
+    local current = window
+
+    if hl.get_windows then
+      for _, candidate in ipairs(hl.get_windows()) do
+        if candidate.address == window.address then
+          current = candidate
+          break
+        end
+      end
+    end
+
+    if current.pinned then
+      unpin(current)
+      -- A pinned window cannot be tiled until the unpin has landed, so the
+      -- float-off waits for it rather than racing it in the same pass.
+      hl.timer(function()
+        if window.floating then
+          hl.dispatch(hl.dsp.window.float({ action = "off", window = window }))
+        end
+      end, { type = "oneshot", timeout = 50 })
+    elseif current.floating then
+      hl.dispatch(hl.dsp.window.float({ action = "off", window = window }))
+    end
+  end, { type = "oneshot", timeout = 1 })
+end
+
 -- Special workspaces open on the monitor they are toggled on, not on whichever
 -- output last happened to be focused when the rule was written, so these two
 -- take the monitor they are handed rather than looking one up.
 hl.on("workspace.special_active", function(ws, mon)
   if ws and ws.name == CONSOLE then
     refit(mon)
+
+    -- A pinned window moved onto the console is not counted on it until the
+    -- console opens, so it can still be pinned and floating on its way in.
+    -- Tile those; tile unpins first. A window floated inside the console on
+    -- purpose is not pinned and is left floating.
+    for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
+      if window.pinned and window.floating and (window.fullscreen or 0) == 0 then
+        tile(window)
+      end
+    end
+
+    -- A pinned window the move could not carry onto the console is still
+    -- on the workspace underneath, over which it shows anyway. Unpin it
+    -- and carry it on now; that move tiles it on arrival as above.
+    if hl.get_windows then
+      for _, window in ipairs(hl.get_windows()) do
+        local wsname = window.workspace and window.workspace.name
+        if intended[window.address] and wsname ~= CONSOLE and window.pinned and window.floating and (window.fullscreen or 0) == 0 then
+          unpin(window)
+          -- The move waits for the unpin to land: dispatched together, the
+          -- move still sees the window pinned and is refused again.
+          hl.timer(function()
+            hl.dispatch(hl.dsp.window.move({ workspace = CONSOLE, follow = false, window = window }))
+            tile(window)
+          end, { type = "oneshot", timeout = 50 })
+        end
+      end
+    end
   end
 end)
 
@@ -182,6 +267,34 @@ end)
 -- Only while it is on screen, though. A hidden console is refitted on its way in
 -- by workspace.special_active, and every window opened anywhere on the desktop
 -- would otherwise rewrite the rule.
+
+-- A window carried onto the console keeps the floating state it arrived with,
+-- and the gaps above only lay out tiled windows, so a floating one would keep
+-- its old size and position over the workspace underneath instead of dropping
+-- down as the panel. Tile it on arrival; a window floated inside the console
+-- on purpose afterwards is left floating. As with a move anywhere, the state
+-- change waits until the move has landed, or it would lose the move.
+local function tile_on_console(window, workspace)
+  if not window or not window.floating or (window.fullscreen or 0) ~= 0 then
+    return
+  end
+
+  local name = type(workspace) == "string" and workspace or (workspace and workspace.name)
+  if not name and window.workspace then
+    name = window.workspace.name
+  end
+
+  if name ~= CONSOLE then
+    return
+  end
+
+  if window.pinned then
+    intended[window.address] = true
+  end
+
+  tile(window)
+end
+
 local function recount()
   local ws = hl.get_workspace(CONSOLE)
   if ws and ws.visible then
@@ -189,9 +302,14 @@ local function recount()
   end
 end
 
+local function moved_to_workspace(window, workspace)
+  tile_on_console(window, workspace)
+  recount()
+end
+
 hl.on("window.open", recount)
 hl.on("window.destroy", recount)
-hl.on("window.move_to_workspace", recount)
+hl.on("window.move_to_workspace", moved_to_workspace)
 hl.on("window.update_rules", recount)
 
 -- The direction names the edge the offset is measured from, not where the
