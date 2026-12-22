@@ -15,6 +15,17 @@ fi
 timeout 2 wpctl set-default "$node_id" 2>/dev/null || true
 timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null || true
 
+# WirePlumber restores its saved default on a debounce after a new sink
+# appears, which can revert a set that lands inside that window. Keep
+# re-applying through it so the set is the last word.
+for _ in {1..8}; do
+  sleep 0.25
+  if [[ $(timeout 2 pactl get-default-sink 2>/dev/null) != "$sink_name" ]]; then
+    timeout 2 wpctl set-default "$node_id" 2>/dev/null || true
+    timeout 2 pactl set-default-sink "$sink_name" 2>/dev/null || true
+  fi
+done
+
 # Move only real application streams. A DSP filter-chain's own output is also a
 # sink input but carries no application.name, and moving it would rewire the
 # processing itself -- onto headphones, or into its own virtual sink, which is a

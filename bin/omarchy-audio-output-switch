@@ -22,7 +22,6 @@ next_sink_json_volume=""
 } < <(LC_ALL=C timeout 2 pactl -f json list sinks |
   jq -j --arg fronted "$fronted" --arg current "$current_sink_name" '
     [.[]
-      | select((.ports | length == 0) or ([.ports[]? | .availability != "not available"] | any))
       | select($fronted == "" or .name != $fronted)] as $sinks
     | if ($sinks | length) == 0 then empty else
         (($sinks | map(.name) | index($current)) as $idx
@@ -41,6 +40,16 @@ next_sink_json_volume=""
 if [[ -z $next_sink_name ]]; then
   omarchy-osd -m "$(omarchy-i18n audio.noDevices)"
   exit 1
+fi
+
+# PipeWire drops its Dummy Output fallback sink as soon as any other sink
+# exists, so a switch can never rotate back onto it. Recreate it when the
+# machine has no hardware output, so the next switch can land on it.
+sink_names=$(LC_ALL=C timeout 2 pactl list sinks short 2>/dev/null | awk '{print $2}')
+if [[ $next_sink_name != "auto_null" ]] &&
+  ! grep -qx "auto_null" <<<"$sink_names" &&
+  ! grep -qE '^(alsa_output|bluez_output)\.' <<<"$sink_names"; then
+  LC_ALL=C timeout 2 pactl load-module module-null-sink sink_name=auto_null sink_properties=device.description="Dummy Output" >/dev/null 2>&1 || true
 fi
 
 # A tuning sink sits at a fixed 100% and unmuted while real loudness lives on the
@@ -70,8 +79,8 @@ else
   icon_state="high"
 fi
 
+omarchy-osd -i "volume-${icon_state}" -m "$next_sink_description"
+
 if [[ $next_sink_name != "$current_sink_name" ]]; then
   omarchy-audio-output-set-default "$next_sink_index" "$next_sink_name"
 fi
-
-omarchy-osd -i "volume-${icon_state}" -m "$next_sink_description"
