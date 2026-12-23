@@ -25,17 +25,30 @@ while (( $# > 0 )); do
   esac
 done
 
-[[ $history_index =~ ^[0-9]+$ ]] || exit 1
-[[ -r $history_path ]] || exit 1
+if ! [[ $history_index =~ ^[0-9]+$ ]]; then
+  echo "Error: --history-index must be a non-negative integer: $history_index" >&2
+  exit 1
+fi
+if [[ ! -r $history_path ]]; then
+  echo "Error: Clipboard history is unavailable: $history_path" >&2
+  exit 1
+fi
 
-entry_data=$(jq -er --argjson index "$history_index" '
+if ! entry_data=$(jq -er --argjson index "$history_index" '
   .[$index] |
   if type != "object" then error("missing")
   elif .type == "image" and (.path | type == "string") then "image\n" + .path + "x"
   elif .type == "text" and (.text | type == "string") then "text\n" + .text + "x"
   else error("unsupported")
   end
-' "$history_path" 2>/dev/null) || exit 1
+' "$history_path" 2>&1); then
+  if [[ $entry_data == *"unsupported"* ]]; then
+    echo "Error: Clipboard history entry $history_index is not supported" >&2
+  else
+    echo "Error: Clipboard history entry $history_index does not exist" >&2
+  fi
+  exit 1
+fi
 
 entry_data=${entry_data%x}
 entry_type=${entry_data%%$'\n'*}

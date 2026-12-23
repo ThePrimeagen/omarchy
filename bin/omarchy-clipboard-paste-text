@@ -44,11 +44,28 @@ copy_history_entry() {
   local history_path="$HOME/.local/state/omarchy/clipboard-history.json"
   local entry_json
 
-  [[ $history_index =~ ^[0-9]+$ ]] || exit
-  [[ -r $history_path ]] || exit
-  entry_json=$(jq -ce --argjson index "$history_index" '
-    .[$index] | select(type == "object" and .type == "text" and (.text | type == "string")) | .text
-  ' "$history_path" 2>/dev/null) || exit
+  if ! [[ $history_index =~ ^[0-9]+$ ]]; then
+    echo "Error: --history-index must be a non-negative integer: $history_index" >&2
+    exit 1
+  fi
+  if [[ ! -r $history_path ]]; then
+    echo "Error: Clipboard history is unavailable: $history_path" >&2
+    exit 1
+  fi
+  if ! entry_json=$(jq -ce --argjson index "$history_index" '
+    .[$index] |
+    if type != "object" then error("missing")
+    elif .type == "text" and (.text | type == "string") then .text
+    else error("not-text")
+    end
+  ' "$history_path" 2>&1); then
+    if [[ $entry_json == *"not-text"* ]]; then
+      echo "Error: Clipboard history entry $history_index is not a text entry" >&2
+    else
+      echo "Error: Clipboard history entry $history_index does not exist" >&2
+    fi
+    exit 1
+  fi
   jq -rj '.' <<<"$entry_json" | wl-copy
 }
 
@@ -59,7 +76,10 @@ if [[ -n $history_index ]]; then
   fi
 else
   text=${1:-}
-  [[ -n $text ]] || exit
+  if [[ -z $text ]]; then
+    echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]" >&2
+    exit 1
+  fi
   printf '%s' "$text" | wl-copy
 fi
 
