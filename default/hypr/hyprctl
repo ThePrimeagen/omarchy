@@ -1,0 +1,43 @@
+#!/bin/bash
+
+# `hyprctl configerrors` prints nothing for a Lua config that fails to
+# load through require(), even though Hyprland still shows that error in
+# its error bar. Omarchy's Hyprland bootstrap records the load failure in
+# ~/.local/state/omarchy/hyprland-config-error; print it when the real
+# command has nothing to report. Every other request passes through.
+
+real_hyprctl=/usr/bin/hyprctl
+if [[ ! -x $real_hyprctl ]]; then
+  own_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+  IFS=: read -r -a path_entries <<<"$PATH"
+  for entry in "${path_entries[@]}"; do
+    if [[ -n $entry && $entry != "$own_dir" && -x $entry/hyprctl ]]; then
+      real_hyprctl=$entry/hyprctl
+      break
+    fi
+  done
+fi
+
+configerrors=0
+for arg in "$@"; do
+  if [[ $arg == "-j" || $arg == "--json" ]]; then
+    configerrors=0
+    break
+  elif [[ $arg == "configerrors" ]]; then
+    configerrors=1
+  fi
+done
+
+if (( configerrors )); then
+  errors=$("$real_hyprctl" "$@")
+  status=$?
+  if [[ -n $errors ]]; then
+    printf '%s\n' "$errors"
+  else
+    error_file="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/hyprland-config-error"
+    [[ -s $error_file ]] && cat "$error_file"
+  fi
+  exit "$status"
+fi
+
+exec "$real_hyprctl" "$@"

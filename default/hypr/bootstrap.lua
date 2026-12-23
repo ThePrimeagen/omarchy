@@ -37,3 +37,35 @@ package.path = home
   .. (os.getenv("OMARCHY_PATH") or "/usr/share/omarchy")
   .. "/?.lua;"
   .. package.path
+
+-- `hyprctl configerrors` reports nothing for a module that fails to load
+-- through require(), even though Hyprland shows the same error in its
+-- error bar. Record the failure where the hyprctl wrapper in
+-- ~/.local/bin can print it for `hyprctl configerrors`, then rethrow it
+-- unchanged so the error bar still shows it.
+local state_home = os.getenv("XDG_STATE_HOME")
+if not state_home or state_home == "" then
+  state_home = home .. "/.local/state"
+end
+local config_error_path = state_home .. "/omarchy/hyprland-config-error"
+
+local stale_error = io.open(config_error_path, "w")
+if stale_error then
+  stale_error:close()
+end
+
+local original_require = require
+require = function(module)
+  local ok, result = pcall(original_require, module)
+  if ok then
+    return result
+  end
+
+  local file = io.open(config_error_path, "w")
+  if file then
+    file:write(tostring(result) .. "\n")
+    file:close()
+  end
+
+  error(result, 0)
+end
