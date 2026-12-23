@@ -468,6 +468,9 @@ Item {
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
+            horizontalAlignment: Text.AlignHCenter
+            width: parent.width
+            elide: Text.ElideRight
           }
         }
       }
