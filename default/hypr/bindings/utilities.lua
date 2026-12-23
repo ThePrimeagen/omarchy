@@ -145,12 +145,15 @@ for panel = 1, 9 do
   )
 end
 
+local zoom_factor = nil
+
 o.bind("SUPER + CTRL + Z", "Zoom in", function()
-  local zoom = hl.get_config("cursor.zoom_factor") or 1
-  hl.config({ cursor = { zoom_factor = zoom + 1 } })
+  zoom_factor = (zoom_factor or hl.get_config("cursor.zoom_factor") or 1) + 1
+  hl.config({ cursor = { zoom_factor = zoom_factor } })
 end)
 
 o.bind("SUPER + CTRL + ALT + Z", "Reset zoom", function()
+  zoom_factor = 1
   hl.config({ cursor = { zoom_factor = 1 } })
 end)
 
