@@ -16,6 +16,13 @@ PanelWindow {
   property int shownLayer: WlrLayer.Overlay
   property int shownKeyboardFocus: WlrKeyboardFocus.Exclusive
 
+  // A rect in this surface's coordinates that stays clickable through to
+  // the surface beneath (a showing notification deck, say), so opening
+  // this overlay does not swallow clicks meant for it. Null takes input
+  // over the whole surface, as before. Callers that set their own mask
+  // override this entirely.
+  property var excludedRect: null
+
   property bool remapping: false
   property bool closeRecoveryAttempted: false
   property bool focusConfirmed: false
@@ -160,6 +167,30 @@ PanelWindow {
   exclusionMode: ExclusionMode.Ignore
   WlrLayershell.layer: shownLayer
   WlrLayershell.keyboardFocus: shownKeyboardFocus
+
+  // The whole surface, minus excludedRect when one is set: the strip
+  // above it, the strip left of it, and everything below it.
+  mask: Region {
+    Region {
+      x: 0
+      y: 0
+      width: window.width
+      height: window.excludedRect ? Math.max(0, window.excludedRect.y) : window.height
+    }
+    Region {
+      x: 0
+      y: window.excludedRect ? window.excludedRect.y : 0
+      width: window.excludedRect ? Math.min(window.width, Math.max(0, window.excludedRect.x)) : window.width
+      height: window.excludedRect ? Math.max(0, window.excludedRect.height) : 0
+    }
+    Region {
+      x: 0
+      y: window.excludedRect ? window.excludedRect.y + window.excludedRect.height : window.height
+      width: window.width
+      height: window.excludedRect
+        ? Math.max(0, window.height - window.excludedRect.y - window.excludedRect.height) : 0
+    }
+  }
 
   // Opacity preserves keyboard handling while the scale arrives, including
   // search keystrokes and Escape pressed immediately after opening.

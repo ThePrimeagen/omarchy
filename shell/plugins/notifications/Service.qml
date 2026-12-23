@@ -75,6 +75,20 @@ Item {
   readonly property int notificationWidth: Style.space(380)
   readonly property int maxNotificationWidth: Style.space(560)
 
+  // The deck's rect on the screen it shows on, matching its input mask, so
+  // a surface opening over the cards can leave them clickable instead of
+  // swallowing their clicks. Null when no card is showing.
+  readonly property var deckRect: {
+    if (toasts.count === 0 || !showsOn(targetDisplayName)) return null
+    var screen = null
+    for (var i = 0; i < Quickshell.screens.length; i++)
+      if (String(Quickshell.screens[i].name) === targetDisplayName) screen = Quickshell.screens[i]
+    if (!screen || layout.width <= 0) return null
+    var margins = marginsFor(targetDisplayName)
+    return { x: screen.width - margins.right - layout.width, y: margins.top,
+             width: layout.width, height: deckHeight }
+  }
+
   // ---------------------------------------------------- fullscreen windows
   //
   // Hyprland refuses direct scanout while any overlay-layer surface exists on

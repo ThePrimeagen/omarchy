@@ -14,6 +14,7 @@ Item {
 
   // Injected by omarchy-shell; defaults to the session OMARCHY_PATH.
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell: null
   property string stateHome: Quickshell.env("HOME") + "/.local/state"
   property string userThemesPath: Quickshell.env("HOME") + "/.config/omarchy/themes"
   property string imageDirs: Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIRS") || Quickshell.env("OMARCHY_IMAGE_SELECTOR_DIR") || Quickshell.env("OMARCHY_STOCK_BACKGROUNDS_DIR") || (stateHome + "/omarchy/current/theme/backgrounds")
@@ -821,6 +822,14 @@ Item {
     shown: root.opened
     shownKeyboardFocus: root.imagesLoaded ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
     WlrLayershell.namespace: "omarchy-image-selector"
+    // A showing notification deck stays clickable over the scrim: clicks
+    // on a card reach it instead of cancelling this panel.
+    excludedRect: {
+      var notifications = root.shell && typeof root.shell.firstPartyServiceFor === "function"
+        ? root.shell.firstPartyServiceFor("omarchy.notifications") : null
+      var name = targetScreen ? String(targetScreen.name) : ""
+      return notifications && notifications.showsOn(name) ? notifications.deckRect : null
+    }
 
     MouseArea {
       anchors.fill: parent

@@ -508,5 +508,6 @@ Item {
     id: appGrid
     appLibrary: root.appLibrary
     dock: root
+    shell: root.shell
   }
 }

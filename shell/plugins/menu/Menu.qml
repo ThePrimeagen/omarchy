@@ -1477,6 +1477,14 @@ Item {
     id: panel
     shown: root.opened && root.rowsLoaded
     WlrLayershell.namespace: "omarchy-menu"
+    // A showing notification deck stays clickable over the scrim: clicks
+    // on a card reach it instead of cancelling the menu.
+    excludedRect: {
+      var notifications = root.shell && typeof root.shell.firstPartyServiceFor === "function"
+        ? root.shell.firstPartyServiceFor("omarchy.notifications") : null
+      var name = targetScreen ? String(targetScreen.name) : ""
+      return notifications && notifications.showsOn(name) ? notifications.deckRect : null
+    }
 
     // The card opens centered exactly as always. The first search keystroke
     // or submenu move freezes the top line where it currently sits — from

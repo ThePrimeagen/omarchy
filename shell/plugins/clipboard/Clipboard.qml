@@ -11,6 +11,7 @@ Item {
   id: root
 
   property string omarchyPath: Quickshell.env("OMARCHY_PATH")
+  property var shell: null
   property bool opened: false
   property string filterText: ""
   property int selectedIndex: 0
@@ -534,6 +535,14 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "omarchy-clipboard"
+    // A showing notification deck stays clickable over the scrim: clicks
+    // on a card reach it instead of closing this panel.
+    excludedRect: {
+      var notifications = root.shell && typeof root.shell.firstPartyServiceFor === "function"
+        ? root.shell.firstPartyServiceFor("omarchy.notifications") : null
+      var name = targetScreen ? String(targetScreen.name) : ""
+      return notifications && notifications.showsOn(name) ? notifications.deckRect : null
+    }
 
     Rectangle {
       anchors.fill: parent

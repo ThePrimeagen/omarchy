@@ -10,6 +10,7 @@ Item {
 
   property var appLibrary: null
   property var dock: null
+  property var shell: null
 
   property bool opened: false
   // While an app is dragged out toward the dock, the grid steps aside so the
@@ -192,6 +193,14 @@ Item {
     id: panel
     shown: root.opened
     WlrLayershell.namespace: "omarchy-dock-apps"
+    // A showing notification deck stays clickable over the scrim: clicks
+    // on a card reach it instead of closing this panel.
+    excludedRect: {
+      var notifications = root.shell && typeof root.shell.firstPartyServiceFor === "function"
+        ? root.shell.firstPartyServiceFor("omarchy.notifications") : null
+      var name = targetScreen ? String(targetScreen.name) : ""
+      return notifications && notifications.showsOn(name) ? notifications.deckRect : null
+    }
     Rectangle {
       anchors.fill: parent
       color: Commons.Color.menu.scrim
