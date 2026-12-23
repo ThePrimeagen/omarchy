@@ -847,6 +847,20 @@ Item {
     }
 
     Item {
+      anchors.left: parent.left
+      anchors.right: parent.right
+      y: card.y + carousel.y
+      height: carousel.height
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: root.scrubAnchor !== null
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.applySelected()
+      }
+    }
+
+    Item {
       id: card
       visible: root.opened && root.imagesLoaded && root.imageArray.length > 0
       opacity: root.layoutSettled ? 1 : 0
@@ -1081,13 +1095,6 @@ Item {
       anchors.right: parent.right
       y: card.y + carousel.y
       height: carousel.height
-
-      MouseArea {
-        anchors.fill: parent
-        enabled: root.scrubAnchor !== null
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
-      }
 
       HoverHandler {
         enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.imageArray.length > 0
