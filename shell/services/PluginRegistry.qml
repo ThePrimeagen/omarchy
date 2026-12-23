@@ -725,6 +725,7 @@ QtObject {
       "for p in $(pgrep -f '[i]notifywait -m -r -q -e close_write,create,delete,move' || true); do "
         + "tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | grep -Fxq \"$1\" || continue; "
         + "parent=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d ' '); "
+        + "if [[ $(ps -o comm= -p \"$parent\" 2>/dev/null) == bash ]]; then parent=$(ps -o ppid= -p \"$parent\" 2>/dev/null | tr -d ' '); fi; "
         + "[[ $parent =~ ^[0-9]+$ ]] || continue; "
         + "case \"$(ps -o comm= -p \"$parent\" 2>/dev/null)\" in quickshell|qs) ;; *) kill \"$p\" 2>/dev/null || true ;; esac; "
         + "done; true",
@@ -740,20 +741,35 @@ QtObject {
     localPluginWatcher.running = false
   }
 
+  // inotifywait keeps the path it first watched a directory under, and never
+  // learns the subdirectories of one moved into the tree, so a moved-in
+  // plugin stays reported under its staging name — hidden, and therefore
+  // discarded — or unwatched altogether. The bash loop therefore restarts
+  // inotifywait whenever the top level of the tree changes, rebuilding its
+  // watches from the tree as it now stands; the root watch itself sees every
+  // such change, including the rename that lands a plugin in place.
   property Process localPluginWatcher: Process {
-    command: [
-      "inotifywait",
-      "-m",
-      "-r",
-      "-q",
-      "-e",
-      "close_write,create,delete,move",
-      "--format",
-      "%w%f",
-      registry.pluginsDir
-    ]
+    command: ["bash", "-c",
+      "while true; do "
+        + "coproc INOTIFY { exec setpriv --pdeathsig TERM inotifywait -m -r -q "
+        + "-e close_write,create,delete,move --format '%w|%e|%f' \"$1\"; }; "
+        + "while IFS= read -r -u \"${INOTIFY[0]}\" line; do "
+        + "printf '%s\\n' \"$line\"; "
+        + "dir=${line%%|*}; rest=${line#*|}; event=${rest%%|*}; "
+        + "[[ ${dir%/} == \"$1\" ]] || continue; "
+        + "case $event in CREATE* | DELETE* | MOVED_TO* | MOVED_FROM*) "
+        + "kill \"$INOTIFY_PID\" 2>/dev/null; break ;; "
+        + "esac; "
+        + "done; "
+        + "kill \"$INOTIFY_PID\" 2>/dev/null; wait \"$INOTIFY_PID\" 2>/dev/null; sleep 0.2; "
+        + "done",
+      "plugin-watcher", registry.pluginsDir]
     stdout: SplitParser {
-      onRead: function(path) {
+      onRead: function(line) {
+        var fields = String(line || "").split("|")
+        if (fields.length < 3) return
+        var dir = fields[0].replace(/\/$/, "")
+        var path = dir + "/" + fields.slice(2).join("|")
         var pluginId = registry.localPluginIdForPath(path)
         if (pluginId) registry.localPluginChanged(pluginId)
       }
