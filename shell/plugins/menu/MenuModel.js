@@ -20,7 +20,7 @@ function normalizeItem(id, raw) {
 
   var kind = value.action ? "action" : (value.target ? "link" : "menu")
 
-  return {
+  var normalized = {
     id: id,
     parent: parent,
     kind: kind,
@@ -44,6 +44,23 @@ function normalizeItem(id, raw) {
     ctrl: value.ctrl || "",
     important: value.important === true
   }
+
+  // Which fields the source actually declared. normalizeItem fills every
+  // other field with a default, and mergeMenuSources needs to tell a
+  // declared field from a filled one so a partial override (a label-only
+  // retitle) keeps the shipped row's icon, action, provider and guards
+  // instead of clobbering them with defaults. Non-enumerable so the
+  // normalized shape every other reader sees is unchanged.
+  var declaredFields = []
+  var declarable = ["parent", "icon", "iconFont", "label", "title", "target",
+    "description", "action", "provider", "aliases", "searchTerms", "when",
+    "checked", "disabled", "alt", "ctrl", "important"]
+  for (var d = 0; d < declarable.length; d++) {
+    if (value[declarable[d]] !== undefined) declaredFields.push(declarable[d])
+  }
+  Object.defineProperty(normalized, "declaredFields", { value: declaredFields })
+
+  return normalized
 }
 
 function parseMenuJsonc(raw) {
@@ -102,11 +119,39 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
     for (var i = 0; i < src.length; i++) {
       var entry = src[i]
       if (!entry || !entry.id) continue
-      if (!nextItems[entry.id]) nextOrder.push(entry.id)
+      var existed = !!nextItems[entry.id]
+      if (!existed) nextOrder.push(entry.id)
       var prior = nextItems[entry.id] || {}
       var merged = {}
       for (var k in prior) merged[k] = prior[k]
-      for (var k2 in entry) merged[k2] = entry[k2]
+      if (existed && Array.isArray(entry.declaredFields)) {
+        // Overlay only the fields this entry declared: a partial override
+        // keeps every shipped field it did not mention.
+        for (var d = 0; d < entry.declaredFields.length; d++) {
+          var field = entry.declaredFields[d]
+          merged[field] = entry[field]
+        }
+      } else if (existed) {
+        // An entry with no declaredFields (built by hand, or copied field
+        // by field somewhere along the way): its default-valued fields are
+        // indistinguishable from filled ones, so overlay only the rest.
+        for (var k2 in entry) {
+          if (k2 === "declaredFields" || k2 === "kind") continue
+          var overlay = entry[k2]
+          if (Array.isArray(overlay) ? overlay.length === 0 : overlay === "" || overlay === false) continue
+          if (k2 === "label" && overlay === entry.id) continue
+          if (k2 === "parent" && overlay === (entry.id.indexOf(".") >= 0 ? entry.id.split(".").slice(0, -1).join(".") : "root")) continue
+          merged[k2] = overlay
+        }
+      } else {
+        for (var k4 in entry) {
+          if (k4 === "declaredFields") continue
+          merged[k4] = entry[k4]
+        }
+      }
+      if (existed && ((Array.isArray(entry.declaredFields) && (entry.declaredFields.indexOf("action") >= 0 || entry.declaredFields.indexOf("target") >= 0)) || (!Array.isArray(entry.declaredFields) && (entry.action || entry.target))))
+        merged.kind = merged.action ? "action" : (merged.target ? "link" : "menu")
+      delete merged.declaredFields
       merged.id = entry.id
       nextItems[entry.id] = merged
     }
