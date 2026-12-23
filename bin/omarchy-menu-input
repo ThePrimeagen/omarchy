@@ -8,6 +8,10 @@
 
 set -euo pipefail
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  exec omarchy menu input --help
+fi
+
 prompt="${1:-Input}"
 if (( $# > 0 )); then
   shift
