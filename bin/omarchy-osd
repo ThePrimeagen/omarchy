@@ -27,8 +27,31 @@ while (($#)); do
 done
 
 if [[ -n $progress ]]; then
+  if [[ ! $progress =~ ^-?[0-9]+$ ]]; then
+    echo "Invalid progress value: $progress (expected a number between 0 and 100)" >&2
+    exit 1
+  fi
+  if [[ $progress == -* ]]; then
+    progress_value=$(( -10#${progress#-} ))
+  else
+    progress_value=$((10#$progress))
+  fi
+  if (( progress_value < 0 )); then
+    progress_value=0
+  elif (( progress_value > 100 )); then
+    progress_value=100
+  fi
+  progress=$progress_value
   # Shown as given, so the number takes the language's digits here.
   progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
+fi
+
+if [[ -n $duration ]]; then
+  if [[ ! $duration =~ ^[0-9]+$ ]]; then
+    echo "Invalid duration value: $duration (expected a non-negative number of milliseconds)" >&2
+    exit 1
+  fi
+  duration=$((10#$duration))
 fi
 
 json_safe() {
