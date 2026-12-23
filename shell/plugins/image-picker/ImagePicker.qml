@@ -76,6 +76,7 @@ Item {
   onPreviewRadiusChanged: updateVisibleItems()
 
   property var scrubAnchor: null
+  property bool scrubMovedSelection: false
 
   onOpenedChanged: {
     disarmPointer()
@@ -172,6 +173,7 @@ Item {
   function disarmPointer() {
     pointerGate.reset()
     scrubAnchor = null
+    scrubMovedSelection = false
   }
 
   function select(index, immediate) {
@@ -198,7 +200,9 @@ Item {
       scrubAnchor = ImagePickerModel.createScrubAnchor(matchingImageIndices.length, currentPos, readingX, scrubBand.width)
     }
 
-    select(matchingImageIndices[ImagePickerModel.scrubPosition(matchingImageIndices.length, currentPos, scrubAnchor, readingX)])
+    var nextPos = ImagePickerModel.scrubPosition(matchingImageIndices.length, currentPos, scrubAnchor, readingX)
+    if (nextPos !== currentPos) scrubMovedSelection = true
+    select(matchingImageIndices[nextPos])
   }
 
   function selectAdjacent(direction) {
@@ -1084,7 +1088,7 @@ Item {
 
       MouseArea {
         anchors.fill: parent
-        enabled: root.scrubAnchor !== null
+        enabled: root.scrubAnchor !== null && root.scrubMovedSelection && root.matchingImageIndices.indexOf(root.selectedIndex) !== root.scrubAnchor.anchorPos
         cursorShape: Qt.PointingHandCursor
         onClicked: root.applySelected()
       }
@@ -1092,7 +1096,7 @@ Item {
       HoverHandler {
         enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.imageArray.length > 0
         onPointChanged: if (hovered) root.handlePointerMove(point.position)
-        onHoveredChanged: if (!hovered) root.scrubAnchor = null
+        onHoveredChanged: if (!hovered) root.disarmPointer()
       }
     }
 
