@@ -201,6 +201,40 @@ Item {
     select(matchingImageIndices[ImagePickerModel.scrubPosition(matchingImageIndices.length, currentPos, scrubAnchor, readingX)])
   }
 
+  function handleBandClick(pos) {
+    var carouselPoint = carousel.mapFromItem(scrubBand, pos.x, pos.y)
+    var clickedItem = null
+    var nearestItem = null
+    var nearestDistance = 0
+    for (var i = 0; i < imageCards.count; i++) {
+      var item = imageCards.itemAt(i)
+      if (!item) continue
+      if (carouselPoint.x >= item.x && carouselPoint.x < item.x + item.width && carouselPoint.y >= item.y && carouselPoint.y < item.y + item.height) {
+        if (!clickedItem || item.z > clickedItem.z) clickedItem = item
+        continue
+      }
+      if (item.selected) continue
+      var dx = Math.max(item.x - carouselPoint.x, 0, carouselPoint.x - (item.x + item.width))
+      var dy = Math.max(item.y - carouselPoint.y, 0, carouselPoint.y - (item.y + item.height))
+      var distance = Math.sqrt(dx * dx + dy * dy)
+      if (!nearestItem || distance < nearestDistance) {
+        nearestItem = item
+        nearestDistance = distance
+      }
+    }
+    if (clickedItem && !clickedItem.selected) {
+      disarmPointer()
+      select(clickedItem.imageIndex)
+      return
+    }
+    if (!clickedItem && nearestItem) {
+      disarmPointer()
+      select(nearestItem.imageIndex)
+      return
+    }
+    applySelected()
+  }
+
   function selectAdjacent(direction) {
     var count = imageArray.length
     if (count === 0) return
@@ -1086,7 +1120,7 @@ Item {
         anchors.fill: parent
         enabled: root.scrubAnchor !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
+        onClicked: function(mouse) { root.handleBandClick(mouse) }
       }
 
       HoverHandler {
