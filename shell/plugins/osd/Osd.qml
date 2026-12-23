@@ -74,7 +74,9 @@ Item {
   function open(payloadJson) {
     try {
       var p = JSON.parse(payloadJson || "{}")
-      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
+      var rawValue = p.value === undefined ? "" : String(p.value)
+      if (rawValue !== "" && isNaN(parseInt(rawValue, 10))) return false
+      show(p.icon || "", p.message || "", rawValue, p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
       return true
     } catch (e) {
       return false
