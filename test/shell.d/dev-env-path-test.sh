@@ -57,8 +57,8 @@ default_path=${default_result[1]}
 [[ ${default_result[0]} == /usr/share/omarchy ]] || fail "env-bootstrap resolves default OMARCHY_PATH" "actual: ${default_result[0]}"
 pass "env-bootstrap resolves default OMARCHY_PATH"
 assert_path_present "$default_path" "$tmpdir/unrelated/bin" "env-bootstrap preserves PATH entries in default mode"
-[[ :$default_path: == *":$tmpdir/unrelated/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:"* ]] ||
-  fail "env-bootstrap puts mise shims and ~/.local/bin just ahead of system binaries" "actual PATH: $default_path"
+[[ :$default_path: == *":$tmpdir/unrelated/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/share/omarchy/default/hyprctl:/usr/bin:"* ]] ||
+  fail "env-bootstrap puts mise shims, ~/.local/bin and the hyprctl wrapper just ahead of system binaries" "actual PATH: $default_path"
 pass "env-bootstrap puts mise shims and ~/.local/bin just ahead of system binaries, behind what the parent put first"
 assert_path_first "$default_path" "$home/.local/state/omarchy/agent-accounts/bin" "env-bootstrap puts the account dispatchers ahead of inherited tool binaries"
 
@@ -72,15 +72,26 @@ assert_path_first "$linked_path" "$home/.local/state/omarchy/agent-accounts/bin"
 assert_path_present "$linked_path" "$tmpdir/active/bin" "env-bootstrap includes the active checkout bin in linked mode"
 assert_path_present "$linked_path" "$tmpdir/unrelated/bin" "env-bootstrap preserves unrelated PATH entries in linked mode"
 
+# The shipped hyprctl wrapper is a passive template with no executable bit, so
+# env-bootstrap publishes an executable copy in the dispatcher directory.
+mkdir -p "$tmpdir/active/default/hyprctl"
+printf '#!/bin/bash\necho wrapper\n' >"$tmpdir/active/default/hyprctl/hyprctl"
+run_bootstrap bash "$bootstrap" "$home" "/usr/bin" >/dev/null
+[[ -x $home/.local/state/omarchy/agent-accounts/bin/hyprctl ]] ||
+  fail "env-bootstrap publishes an executable hyprctl wrapper copy"
+cmp -s "$tmpdir/active/default/hyprctl/hyprctl" "$home/.local/state/omarchy/agent-accounts/bin/hyprctl" ||
+  fail "env-bootstrap publishes the shipped hyprctl wrapper content"
+pass "env-bootstrap publishes an executable hyprctl wrapper copy in the dispatcher directory"
+
 mapfile -t linked_duplicate_result < <(run_bootstrap bash "$bootstrap" "$home" "$tmpdir/active/bin:/usr/bin:$home/.local/share/mise/shims:$home/.local/bin")
 linked_duplicate_path=${linked_duplicate_result[1]}
-[[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
+[[ $linked_duplicate_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:$tmpdir/active/default/hyprctl:/usr/bin" ]] || fail "env-bootstrap does not duplicate PATH entries" "actual PATH: $linked_duplicate_path"
 pass "env-bootstrap does not duplicate PATH entries"
 
 # An empty PATH must not produce empty entries (a bare ":" means the cwd)
 mapfile -t empty_path_result < <(run_bootstrap bash "$bootstrap" "$home" "")
 empty_path=${empty_path_result[1]}
-[[ $empty_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin" ]] || fail "env-bootstrap builds a clean PATH from an empty one" "actual PATH: $empty_path"
+[[ $empty_path == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:$tmpdir/active/default/hyprctl" ]] || fail "env-bootstrap builds a clean PATH from an empty one" "actual PATH: $empty_path"
 pass "env-bootstrap builds a clean PATH from an empty one"
 
 if command -v zsh >/dev/null 2>&1; then
@@ -88,7 +99,7 @@ if command -v zsh >/dev/null 2>&1; then
   zsh_path=${zsh_result[1]}
   assert_path_first "$zsh_path" "$home/.local/state/omarchy/agent-accounts/bin" "env-bootstrap works when sourced by zsh"
   assert_path_present "$zsh_path" "$tmpdir/unrelated/bin" "env-bootstrap zsh mode preserves unrelated PATH entries"
-  [[ :$zsh_path: == *":$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:"* ]] || fail "env-bootstrap puts mise shims and ~/.local/bin ahead of system binaries under zsh" "actual PATH: $zsh_path"
+  [[ :$zsh_path: == *":$home/.local/share/mise/shims:$home/.local/bin:$tmpdir/active/default/hyprctl:/usr/bin:"* ]] || fail "env-bootstrap puts mise shims, ~/.local/bin and the hyprctl wrapper ahead of system binaries under zsh" "actual PATH: $zsh_path"
 fi
 
 mapfile -t repeated_result < <(run_bootstrap bash "$bootstrap" "$home" "$linked_duplicate_path")
@@ -106,14 +117,14 @@ pass "env-bootstrap drops mise's old command wrappers"
 # dispatcher directory when it was already present. Move the existing entry rather than skip it.
 inherited_path="$tmpdir/managed/bin:$home/.local/state/omarchy/agent-accounts/bin:/usr/bin"
 mapfile -t reordered_result < <(run_bootstrap bash "$bootstrap" "$home" "$inherited_path")
-[[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin" ]] ||
+[[ ${reordered_result[1]} == "$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$tmpdir/managed/bin:$home/.local/share/mise/shims:$home/.local/bin:$tmpdir/active/default/hyprctl:/usr/bin" ]] ||
   fail "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication" "${reordered_result[1]}"
 pass "bootstrap moves existing dispatchers ahead of inherited managed tool paths without duplication"
 
 # Once ROCm is installed, its commands' directory is appended, once,
 # with ROCM_PATH set as rocm-core's login-shell profile script sets it.
 mkdir -p "$tmpdir/rocm/bin"
-rocm_expected="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:/usr/bin:$tmpdir/rocm/bin"
+rocm_expected="$home/.local/state/omarchy/agent-accounts/bin:$tmpdir/active/bin:$home/.local/share/mise/shims:$home/.local/bin:$tmpdir/active/default/hyprctl:/usr/bin:$tmpdir/rocm/bin"
 mapfile -t rocm_result < <(run_bootstrap bash "$bootstrap" "$home" "/usr/bin")
 [[ ${rocm_result[1]} == "$rocm_expected" ]] || fail "env-bootstrap appends /opt/rocm/bin when ROCm is installed" "actual PATH: ${rocm_result[1]}"
 pass "env-bootstrap appends /opt/rocm/bin when ROCm is installed"

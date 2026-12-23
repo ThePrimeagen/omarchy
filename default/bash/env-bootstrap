@@ -32,13 +32,17 @@ fi
 # ahead of the system directories, as in the graphical session, so a version pinned
 # with mise wins in login shells too while anything a parent put first stays first.
 # ~/.local/bin follows the shims, so what a user installs for themselves wins over
-# the machine's copy in /usr/local/bin or /usr/bin. Keep this order in sync with the
+# the machine's copy in /usr/local/bin or /usr/bin. An executable copy of the
+# hyprctl wrapper is published in the dispatcher directory above, ahead of
+# /usr/bin/hyprctl, so `hyprctl configerrors` and `hyprctl reload` can surface
+# config load errors Hyprland only shows in its error bar. Keep this order in sync with the
 # PAM PATH line from install/config/ssh-command-path.sh, which covers SSH commands
 # that run no shell setup at all.
 omarchy_wrapper_dir="$HOME/.local/state/omarchy/agent-accounts/bin"
 omarchy_old_wrapper_dir="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/command-wrappers/bin"
 omarchy_shims_dir="$HOME/.local/share/mise/shims"
 omarchy_local_dir="$HOME/.local/bin"
+omarchy_hyprctl_dir="${OMARCHY_PATH%/}/default/hyprctl"
 omarchy_wrapper_path=$omarchy_wrapper_dir
 omarchy_shims_placed=0
 if [ -n "${PATH:-}" ]; then
@@ -46,10 +50,10 @@ if [ -n "${PATH:-}" ]; then
   while :; do
     omarchy_path_entry=${omarchy_remaining_path%%:*}
     case "$omarchy_path_entry" in
-      "$omarchy_wrapper_dir" | "$omarchy_old_wrapper_dir" | "$omarchy_shims_dir" | "$omarchy_local_dir") ;;
+      "$omarchy_wrapper_dir" | "$omarchy_old_wrapper_dir" | "$omarchy_shims_dir" | "$omarchy_local_dir" | "$omarchy_hyprctl_dir") ;;
       /usr/local/sbin | /usr/local/bin | /usr/sbin | /usr/bin | /sbin | /bin)
         if [ "$omarchy_shims_placed" = 0 ]; then
-          omarchy_wrapper_path="$omarchy_wrapper_path:$omarchy_shims_dir:$omarchy_local_dir"
+          omarchy_wrapper_path="$omarchy_wrapper_path:$omarchy_shims_dir:$omarchy_local_dir:$omarchy_hyprctl_dir"
           omarchy_shims_placed=1
         fi
         omarchy_wrapper_path="$omarchy_wrapper_path:$omarchy_path_entry"
@@ -63,10 +67,29 @@ if [ -n "${PATH:-}" ]; then
   done
 fi
 if [ "$omarchy_shims_placed" = 0 ]; then
-  omarchy_wrapper_path="$omarchy_wrapper_path:$omarchy_shims_dir:$omarchy_local_dir"
+  omarchy_wrapper_path="$omarchy_wrapper_path:$omarchy_shims_dir:$omarchy_local_dir:$omarchy_hyprctl_dir"
 fi
 PATH=$omarchy_wrapper_path
-unset omarchy_wrapper_dir omarchy_old_wrapper_dir omarchy_shims_dir omarchy_local_dir omarchy_wrapper_path omarchy_shims_placed omarchy_remaining_path omarchy_path_entry
+
+# default/hyprctl ships as a passive template like the rest of default/, so
+# it has no executable bit for a PATH lookup to run. Publish an executable
+# copy in the dispatcher directory that already leads PATH, refreshed only
+# when the shipped wrapper changes.
+omarchy_hyprctl_src="${OMARCHY_PATH%/}/default/hyprctl/hyprctl"
+omarchy_hyprctl_dest="$omarchy_wrapper_dir/hyprctl"
+if [ -r "$omarchy_hyprctl_src" ] && ! cmp -s "$omarchy_hyprctl_src" "$omarchy_hyprctl_dest" 2>/dev/null; then
+  if mkdir -p "$omarchy_wrapper_dir" 2>/dev/null; then
+    omarchy_hyprctl_tmp="$omarchy_wrapper_dir/.hyprctl.new.$$"
+    if cp "$omarchy_hyprctl_src" "$omarchy_hyprctl_tmp" 2>/dev/null && chmod +x "$omarchy_hyprctl_tmp" 2>/dev/null; then
+      mv -f "$omarchy_hyprctl_tmp" "$omarchy_hyprctl_dest" 2>/dev/null || rm -f "$omarchy_hyprctl_tmp" 2>/dev/null
+    else
+      rm -f "$omarchy_hyprctl_tmp" 2>/dev/null
+    fi
+  fi
+fi
+unset omarchy_hyprctl_src omarchy_hyprctl_dest omarchy_hyprctl_tmp
+
+unset omarchy_wrapper_dir omarchy_old_wrapper_dir omarchy_shims_dir omarchy_local_dir omarchy_hyprctl_dir omarchy_wrapper_path omarchy_shims_placed omarchy_remaining_path omarchy_path_entry
 
 # Arch's ROCm packages keep their commands in /opt/rocm/bin, which rocm-core's
 # /etc/profile.d/rocm.sh adds only for login shells.

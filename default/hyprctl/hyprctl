@@ -1,0 +1,164 @@
+#!/bin/bash
+# Hyprland's Lua config errors reach its red error bar but not
+# `hyprctl configerrors`, and a reload that fails to load still replies ok.
+# default/hypr/bootstrap.lua records the error of the load in progress, so
+# this wrapper ahead of /usr/bin on PATH surfaces it for those two commands
+# and passes everything else through untouched.
+
+real_hyprctl() {
+  if [[ -x /usr/bin/hyprctl ]]; then
+    printf '%s' /usr/bin/hyprctl
+    return 0
+  fi
+
+  local entry candidate
+  local path_entries=${PATH:-}
+  while [[ -n $path_entries ]]; do
+    entry=${path_entries%%:*}
+    candidate=${entry:-.}/hyprctl
+    if [[ -x $candidate && ! $candidate -ef $0 ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+    case $path_entries in
+      *:*)
+        path_entries=${path_entries#*:}
+        ;;
+      *)
+        break
+        ;;
+    esac
+  done
+
+  return 1
+}
+
+real=$(real_hyprctl) || exit 127
+
+# Leading hyprctl options, kept apart so the errors can be asked from the
+# same instance. Anything unrecognized passes through below untouched.
+prefix=()
+command=""
+index=1
+while (( index <= $# )); do
+  arg=${!index}
+  case $arg in
+    -j | --json | -q | --quiet)
+      prefix+=("$arg")
+      ;;
+    --instance=* | -i=*)
+      prefix+=("$arg")
+      ;;
+    --instance | -i)
+      (( index++ )) || true
+      if (( index > $# )); then
+        exec "$real" "$@"
+      fi
+      prefix+=("$arg" "${!index}")
+      ;;
+    -*)
+      exec "$real" "$@"
+      ;;
+    *)
+      command=$arg
+      break
+      ;;
+  esac
+  (( index++ )) || true
+done
+
+[[ $command == "configerrors" || $command == "reload" ]] || exec "$real" "$@"
+
+state_home=${XDG_STATE_HOME:-${HOME%/}/.local/state}
+config_error_path="$state_home/omarchy/hypr-config-error"
+config_load_path="$state_home/omarchy/hypr-config-load"
+
+# What a config load last failed with, as far as anyone can tell: Hyprland's
+# own errors first, then the load bootstrap recorded, then a syntax check of
+# the user config files it loads (covers a load no wrapper saw, like an
+# autoreload disabled at the time or a broken hyprland.lua itself).
+config_errors() {
+  local errors
+  errors=$("$real" "${prefix[@]}" configerrors 2>/dev/null) || true
+  if [[ -n $errors ]]; then
+    printf '%s\n' "$errors"
+    return 0
+  fi
+
+  if [[ -s $config_error_path ]]; then
+    cat "$config_error_path"
+    return 0
+  fi
+
+  local lua_bin=""
+  if command -v lua >/dev/null 2>&1; then
+    lua_bin=lua
+  elif command -v lua51 >/dev/null 2>&1; then
+    lua_bin=lua51
+  elif command -v luajit >/dev/null 2>&1; then
+    lua_bin=luajit
+  fi
+  [[ -n $lua_bin ]] || return 1
+
+  local config_home=${XDG_CONFIG_HOME:-${HOME%/}/.config}
+  local file
+  for file in hyprland monitors input bindings looknfeel autostart; do
+    file="$config_home/hypr/$file.lua"
+    [[ -f $file ]] || continue
+    HYPRCTL_CHECK_FILE=$file "$lua_bin" -e '
+      local chunk, message = loadfile(os.getenv("HYPRCTL_CHECK_FILE"))
+      if not chunk then
+        io.write(message, "\n")
+        os.exit(1)
+      end
+    ' 2>/dev/null
+  done
+
+  return 0
+}
+
+if [[ $command == "configerrors" ]]; then
+  errors=$(config_errors) || exec "$real" "$@"
+  [[ -n $errors ]] && printf '%s\n' "$errors"
+  exit 0
+fi
+
+# reload: Hyprland replies ok before (or regardless of) a load failure, so
+# ask what the load it just ran came up with instead of passing ok through.
+load_before=""
+if [[ -f $config_load_path ]]; then
+  load_before=$(stat -c %y "$config_load_path" 2>/dev/null) || load_before=""
+fi
+
+output=$("$real" "$@" 2>/dev/null) || {
+  [[ -n $output ]] && printf '%s\n' "$output"
+  exit 1
+}
+
+errors=$(config_errors) || errors=""
+if [[ -z $errors ]]; then
+  # The load may still be running when reload replies: wait for it to land
+  # as an error, or to finish (the marker is rewritten loading, then ok).
+  for _ in {1..40}; do
+    if [[ -s $config_error_path ]]; then
+      errors=$(<"$config_error_path")
+      break
+    fi
+
+    load_stamp=""
+    if [[ -f $config_load_path ]]; then
+      load_stamp=$(stat -c %y "$config_load_path" 2>/dev/null) || load_stamp=""
+    fi
+    if [[ -n $load_stamp && $load_stamp != "$load_before" && $(<"$config_load_path") == "ok" ]]; then
+      break
+    fi
+    sleep 0.05
+  done
+fi
+
+if [[ -n $errors ]]; then
+  printf '%s\n' "$errors"
+  exit 1
+fi
+
+printf '%s\n' "$output"
