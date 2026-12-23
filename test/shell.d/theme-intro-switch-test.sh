@@ -15,8 +15,10 @@ mkdir -p "$state" "$commands" "$home/.local/state/omarchy/theme-backgrounds"
 for theme in alpha beta; do
   mkdir -p "$themes/$theme/backgrounds/intros"
   cp "$ROOT/themes/tokyo-night/colors.toml" "$themes/$theme/colors.toml"
-  printf 'still\n' >"$themes/$theme/backgrounds/1-sky.webp"
-  printf 'still\n' >"$themes/$theme/backgrounds/2-road.webp"
+  # A 1x1 PNG: bg set refuses a still whose contents are not an image, and
+  # the stubs here never decode it, so only its kind matters.
+  printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=' | base64 -d >"$themes/$theme/backgrounds/1-sky.webp"
+  printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=' | base64 -d >"$themes/$theme/backgrounds/2-road.webp"
   printf 'intro\n' >"$themes/$theme/backgrounds/intros/2-road.mp4"
 done
 cp -r "$themes/alpha" "$state/theme"
@@ -197,6 +199,19 @@ TEST_OLD_SHELL=true set_background "$sky"
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell's switch the command repoints the link"
 grep -Fxq "shell: -q background set $sky" "$log" || fail "without the shell's switch the background is set directly"
 pass "background changes go to the shell, or straight to the link without it"
+
+# An empty or non-image file is refused before the link can move.
+touch "$test_tmp/empty.webp"
+printf 'not an image\n' >"$test_tmp/fake.png"
+for invalid in "$test_tmp/empty.webp" "$test_tmp/fake.png"; do
+  if HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-set" "$invalid" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr"; then
+    fail "a non-image background is refused" "$invalid"
+  fi
+  [[ -s $test_tmp/stderr ]] || fail "a refused background explains itself" "$invalid"
+  [[ $(readlink "$state/background") == "$sky" ]] || fail "a refused background leaves the current one in place"
+done
+pass "an empty or non-image background is refused and the link stays put"
 
 # A theme switch repoints the background too, so a background change waits
 # for one still holding the theme selection lock.

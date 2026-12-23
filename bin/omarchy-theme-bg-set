@@ -17,6 +17,24 @@ if [[ ! -f $BACKGROUND ]]; then
   exit 1
 fi
 
+# The shell and OWE only fail on an undecodable file after the link has
+# moved, so refuse anything whose contents are not the kind of media its
+# name claims while the previous background is still in place.
+case ${BACKGROUND,,} in
+  *.jpg | *.jpeg | *.png | *.gif | *.bmp | *.webp) EXPECTED_TYPE=image ;;
+  *.mp4 | *.m4v | *.mov | *.webm | *.mkv | *.avi) EXPECTED_TYPE=video ;;
+  *)
+    echo "Unsupported background type: $BACKGROUND" >&2
+    exit 1
+    ;;
+esac
+
+MIME_TYPE=$(file -b --mime-type -- "$BACKGROUND")
+if [[ ! -s $BACKGROUND || $MIME_TYPE != "$EXPECTED_TYPE"/* ]]; then
+  echo "Not a valid $EXPECTED_TYPE background: $BACKGROUND" >&2
+  exit 1
+fi
+
 # A theme switch repoints the background too, so the two take turns.
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 flock 9
