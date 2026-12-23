@@ -722,11 +722,16 @@ QtObject {
 
   function reapOrphanedPluginWatchers() {
     watcherReaper.command = ["bash", "-c",
-      "for p in $(pgrep -f '[i]notifywait -m -r -q -e close_write,create,delete,move' || true); do "
+      "for p in $(pgrep -f '[i]notifywait -m -r -q -e' || true); do "
         + "tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | grep -Fxq \"$1\" || continue; "
-        + "parent=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d ' '); "
-        + "[[ $parent =~ ^[0-9]+$ ]] || continue; "
-        + "case \"$(ps -o comm= -p \"$parent\" 2>/dev/null)\" in quickshell|qs) ;; *) kill \"$p\" 2>/dev/null || true ;; esac; "
+        + "anc=$p; live=; "
+        + "while [[ $anc =~ ^[0-9]+$ ]] && (( anc > 1 )); do "
+        + "anc=$(ps -o ppid= -p \"$anc\" 2>/dev/null | tr -d ' '); "
+        + "[[ $anc == 1 ]] && break; "
+        + "case \"$(ps -o comm= -p \"$anc\" 2>/dev/null)\" in quickshell|qs) live=1; break ;; esac; "
+        + "done; "
+        + "[[ -n $live ]] && continue; "
+        + "kill \"$p\" 2>/dev/null || true; "
         + "done; true",
       "watcher-reaper", registry.pluginsDir]
     watcherReaper.running = true
@@ -740,6 +745,11 @@ QtObject {
     localPluginWatcher.running = false
   }
 
+  // inotifywait -r only watches directories that exist when it starts, so
+  // a directory created or moved in stops the watcher; the restart timer
+  // below starts it again (onExited) and the fresh walk watches the new
+  // folder. The created folder's own event still arrives first, on the
+  // still-running watcher, so it is picked up like any other change.
   property Process localPluginWatcher: Process {
     command: [
       "inotifywait",
@@ -749,13 +759,21 @@ QtObject {
       "-e",
       "close_write,create,delete,move",
       "--format",
-      "%w%f",
+      "%w|%e|%f",
       registry.pluginsDir
     ]
     stdout: SplitParser {
-      onRead: function(path) {
+      onRead: function(line) {
+        var fields = String(line).split("|")
+        var events = fields[1] || ""
+        var path = (fields[0] || "") + fields.slice(2).join("|")
         var pluginId = registry.localPluginIdForPath(path)
         if (pluginId) registry.localPluginChanged(pluginId)
+        if (!registry.destroying && events.indexOf("ISDIR") !== -1
+            && (events.indexOf("CREATE") !== -1 || events.indexOf("MOVED_TO") !== -1)) {
+          localPluginWatcher.running = false
+          localPluginWatcherRestart.restart()
+        }
       }
     }
     onExited: {
