@@ -37,6 +37,8 @@ USAGE
 fi
 
 (( $# >= 2 )) || fail "Usage: omarchy-shell <target> <method> [args...]"
+[[ -n $1 ]] || fail "Target required to send message."
+[[ -n $2 ]] || fail "Function required to send message."
 [[ -n ${OMARCHY_PATH:-} ]] || fail "OMARCHY_PATH is not set"
 [[ -f $OMARCHY_PATH/shell/shell.qml ]] || fail "omarchy-shell config not found: $OMARCHY_PATH/shell/shell.qml"
 
@@ -151,7 +153,7 @@ elif (( ipc_status != 0 )); then
 fi
 
 case $output in
-  "Target not found." | "Function not found." | "Too few arguments provided"* | "Too many arguments provided"*)
+  "Target not found." | "Function not found." | "Target required to send message." | "Function required to send message." | "Too few arguments provided"* | "Too many arguments provided"*)
     fail "$output"
     ;;
   # A starting shell answers on stdout and exits 0, so a ping reads it as up
