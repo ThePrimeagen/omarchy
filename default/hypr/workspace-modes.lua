@@ -187,22 +187,34 @@ end
 -- again each time a window leaves it.
 local function float_for_mode(windows)
   local claiming = {}
+  local placing = {}
 
   for _, window in ipairs(windows) do
     set_on_floating_workspace(window, true)
 
-    if not window.floating and (window.fullscreen or 0) == 0 then
-      set_claimed(window, true)
-      table.insert(claiming, {
-        window = window,
-        spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
-      })
+    if (window.fullscreen or 0) == 0 then
+      if not window.floating then
+        set_claimed(window, true)
+        table.insert(claiming, {
+          window = window,
+          spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
+        })
+      elseif not o.has_tag(window, FLOATED_TAG) then
+        table.insert(placing, {
+          window = window,
+          spot = { x = window.at.x, y = window.at.y, width = window.size.x, height = window.size.y },
+        })
+      end
     end
   end
 
   for _, claim in ipairs(claiming) do
     set_floating(claim.window, true)
     place(claim.window, claim.spot)
+  end
+
+  for _, placement in ipairs(placing) do
+    place(placement.window, placement.spot)
   end
 end
 
