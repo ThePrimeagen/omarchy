@@ -6,10 +6,18 @@
 print_only=false
 config_file="${HERDR_CONFIG_PATH:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml}"
 
+usage() {
+  echo "Usage: omarchy-menu-herdr-keybindings [--print|-p] [--config <path>]"
+}
+
 while (($#)); do
   case "$1" in
     --print|-p)
       print_only=true
+      ;;
+    --help|-h)
+      usage
+      exit 0
       ;;
     --config)
       shift

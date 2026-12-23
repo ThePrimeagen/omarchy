@@ -6,10 +6,18 @@
 print_only=false
 config_file="${TMUX_CONF:-$HOME/.config/tmux/tmux.conf}"
 
+usage() {
+  echo "Usage: omarchy-menu-tmux-keybindings [--print|-p] [--config <path>]"
+}
+
 while (($#)); do
   case "$1" in
     --print|-p)
       print_only=true
+      ;;
+    --help|-h)
+      usage
+      exit 0
       ;;
     --config)
       shift

@@ -858,7 +858,13 @@ dispatch_binding() {
   esac
 }
 
-if [[ ${1:-} == "--print" || ${1:-} == "-p" ]]; then
+usage() {
+  echo "Usage: omarchy-menu-keybindings [--print|-p] [--records] [--dispatch <dispatcher> <arg>]"
+}
+
+if [[ ${1:-} == "--help" || ${1:-} == "-h" ]]; then
+  usage
+elif [[ ${1:-} == "--print" || ${1:-} == "-p" ]]; then
   output_keybindings
 elif [[ ${1:-} == "--records" ]]; then
   output_binding_records
