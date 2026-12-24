@@ -96,8 +96,8 @@ require_http_url() {
     exit 1
   fi
 
-  if [[ ! ${url,,} =~ ^https?:// ]]; then
-    echo "Error: web app URL must be http or https." >&2
+  if [[ ! ${url,,} =~ ^https?://[^/?#[:space:]] ]]; then
+    echo "Error: web app URL must be a valid http or https URL with a host." >&2
     exit 1
   fi
 }
