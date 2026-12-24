@@ -1033,7 +1033,14 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  if (item.selected) {
+                    root.applySelected()
+                  } else {
+                    root.disarmPointer()
+                    root.select(item.imageIndex)
+                  }
+                }
               }
             }
           }
@@ -1086,7 +1093,22 @@ Item {
         anchors.fill: parent
         enabled: root.scrubAnchor !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
+        onClicked: function(mouse) {
+          var point = carousel.mapFromItem(scrubBand, mouse.x, mouse.y)
+          var hit = null
+          for (var i = 0; i < imageCards.count; i++) {
+            var delegateItem = imageCards.itemAt(i)
+            if (!delegateItem) continue
+            if (point.x < delegateItem.x || point.x >= delegateItem.x + delegateItem.width || point.y < delegateItem.y || point.y >= delegateItem.y + delegateItem.height) continue
+            if (!hit || delegateItem.z > hit.z) hit = delegateItem
+          }
+          if (!hit || hit.selected) {
+            root.applySelected()
+          } else {
+            root.disarmPointer()
+            root.select(hit.imageIndex)
+          }
+        }
       }
 
       HoverHandler {
