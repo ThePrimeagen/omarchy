@@ -847,6 +847,21 @@ Item {
     }
 
     Item {
+      id: scrubClickBand
+      anchors.left: parent.left
+      anchors.right: parent.right
+      y: card.y + carousel.y
+      height: carousel.height
+
+      MouseArea {
+        anchors.fill: parent
+        enabled: root.scrubAnchor !== null && root.matchingImageIndices.indexOf(root.selectedIndex) !== root.scrubAnchor.anchorPos
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.applySelected()
+      }
+    }
+
+    Item {
       id: card
       visible: root.opened && root.imagesLoaded && root.imageArray.length > 0
       opacity: root.layoutSettled ? 1 : 0
@@ -1033,7 +1048,14 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  if (item.selected) {
+                    root.applySelected()
+                  } else {
+                    root.disarmPointer()
+                    root.select(item.imageIndex)
+                  }
+                }
               }
             }
           }
@@ -1081,13 +1103,6 @@ Item {
       anchors.right: parent.right
       y: card.y + carousel.y
       height: carousel.height
-
-      MouseArea {
-        anchors.fill: parent
-        enabled: root.scrubAnchor !== null
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
-      }
 
       HoverHandler {
         enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.imageArray.length > 0
