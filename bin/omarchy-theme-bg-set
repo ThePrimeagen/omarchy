@@ -9,13 +9,14 @@ if [[ -z $1 ]]; then
   exit 1
 fi
 
-BACKGROUND="$(realpath "$1")"
 CURRENT_BACKGROUND_LINK="$HOME/.local/state/omarchy/current/background"
 
-if [[ ! -f $BACKGROUND ]]; then
-  echo "File does not exist: $BACKGROUND" >&2
+if [[ ! -f $1 ]]; then
+  echo "File does not exist: $(realpath -ms -- "$1")" >&2
   exit 1
 fi
+
+BACKGROUND="$(realpath "$1")"
 
 # A theme switch repoints the background too, so the two take turns.
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
