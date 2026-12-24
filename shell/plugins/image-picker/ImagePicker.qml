@@ -195,6 +195,7 @@ Item {
     var readingX = carousel.mirrored ? scrubBand.width - pos.x : pos.x
     var currentPos = matchingImageIndices.indexOf(selectedIndex)
     if (!scrubAnchor) {
+      if (Math.abs(readingX - scrubBand.width / 2) > expandedWidth / 2) return
       scrubAnchor = ImagePickerModel.createScrubAnchor(matchingImageIndices.length, currentPos, readingX, scrubBand.width)
     }
 
@@ -1033,7 +1034,10 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  root.disarmPointer()
+                  item.selected ? root.applySelected() : root.select(item.imageIndex)
+                }
               }
             }
           }
@@ -1081,13 +1085,6 @@ Item {
       anchors.right: parent.right
       y: card.y + carousel.y
       height: carousel.height
-
-      MouseArea {
-        anchors.fill: parent
-        enabled: root.scrubAnchor !== null
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
-      }
 
       HoverHandler {
         enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.imageArray.length > 0
