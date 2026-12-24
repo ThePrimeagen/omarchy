@@ -58,14 +58,19 @@ CANCEL_FILE="$RUNTIME_DIR/omarchy-screenrecord-cancel"
 READY_TIMEOUT_TICKS=75
 LOG_FILE=$([[ ${OMARCHY_SCREENRECORD_DEBUG:-false} == "true" ]] && echo "$RUNTIME_DIR/omarchy-screenrecord.log" || echo "/dev/null")
 
-for arg in "$@"; do
+while (( $# )); do
+  arg=$1
+  shift
   case "$arg" in
   --with-desktop-audio) DESKTOP_AUDIO="true" ;;
   --with-microphone-audio) MICROPHONE_AUDIO="true" ;;
   --with-webcam) WEBCAM="true" ;;
   --webcam-device=*) WEBCAM_DEVICE="${arg#*=}" ;;
+  --webcam-device) WEBCAM_DEVICE="${1:-}"; (( $# )) && shift ;;
   --webcam-size=*) WEBCAM_SIZE="${arg#*=}" ;;
+  --webcam-size) WEBCAM_SIZE="${1:-}"; (( $# )) && shift ;;
   --resolution=*) RESOLUTION="${arg#*=}" ;;
+  --resolution) RESOLUTION="${1:-}"; (( $# )) && shift ;;
   --fullscreen) FULLSCREEN="true" ;;
   --stop-recording) STOP_RECORDING="true" ;;
   --status) STATUS="true" ;;
@@ -685,7 +690,13 @@ fi
         rm -f "$STARTING_FILE"
         wf_audio_cleanup
         cleanup_webcam
-        rm -f "$CANCEL_FILE"
+        if start_cancelled; then
+          rm -f "$CANCEL_FILE"
+        else
+          echo "Failed to start screen recording" >&2
+          rm -f "$CANCEL_FILE"
+          exit 1
+        fi
       fi
     fi
   fi
