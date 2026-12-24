@@ -522,7 +522,12 @@ cat >"$TMPDIR/bin/omasnap" <<'SH'
 printf '%s\n' "$*" >"$OMASNAP_OUT"
 SH
 
-chmod +x "$TMPDIR/bin/wl-copy" "$TMPDIR/bin/wl-paste" "$TMPDIR/bin/wtype" "$TMPDIR/bin/omarchy-launch-browser" "$TMPDIR/bin/omarchy-launch-editor" "$TMPDIR/bin/omasnap"
+cat >"$TMPDIR/bin/xdg-open" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >>"$XDG_OPEN_OUT"
+SH
+
+chmod +x "$TMPDIR/bin/wl-copy" "$TMPDIR/bin/wl-paste" "$TMPDIR/bin/wtype" "$TMPDIR/bin/omarchy-launch-browser" "$TMPDIR/bin/omarchy-launch-editor" "$TMPDIR/bin/omasnap" "$TMPDIR/bin/xdg-open"
 
 capture_output=$(XDG_RUNTIME_DIR="$TMPDIR" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" "$ROOT/shell/plugins/clipboard/capture.sh")
 [[ $capture_output == '{"type":"text","text":"terminal copy"}' ]] || fail "clipboard capture records normal text events"
@@ -815,6 +820,29 @@ OMASNAP_OUT="$TMPDIR/omasnap" HOME="$TMPDIR/home" PATH="$TMPDIR/bin:$PATH" \
 
 [[ $(<"$TMPDIR/omasnap") == "--notify $TMPDIR/image.png" ]] || fail "clipboard open helper opens image entries in Omasnap"
 pass "clipboard open helper opens image entries in Omasnap"
+
+printf 'alpha\n' >"$TMPDIR/a .txt"
+printf 'gamma\n' >"$TMPDIR/c.txt"
+printf 'doc\n' >"$TMPDIR/my file.txt"
+jq -n --arg files "$(printf 'file://%s/a .txt\nfile://%s/c.txt\n' "$TMPDIR" "$TMPDIR")" --arg encoded "file://$TMPDIR/my%20file.txt" \
+  '[{type:"text", text:$files}, {type:"text", text:$encoded}]' >"$TMPDIR/home/.local/state/omarchy/clipboard-history.json"
+
+rm -f "$TMPDIR/xdg-open" "$TMPDIR/editor-path"
+XDG_OPEN_OUT="$TMPDIR/xdg-open" EDITOR_PATH_OUT="$TMPDIR/editor-path" EDITOR_TEXT_OUT="$TMPDIR/editor-text" HOME="$TMPDIR/home" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-open" --history-index 0
+
+[[ $(<"$TMPDIR/xdg-open") == "$(printf '%s/a .txt\n%s/c.txt' "$TMPDIR" "$TMPDIR")" ]] ||
+  fail "clipboard open helper opens file uri entries at their decoded paths" "$(cat "$TMPDIR/xdg-open" 2>/dev/null)"
+[[ ! -e $TMPDIR/editor-path ]] || fail "clipboard open helper opens file uri entries without a temporary editor file"
+pass "clipboard open helper opens file uri entries at their decoded paths"
+
+rm -f "$TMPDIR/xdg-open"
+XDG_OPEN_OUT="$TMPDIR/xdg-open" HOME="$TMPDIR/home" XDG_STATE_HOME="$TMPDIR/state" PATH="$TMPDIR/bin:$PATH" \
+  "$ROOT/bin/omarchy-clipboard-open" --history-index 1
+
+[[ $(<"$TMPDIR/xdg-open") == "$TMPDIR/my file.txt" ]] ||
+  fail "clipboard open helper percent-decodes file uri entries" "$(cat "$TMPDIR/xdg-open" 2>/dev/null)"
+pass "clipboard open helper percent-decodes file uri entries"
 
 # History reads happen in a single jq call so a concurrent copy shifting array
 # indices between two reads cannot cause the wrong entry to be pasted or opened.
