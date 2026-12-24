@@ -15,9 +15,11 @@ if [[ ${1:-} == "--inline" ]]; then
   shift
 fi
 
-if [[ -z $* ]]; then
+prompt="$*"
+
+if [[ -z ${prompt//[[:space:]]/} ]]; then
   echo "Usage: omarchy agent prompt [--inline] <prompt...>" >&2
   exit 1
 fi
 
-exec omarchy-agent "${inline[@]}" --prompt "$*"
+exec omarchy-agent "${inline[@]}" --prompt "$prompt"
