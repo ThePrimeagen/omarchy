@@ -27,6 +27,20 @@ while (($#)); do
 done
 
 if [[ -n $progress ]]; then
+  [[ $progress =~ ^-?[0-9]+$ ]] || {
+    echo "Invalid progress value (integer expected): $progress" >&2
+    exit 1
+  }
+  if [[ $progress == -* ]]; then
+    progress=0
+  else
+    while [[ $progress == 0* && ${#progress} -gt 1 ]]; do
+      progress=${progress#0}
+    done
+    if (( ${#progress} > 3 || 10#$progress > 100 )); then
+      progress=100
+    fi
+  fi
   # Shown as given, so the number takes the language's digits here.
   progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
 fi
