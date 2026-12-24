@@ -1,3 +1,16 @@
 # Compression
-compress() { tar -czf "${1%/}.tar.gz" "${1%/}"; }
-alias decompress="tar -xzf"
+compress() {
+  if [[ -z ${1:-} ]]; then
+    echo "Usage: compress <file-or-directory>"
+    return 1
+  fi
+  tar -czf "${1%/}.tar.gz" "${1%/}"
+}
+
+decompress() {
+  if [[ -z ${1:-} ]]; then
+    echo "Usage: decompress <file.tar.gz>"
+    return 1
+  fi
+  tar -xzf "$@"
+}
