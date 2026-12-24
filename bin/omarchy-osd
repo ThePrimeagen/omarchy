@@ -27,7 +27,15 @@ while (($#)); do
 done
 
 if [[ -n $progress ]]; then
-  # Shown as given, so the number takes the language's digits here.
+  if [[ $progress =~ ^-?[0-9]+$ ]]; then
+    if [[ $progress == -* ]]; then
+      progress=0
+    elif ((10#$progress > 100)); then
+      progress=100
+    else
+      progress=$((10#$progress))
+    fi
+  fi
   progress_text="$(omarchy-i18n --number "$progress" 2>/dev/null || printf '%s' "$progress")%"
 fi
 
