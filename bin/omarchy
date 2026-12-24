@@ -1357,18 +1357,63 @@ resolve_route() {
 }
 
 suggest_command() {
-  local first="$1"
+  local -a input=("$@")
+  local -a candidate_words=()
+  local -a corrected=()
+  local -a best=()
+  local -a suffix=()
+  local -a best_suffix=()
   local candidate=""
+  local candidate_word=""
+  local input_word=""
+  local joined=""
+  local best_joined=""
+  local match=0
+  local best_match=0
+  local i=0
+  local j=0
+
+  (( ${#input[@]} > 0 )) || return 1
 
   for candidate in "${!ROUTE_TO_KEY[@]}"; do
     candidate="${candidate#omarchy }"
-    if [[ $candidate == "$first"* ]]; then
-      printf '%s' "${candidate%% *}"
-      return 0
+    read -ra candidate_words <<<"$candidate"
+    corrected=()
+    suffix=()
+    match=0
+
+    for (( i = 0; i < ${#input[@]} && i < ${#candidate_words[@]}; i++ )); do
+      input_word="${input[i]}"
+      [[ $input_word == -* ]] && break
+      candidate_word="${candidate_words[i]}"
+      [[ $candidate_word == "$input_word"* ]] || break
+      corrected+=("$candidate_word")
+      match=$((match + 1))
+    done
+
+    (( match > 0 )) || continue
+
+    if (( match == ${#candidate_words[@]} )); then
+      suffix=("${input[@]:match}")
+    elif (( match < ${#input[@]} )) && [[ ${input[match]} == -* ]]; then
+      suffix=("${input[@]:match}")
+    elif (( match < ${#input[@]} )); then
+      for (( j = match; j < ${#input[@]}; j++ )); do
+        [[ ${input[j]} == -* ]] && suffix+=("${input[j]}")
+      done
+    fi
+
+    joined=$(join_words " " "${corrected[@]}")
+    best_joined=$(join_words " " "${best[@]}")
+    if (( match > best_match )) || { (( match == best_match )) && [[ $joined < $best_joined ]]; }; then
+      best=("${corrected[@]}")
+      best_suffix=("${suffix[@]}")
+      best_match=$match
     fi
   done
 
-  return 1
+  (( best_match > 0 )) || return 1
+  join_words " " "${best[@]}" "${best_suffix[@]}"
 }
 
 dispatch_fast_or_help() {
@@ -1515,9 +1560,9 @@ dispatch_or_help() {
   fi
 
   echo "Unknown Omarchy command: omarchy ${args[*]}" >&2
-  suggestion=$(suggest_command "${args[0]}")
+  suggestion=$(suggest_command "${args[@]}")
   if [[ -n $suggestion ]]; then
-    echo "Did you mean: omarchy $suggestion ?" >&2
+    echo "Did you mean: omarchy $suggestion" >&2
   fi
   echo "Run 'omarchy commands --all' to discover available commands." >&2
   return 127
