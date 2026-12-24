@@ -99,6 +99,8 @@ ShellRoot {
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
   property bool pluginReloadPending: false
+  property bool pluginReloadFinishPending: false
+  property int pluginReloadGeneration: 0
   property bool localPluginNeedsReload: false
   property bool sessionLocked: false
   property string _sessionLockPublisherId: ""
@@ -250,7 +252,7 @@ ShellRoot {
     var revision = shell.pluginRegistry.registryRevision
     return shell.barManifestFor(shell.activeBarId)
   }
-  readonly property string activeBarSourceUrl: activeBarId === defaultBarId ? "" : shell.pluginRegistry.entryPointUrl(activeBarManifest, "bar")
+  readonly property string activeBarSourceUrl: activeBarId === defaultBarId ? "" : shell.freshPluginUrl(shell.pluginRegistry.entryPointUrl(activeBarManifest, "bar"))
   property var bar: null
 
   onSelectedBarIdChanged: if (failedBarId !== "") failedBarId = ""
@@ -1002,7 +1004,7 @@ ShellRoot {
 
     var token = ({ url: url })
     _pendingServices[key] = token
-    var comp = Qt.createComponent(url, Component.PreferSynchronous)
+    var comp = Qt.createComponent(shell.freshPluginUrl(url), Component.PreferSynchronous)
     function finalize() {
       if (comp.status === Component.Loading) return
       var stale = _pendingServices[key] !== token
@@ -1526,7 +1528,7 @@ ShellRoot {
     var entries = computePanelEntries()
     for (var i = 0; i < entries.length; i++) {
       var entry = entries[i]
-      entry.sourceUrl = String(shell.pluginRegistry.entryPointUrl(entry.manifest, entry.kind) || "")
+      entry.sourceUrl = String(shell.freshPluginUrl(shell.pluginRegistry.entryPointUrl(entry.manifest, entry.kind) || "") || "")
       wanted[entry.id] = entry
       order.push(entry.id)
     }
@@ -1701,13 +1703,13 @@ ShellRoot {
       // finishes. Starting a second one produces a second Component for the
       // same widget, and swapping a slot's component rebuilds its item —
       // briefly running two of the widget, each registering its IPC handler.
-      if (existing && existing.url === url && !existing.component) continue
+      if (existing && existing.url === url && !existing.component && existing.generation === shell.pluginReloadGeneration) continue
 
       // If the component URL is unchanged, just refresh the metadata in
       // place. We can't skip this even when the URL matches: manifests can
       // change schema, defaults, or sourceDir between rescans, and the
       // settings panel reads metadata from the registry.
-      if (existing && existing.url === url && shell.barWidgetRegistry.has(registryKey)) {
+      if (existing && existing.url === url && existing.generation === shell.pluginReloadGeneration && shell.barWidgetRegistry.has(registryKey)) {
         batchRegistrations[registryKey] = { component: existing.component, metadata: meta }
         continue
       }
@@ -1784,19 +1786,31 @@ ShellRoot {
     shell.pluginRegistry.rescan()
   }
 
+  // Qt.clearComponentCache is not callable from QML, so a reload cannot
+  // empty the engine's component cache that way. Load plugin code through
+  // a URL stamped with the reload generation instead: each generation is a
+  // cache miss and reads the file as it is on disk now, while the plain URL
+  // stays the identity syncs compare against.
+  function freshPluginUrl(url) {
+    return url && shell.pluginReloadGeneration > 0 ? url + "?omarchyReload=" + shell.pluginReloadGeneration : url
+  }
+
   function reloadPlugins() {
     if (shell.pluginReloading || shell.pluginRegistry.scanning) {
       shell.pluginReloadPending = true
       return
     }
     shell.pluginReloading = true
+    shell.pluginReloadGeneration++
     shell.unloadPanels()
     shell.unloadPluginServices()
     shell.unloadPluginWidgets()
+    shell.pluginReloadFinishPending = true
     Qt.callLater(shell.finishPluginReload)
   }
 
   function finishPluginReload() {
+    shell.pluginReloadFinishPending = false
     if (!shell.pluginReloading) return
     if (shell.pluginRegistry.scanning) {
       shell.pluginReloadPending = true
@@ -1817,6 +1831,10 @@ ShellRoot {
       localPluginReloadTimer.restart()
     }
     function onScanFinished() {
+      // A scan that finishes before the deferred finishPluginReload runs is
+      // not the reload's scan: keep pluginReloading set so the deferred
+      // finish still clears the cache and rescans instead of bailing out.
+      if (shell.pluginReloadFinishPending) return
       if (shell.pluginReloadPending) {
         shell.pluginReloadPending = false
         shell.pluginReloading = false
@@ -1850,10 +1868,10 @@ ShellRoot {
     // asynchronous and syncPluginWidgets runs several times while the shell
     // starts, so without a marker the later passes cannot tell a load in
     // flight from one that never happened.
-    var token = { url: url, component: null }
+    var token = { url: url, component: null, generation: shell.pluginReloadGeneration }
     setPluginWidgetComponent(registryKey, token)
 
-    var comp = Qt.createComponent(url, Component.Asynchronous)
+    var comp = Qt.createComponent(shell.freshPluginUrl(url), Component.Asynchronous)
     function finalize() {
       if (comp.status === Component.Loading) return
       var currentManifest = shell.pluginRegistry.installedPlugins[registryKey]
@@ -1862,13 +1880,13 @@ ShellRoot {
         && currentManifest.kinds.indexOf("bar-widget") !== -1
         && shell.pluginRegistry.isEnabled(registryKey)
         && shell.pluginRegistry.entryPointUrl(currentManifest, "barWidget") === url
-      if (pluginWidgetComponents[registryKey] !== token || !stillWidget || shell.pluginReloading) {
+      if (pluginWidgetComponents[registryKey] !== token || !stillWidget || shell.pluginReloading || token.generation !== shell.pluginReloadGeneration) {
         if (pluginWidgetComponents[registryKey] === token) shell.setPluginWidgetComponent(registryKey, null)
         comp.destroy()
         return
       }
       if (comp.status === Component.Ready) {
-        shell.setPluginWidgetComponent(registryKey, { url: url, component: comp })
+        shell.setPluginWidgetComponent(registryKey, { url: url, component: comp, generation: token.generation })
         shell.queueWidgetRegistration(registryKey, comp, meta)
       } else if (comp.status === Component.Error) {
         console.warn("Plugin widget " + registryKey + " failed: " + comp.errorString())
