@@ -27,6 +27,11 @@ if (( $# == 0 )); then
   exit 0
 fi
 
+if (( $# != 1 )); then
+  echo "Usage: omarchy-hyprland-workspace-layout-default [dwindle|floating|scrolling]" >&2
+  exit 1
+fi
+
 case $1 in
   dwindle) MESSAGE=$(omarchy-i18n layout.defaultTiling) ;;
   scrolling) MESSAGE=$(omarchy-i18n layout.defaultScrolling) ;;
