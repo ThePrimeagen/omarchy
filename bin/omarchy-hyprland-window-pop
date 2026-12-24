@@ -68,7 +68,7 @@ pin_lua="hl.dsp.window.pin({ window = \"$window\" })"
 if [[ $pinned == "true" ]]; then
   restored=""
   if [[ -n $geometry_file && -f $geometry_file ]]; then
-    read -r saved_width saved_height offset_x offset_y <"$geometry_file" || true
+    read -r saved_width saved_height offset_x offset_y saved_monitor_id saved_rect <"$geometry_file" || true
     rm -f "$geometry_file"
 
     if [[ $saved_width =~ ^[0-9]+$ && $saved_height =~ ^[0-9]+$ && $offset_x =~ ^-?[0-9]+$ && $offset_y =~ ^-?[0-9]+$ ]]; then
@@ -82,23 +82,26 @@ if [[ $pinned == "true" ]]; then
         read -r cur_x cur_y cur_w cur_h res_l res_t res_r res_b <<<"$current_rect"
         target_x=$((cur_x + offset_x))
         target_y=$((cur_y + offset_y))
-        area_x=$((cur_x + res_l))
-        area_y=$((cur_y + res_t))
-        area_w=$((cur_w - res_l - res_r))
-        area_h=$((cur_h - res_t - res_b))
 
-        if (( area_w > 0 )); then
-          (( target_width > area_w )) && target_width=$area_w
-          max_x=$((area_x + area_w - target_width))
-          (( target_x < area_x )) && target_x=$area_x
-          (( target_x > max_x )) && target_x=$max_x
-        fi
+        if [[ $saved_monitor_id != "$monitor_id" || $saved_rect != "$current_rect" ]]; then
+          area_x=$((cur_x + res_l))
+          area_y=$((cur_y + res_t))
+          area_w=$((cur_w - res_l - res_r))
+          area_h=$((cur_h - res_t - res_b))
 
-        if (( area_h > 0 )); then
-          (( target_height > area_h )) && target_height=$area_h
-          max_y=$((area_y + area_h - target_height))
-          (( target_y < area_y )) && target_y=$area_y
-          (( target_y > max_y )) && target_y=$max_y
+          if (( area_w > 0 )); then
+            (( target_width > area_w )) && target_width=$area_w
+            max_x=$((area_x + area_w - target_width))
+            (( target_x < area_x )) && target_x=$area_x
+            (( target_x > max_x )) && target_x=$max_x
+          fi
+
+          if (( area_h > 0 )); then
+            (( target_height > area_h )) && target_height=$area_h
+            max_y=$((area_y + area_h - target_height))
+            (( target_y < area_y )) && target_y=$area_y
+            (( target_y > max_y )) && target_y=$max_y
+          fi
         fi
       fi
 
@@ -142,6 +145,7 @@ else
     if [[ -n $geometry_file && $saved_width =~ ^[0-9]+$ && $saved_height =~ ^[0-9]+$ && $saved_x =~ ^-?[0-9]+$ && $saved_y =~ ^-?[0-9]+$ ]]; then
       mon_x=0
       mon_y=0
+      origin_rect=""
       if origin_rect=$(monitor_rect "$monitor_id") && [[ -n $origin_rect ]]; then
         read -r mon_x mon_y _ <<<"$origin_rect"
       fi
@@ -149,7 +153,7 @@ else
       offset_y=$((saved_y - mon_y))
 
       mkdir -p "${geometry_file%/*}" &&
-        printf '%s %s %s %s\n' "$saved_width" "$saved_height" "$offset_x" "$offset_y" >"$geometry_file"
+        printf '%s %s %s %s %s %s\n' "$saved_width" "$saved_height" "$offset_x" "$offset_y" "$monitor_id" "$origin_rect" >"$geometry_file"
     fi
   elif [[ -n $geometry_file ]]; then
     rm -f "$geometry_file"
