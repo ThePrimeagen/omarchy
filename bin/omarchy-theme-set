@@ -19,6 +19,9 @@ BACKGROUND_TRANSITION_CACHE="$HOME/.cache/omarchy/background-transitions"
 THEME_SET_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set.lock"
 THEME_SET_LOG="$HOME/.local/state/omarchy/theme-set.log"
 THEME_RETINT_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-retint.lock"
+THEME_VISIBLE_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-visible.lock"
+THEME_SEQUENCE_LOCK="${XDG_RUNTIME_DIR:-/tmp}/omarchy-theme-set-sequence.lock"
+THEME_SEQUENCE_PATH="$HOME/.local/state/omarchy/current/theme.sequence"
 THEME_GENERATION_PATH="$HOME/.local/state/omarchy/current/theme.generation"
 USER_THEMES_PATH="$HOME/.config/omarchy/themes"
 OMARCHY_THEMES_PATH="$OMARCHY_PATH/themes"
@@ -402,8 +405,36 @@ fi
 # Serialize theme changes. Theme switching rebuilds a shared next-theme staging
 # directory and updates current theme/background symlinks; concurrent calls can
 # otherwise race and make one selection appear to be ignored.
+#
+# Take a sequence number before queueing for that lock, so launch order, not
+# lock acquisition order, decides which of two overlapping switches is the
+# later one and applies last.
+exec 7>"$THEME_SEQUENCE_LOCK"
+flock 7
+THEME_SEQUENCE=$(cat "$THEME_SEQUENCE_PATH" 2>/dev/null || true)
+[[ $THEME_SEQUENCE =~ ^[0-9]+$ ]] || THEME_SEQUENCE=0
+THEME_SEQUENCE=$((THEME_SEQUENCE + 1))
+if ! printf '%s\n' "$THEME_SEQUENCE" 2>/dev/null >"$THEME_SEQUENCE_PATH"; then
+  THEME_SEQUENCE=""
+fi
+flock -u 7
+exec 7>&-
+
 exec 9>"$THEME_SET_LOCK"
 flock 9
+
+# A switch launched after this one has already taken a later sequence number,
+# so leave the theme to that switch rather than swapping in an older one last.
+if [[ -n $THEME_SEQUENCE ]]; then
+  exec 7>"$THEME_SEQUENCE_LOCK"
+  flock 7
+  THEME_SEQUENCE_LATEST=$(cat "$THEME_SEQUENCE_PATH" 2>/dev/null || true)
+  flock -u 7
+  exec 7>&-
+  if [[ $THEME_SEQUENCE_LATEST =~ ^[0-9]+$ ]] && (( THEME_SEQUENCE_LATEST > THEME_SEQUENCE )); then
+    exit 0
+  fi
+fi
 
 # A current video frame only represents the screen after its opening fade.
 # Finish that short reveal before capturing the next outgoing cover.
@@ -643,7 +674,18 @@ if [[ $THEME_HEADLESS != "1" ]]; then
   if [[ -z $THEME_INTRO_TOKEN ]]; then
     visible_theme_commands+=(omarchy-restart-hyprctl)
   fi
-  run_parallel "${visible_theme_commands[@]}"
+
+  # Run the visible batches one at a time, and skip one whose theme was
+  # replaced while it waited, as the other batches below do, so an older
+  # theme's retints never land after a newer one's. This lock is separate
+  # from the other batches' so a slow deferred retint cannot delay what is
+  # on screen.
+  exec 8>"$THEME_VISIBLE_LOCK"
+  flock 8
+  if theme_still_current; then
+    run_parallel "${visible_theme_commands[@]}"
+  fi
+  exec 8>&-
 
   # A switch from the theme picker, the menu or a script returns once what is
   # on screen has changed and leaves the rest running behind it, with its
