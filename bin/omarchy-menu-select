@@ -48,6 +48,10 @@ while (( $# > 0 )); do
             exit 1
           fi
           on_change="$1"
+          if ! printf '%s' "$on_change" | jq -e 'type == "array" and length > 0 and .[0] != "" and ([.[] | select(type != "string")] | length == 0)' >/dev/null 2>&1; then
+            echo "omarchy-menu-select: --on-change requires a JSON command array" >&2
+            exit 1
+          fi
           ;;
         --change-key)
           shift
