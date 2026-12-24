@@ -236,7 +236,8 @@ fit_window() {
   # logo and the module column: once the logo is the taller of the two, fastfetch
   # writes a row more than that arithmetic expects, and a window sized by it
   # scrolls the top padding away.
-  measure_layout || return 1
+  measure_layout
+  (( ${LAYOUT_ROWS:-0} > 0 )) || return 1
 
   # Mirror the logo block in the fastfetch config: 2 columns of padding left of
   # the logo, 6 between logo and modules. Then 2 columns of right padding to
@@ -278,15 +279,15 @@ fit_window() {
   return 1
 }
 
-# One run answers both questions the sheen has to ask first. How tall the layout
-# is, because a window too small for it scrolls, which moves the logo off the rows
-# the frames address. And what colour fastfetch drew the logo in, because the
-# glint has to hand every cell back in the colour it arrived in — assume it, and
-# a logo fastfetch colours differently comes out of the first glint a new one.
+# How tall the layout is, because a window too small for it scrolls, which
+# moves the logo off the rows the frames address. That alone is what fitting
+# needs, so it must not depend on finding the logo: a logo fastfetch does not
+# render verbatim — wide glyphs, or a $ colour placeholder it substitutes —
+# still has a height to fit.
 measure_layout() {
   [[ -n ${LAYOUT_ROWS:-} ]] && return 0
 
-  local rendered plain needle offset found row
+  local rendered
 
   # --pipe false because fastfetch drops its colours when it is not writing to a
   # terminal, and it is writing to this substitution. Reuse the already-captured
@@ -299,6 +300,30 @@ measure_layout() {
   fi
   LAYOUT_ROWS=$(printf '%s' "$rendered" | wc -l)
   (( LAYOUT_ROWS > 0 )) || return 1
+
+  return 0
+}
+
+# Where the logo sits in that layout, and what colour fastfetch drew it in,
+# because the glint has to hand every cell back in the colour it arrived in —
+# assume it, and a logo fastfetch colours differently comes out of the first
+# glint a new one. Only the sheen needs this, so not finding the logo leaves
+# the logo still rather than leaving the window unfitted.
+locate_logo() {
+  LOGO_ROW=""
+  LOGO_COLUMN=""
+  LOGO_COLOR=""
+
+  measure_layout || return 1
+
+  local rendered plain needle offset found row
+
+  if [[ -n ${RENDERED_ABOUT:-} ]]; then
+    rendered=$RENDERED_ABOUT
+  else
+    rendered=$(about_fastfetch --pipe false 2>/dev/null; printf X)
+    rendered=${rendered%X}
+  fi
 
   # Find the logo in what fastfetch drew rather than working it out from the
   # padding this file was written against. The config that runs is the one in
@@ -352,7 +377,8 @@ build_sheen() {
   # the thing NO_COLOR asks for none of.
   [[ -n ${NO_COLOR:-} ]] && return 1
 
-  measure_layout || return 1
+  locate_logo
+  (( ${LOGO_ROW:-0} >= 1 && ${LOGO_COLUMN:-0} >= 1 )) || return 1
 
   # The layout needs a row for the cursor past its last line. Without one it has
   # scrolled, and the logo is no longer on the rows the frames address. Ask the
