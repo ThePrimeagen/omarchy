@@ -1086,7 +1086,14 @@ Item {
         anchors.fill: parent
         enabled: root.scrubAnchor !== null
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
+        onClicked: function(mouse) {
+          var point = scrubBand.mapToItem(carousel, mouse.x, mouse.y)
+          var clicked = carousel.childAt(point.x, point.y)
+          if (clicked && typeof clicked.imageIndex === "number" && !clicked.selected)
+            root.select(clicked.imageIndex)
+          else
+            root.applySelected()
+        }
       }
 
       HoverHandler {
