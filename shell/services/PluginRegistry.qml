@@ -722,7 +722,7 @@ QtObject {
 
   function reapOrphanedPluginWatchers() {
     watcherReaper.command = ["bash", "-c",
-      "for p in $(pgrep -f '[i]notifywait -m -r -q -e close_write,create,delete,move' || true); do "
+      "for p in $(pgrep -f '[i]notifywait .*close_write,create,delete,move' || true); do "
         + "tr '\\0' '\\n' < \"/proc/$p/cmdline\" 2>/dev/null | grep -Fxq \"$1\" || continue; "
         + "parent=$(ps -o ppid= -p \"$p\" 2>/dev/null | tr -d ' '); "
         + "[[ $parent =~ ^[0-9]+$ ]] || continue; "
@@ -737,25 +737,44 @@ QtObject {
   Component.onDestruction: {
     destroying = true
     localPluginWatcherRestart.stop()
+    localPluginWatcherRefresh.stop()
     localPluginWatcher.running = false
   }
 
+  // inotifywait enumerates the directories it watches when it starts, so
+  // a directory created or moved in afterwards is never watched. The
+  // wrapper streams (-m) every subdirectory present at its start on an
+  // explicit list, and a directory event in a watched directory asks for
+  // a refresh: once the burst settles the watcher restarts and
+  // re-enumerates, so new plugin folders and nested subdirectories join
+  // the watch. Streaming (rather than exiting on the first event) keeps
+  // the rest of a save burst — a rename landing after the temp file's
+  // creation, say — flowing to onRead instead of being lost in the gap
+  // while the watch is rebuilt. setpriv's pdeathsig takes the wrapper
+  // with a killed or crashed shell; the reaper above clears any
+  // inotifywait it leaves behind.
   property Process localPluginWatcher: Process {
     command: [
-      "inotifywait",
-      "-m",
-      "-r",
-      "-q",
-      "-e",
-      "close_write,create,delete,move",
-      "--format",
-      "%w%f",
+      "setpriv",
+      "--pdeathsig",
+      "TERM",
+      "bash",
+      "-c",
+      "dirs=(); while IFS= read -r -d '' dir; do dirs+=(\"$dir\"); done < <(find -L \"$1\" -type d -print0 2>/dev/null); "
+        + "(( ${#dirs[@]} )) || dirs=(\"$1\"); "
+        + "exec inotifywait -m -q -e close_write,create,delete,move --format '%w|%e|%f' \"${dirs[@]}\"",
+      "plugin-watcher",
       registry.pluginsDir
     ]
     stdout: SplitParser {
-      onRead: function(path) {
+      onRead: function(line) {
+        var fields = String(line).split("|")
+        if (fields.length < 3) return
+        var dir = fields[0]
+        var path = dir + (dir.endsWith("/") ? "" : "/") + fields.slice(2).join("|")
         var pluginId = registry.localPluginIdForPath(path)
         if (pluginId) registry.localPluginChanged(pluginId)
+        if (fields[1].indexOf("ISDIR") !== -1) registry.localPluginWatcherRefresh.restart()
       }
     }
     onExited: {
@@ -766,6 +785,16 @@ QtObject {
   property Timer localPluginWatcherRestart: Timer {
     interval: 1000
     onTriggered: localPluginWatcher.running = true
+  }
+
+  // Stopping the watcher fires onExited, whose restart timer brings it
+  // back a second later with the directory list re-enumerated.
+  property Timer localPluginWatcherRefresh: Timer {
+    interval: 300
+    onTriggered: {
+      if (registry.destroying) return
+      localPluginWatcher.running = false
+    }
   }
 
   property Timer deferredWatcherFallback: Timer {
