@@ -10,6 +10,41 @@ copy_pid=""
 
 [[ -n $emoji ]] || exit
 
+# Save the current clipboard before taking it over: Wayland has no fallback
+# to the previous owner once we are killed, so it must be re-offered after.
+saved_clipboard=""
+restore_type=""
+temp_dir=$(mktemp -d)
+trap 'rm -rf "$temp_dir"' EXIT
+
+if types=$(timeout 2s wl-paste --list-types 2>/dev/null); then
+  for candidate in text/plain text/uri-list; do
+    if grep -qxF "$candidate" <<<"$types"; then
+      restore_type=$candidate
+      break
+    fi
+  done
+  if [[ -z $restore_type ]]; then
+    restore_type=$(grep -m1 '^image/' <<<"$types" || true)
+  fi
+  if [[ -z $restore_type ]]; then
+    restore_type=$(head -n1 <<<"$types")
+  fi
+  case "$restore_type" in
+    text*)
+      timeout 2s wl-paste --no-newline --type "$restore_type" >"$temp_dir/clipboard" 2>/dev/null && saved_clipboard="$temp_dir/clipboard"
+      ;;
+    *)
+      timeout 2s wl-paste --type "$restore_type" >"$temp_dir/clipboard" 2>/dev/null && saved_clipboard="$temp_dir/clipboard"
+      ;;
+  esac
+  case "$restore_type" in
+    text/plain*|UTF8_STRING|STRING)
+      restore_type=text/plain
+      ;;
+  esac
+fi
+
 printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
@@ -18,3 +53,12 @@ wtype -M shift -k Insert -m shift 2>/dev/null || true
 sleep 0.2
 
 kill "$copy_pid" 2>/dev/null || true
+wait "$copy_pid" 2>/dev/null || true
+sleep 0.1
+
+# Restore the previous clipboard: the transient owner is dead (waited
+# above), so re-offer it; plain wl-copy forks its owner after reading,
+# so the EXIT trap cannot delete the saved file before it is read.
+if [[ -n $saved_clipboard && -n $restore_type ]]; then
+  wl-copy --type "$restore_type" <"$saved_clipboard" >/dev/null 2>&1 || true
+fi
