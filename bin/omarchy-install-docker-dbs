@@ -5,9 +5,30 @@
 
 options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
 
+usage() {
+  echo "Usage: omarchy-install-docker-dbs [${options[*]}]"
+  echo "With no arguments, choose databases interactively."
+}
+
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  usage
+  exit 0
+fi
+
 if (( $# == 0 )); then
   choices=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
 else
+  for db in "$@"; do
+    valid=false
+    for option in "${options[@]}"; do
+      [[ $db == "$option" ]] && valid=true
+    done
+    if [[ $valid == false ]]; then
+      echo "Unknown database: $db" >&2
+      usage >&2
+      exit 1
+    fi
+  done
   choices="$@"
 fi
 
@@ -21,6 +42,7 @@ if [[ -n $choices ]]; then
     Redis) sudo docker run -d --restart unless-stopped -p "127.0.0.1:6379:6379" --name=redis redis:7 ;;
     MongoDB) sudo docker run -d --restart unless-stopped -p "127.0.0.1:27017:27017" --name mongodb -e MONGO_INITDB_ROOT_USERNAME=admin -e MONGO_INITDB_ROOT_PASSWORD=admin123 mongo:noble ;;
     MSSQL) sudo docker run -d --restart unless-stopped -p "127.0.0.1:1433:1433" --name mssql -e MSSQL_PID=Developer -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=@dmin123" mcr.microsoft.com/mssql/server:2022-CU12-ubuntu-22.04 ;;
+    *) echo "Unknown database: $db" >&2; exit 1 ;;
     esac
   done
 else
