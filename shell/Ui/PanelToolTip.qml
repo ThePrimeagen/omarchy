@@ -29,6 +29,7 @@ ToolTip {
 
   delay: 400
   padding: 0
+  implicitWidth: Math.min(implicitContentWidth + leftPadding + rightPadding, Style.space(320))
 
   background: BorderSurface {
     color: root.panelBackground

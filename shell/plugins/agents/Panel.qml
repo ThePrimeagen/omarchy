@@ -745,8 +745,10 @@ Panel {
     var elapsed = Math.max(0, (nowMs - Number(model.since_ms || nowMs)) / 1000)
     var timed = function(title, expected) { return { title: title, value: phaseProgress(elapsed, expected), rate: "" } }
     if (model.unit === "removing") return timed(Commons.I18n.t("localModels.removingMeter"), Number(model.expected_remove_seconds) || 10)
-    if ((model.unit === "installing" && install.phase === "failed") || (["active", "activating", "deactivating"].indexOf(model.unit) < 0 && String(model.error || "") !== ""))
-      return { title: String(model.error || "") || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
+    if ((model.unit === "installing" && install.phase === "failed") || (["active", "activating", "deactivating"].indexOf(model.unit) < 0 && String(model.error || "") !== "")) {
+      var message = String(model.error || "").split("\n")[0].split(" (known:")[0].trim()
+      return { title: message || Commons.I18n.t("localModels.setupFailed"), value: -1, rate: "", failed: true, logs: true }
+    }
     // Stopped, and too big for the memory free now.
     if ((model.unit === "inactive" || model.unit === "failed") && model.fits === false)
       return { title: Commons.I18n.t("localModels.notEnoughMemory"), value: -1, rate: "", failed: true }
@@ -3531,7 +3533,8 @@ Panel {
       text: visible ? section.localMeter.title : ""
       idleColor: root.urgent
       hotColor: root.urgent
-      wrapMode: Text.Wrap
+      elide: Text.ElideRight
+      maximumLineCount: 1
       picked: root.hasKey("localLogs", section.providerIndex)
       onHovered: root.hoverAt("localLogs", section.providerIndex)
       tooltip: Commons.I18n.t("localModels.showLogsTip")
@@ -3547,7 +3550,8 @@ Panel {
       color: Commons.Color.warning
       font.family: root.fontFamily
       font.pixelSize: Style.font.caption
-      wrapMode: Text.Wrap
+      elide: Text.ElideRight
+      maximumLineCount: 1
     }
 
     // Sharing that Tailscale refused, with the way to fix it.
@@ -3859,8 +3863,9 @@ Panel {
       color: meterRow.failed ? root.urgent : root.foreground
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
-      wrapMode: meterRow.failed ? Text.Wrap : Text.NoWrap
-      elide: meterRow.failed ? Text.ElideNone : Text.ElideRight
+      wrapMode: Text.NoWrap
+      elide: Text.ElideRight
+      maximumLineCount: 1
     }
 
     Meter {

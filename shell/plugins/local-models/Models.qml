@@ -177,7 +177,7 @@ Item {
   function errorMessage(output) {
     var lines = String(output || "").split("\n")
     for (var i = lines.length - 1; i >= 0; i--)
-      if (lines[i].indexOf("Error: ") === 0) return lines[i].slice(7).trim()
+      if (lines[i].indexOf("Error: ") === 0) return lines[i].slice(7).trim().split(" (known:")[0].trim()
     return ""
   }
 
