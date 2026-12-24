@@ -10,6 +10,11 @@ set -euo pipefail
 # a CJK session language keep their own forms regardless.
 preference=${XDG_CONFIG_HOME:-$HOME/.config}/fontconfig/conf.d/50-omarchy-input-method.conf
 
+if (( $# > 1 )); then
+  echo "Usage: omarchy-font-cjk [jp|kr|sc|tc|hk|default]" >&2
+  exit 1
+fi
+
 case "${1:-}" in
 "")
   variant=""
