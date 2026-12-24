@@ -1650,6 +1650,8 @@ Item {
             font.family: root.fontFamily
             font.pixelSize: Style.font.heading
             onTextChanged: if (text !== root.filterText) root.setFilter(text)
+            onModifierPressed: function(modifier) { root.heldModifiers = root.heldModifiers | modifier }
+            onModifierReleased: function(modifier) { root.heldModifiers = root.heldModifiers & ~modifier }
           }
 
           Text {
@@ -1875,9 +1877,14 @@ Item {
                 onPositionChanged: function(mouse) {
                   root.selectFromPointer(row.index, row, mouse)
                 }
+                onPressed: function(mouse) {
+                  root.heldModifiers = root.heldModifiers | mouse.modifiers
+                }
                 onClicked: function(mouse) {
                   if (row.disabled) return
-                  root.heldModifiers = mouse.modifiers
+                  root.heldModifiers = root.heldModifiers | mouse.modifiers
+                  if (row.kind === "action" && MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, root.item(row.itemId), "ctrl"))
+                    root.heldModifiers = root.heldModifiers | Qt.ControlModifier
                   root.cursorActive = true
                   root.selectedIndex = row.index
                   root.activateIndex(row.index, mouseArea.mapToItem(null, mouse.x, mouse.y))

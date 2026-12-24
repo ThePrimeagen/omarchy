@@ -107,7 +107,17 @@ function mergeMenuSources(defaultItems, userItems, rootLabel) {
       var prior = nextItems[entry.id] || {}
       var merged = {}
       for (var k in prior) merged[k] = prior[k]
-      for (var k2 in entry) merged[k2] = entry[k2]
+      for (var k2 in entry) {
+        var value = entry[k2]
+        // An overlay replaces only the fields it declares: normalizeItem fills
+        // the rest with empty defaults (and the id as label), which must not
+        // wipe the shipped fields underneath — a partial override of
+        // System > Reboot would otherwise lose its ctrl: stand-in.
+        if (prior[k2] !== undefined && (value === "" || value === false || (Array.isArray(value) && value.length === 0))) continue
+        if (k2 === "label" && prior.label && value === entry.id) continue
+        if (k2 === "kind" && prior.kind && !entry.action && !entry.target) continue
+        merged[k2] = value
+      }
       merged.id = entry.id
       nextItems[entry.id] = merged
     }
