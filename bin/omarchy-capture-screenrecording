@@ -58,18 +58,32 @@ CANCEL_FILE="$RUNTIME_DIR/omarchy-screenrecord-cancel"
 READY_TIMEOUT_TICKS=75
 LOG_FILE=$([[ ${OMARCHY_SCREENRECORD_DEBUG:-false} == "true" ]] && echo "$RUNTIME_DIR/omarchy-screenrecord.log" || echo "/dev/null")
 
-for arg in "$@"; do
-  case "$arg" in
+while (( $# > 0 )); do
+  case "$1" in
   --with-desktop-audio) DESKTOP_AUDIO="true" ;;
   --with-microphone-audio) MICROPHONE_AUDIO="true" ;;
   --with-webcam) WEBCAM="true" ;;
-  --webcam-device=*) WEBCAM_DEVICE="${arg#*=}" ;;
-  --webcam-size=*) WEBCAM_SIZE="${arg#*=}" ;;
-  --resolution=*) RESOLUTION="${arg#*=}" ;;
+  --webcam-device=*) WEBCAM_DEVICE="${1#*=}" ;;
+  --webcam-device)
+    (( $# >= 2 )) || { echo "Missing value for $1" >&2; exit 1; }
+    WEBCAM_DEVICE="$2"; shift ;;
+  --webcam-size=*) WEBCAM_SIZE="${1#*=}" ;;
+  --webcam-size)
+    (( $# >= 2 )) || { echo "Missing value for $1" >&2; exit 1; }
+    WEBCAM_SIZE="$2"; shift ;;
+  --resolution=*) RESOLUTION="${1#*=}" ;;
+  --resolution)
+    (( $# >= 2 )) || { echo "Missing value for $1" >&2; exit 1; }
+    RESOLUTION="$2"; shift ;;
   --fullscreen) FULLSCREEN="true" ;;
   --stop-recording) STOP_RECORDING="true" ;;
   --status) STATUS="true" ;;
+  *)
+    echo "Unknown argument: $1" >&2
+    exit 1
+    ;;
   esac
+  shift
 done
 
 case $WEBCAM_SIZE in
@@ -685,7 +699,12 @@ fi
         rm -f "$STARTING_FILE"
         wf_audio_cleanup
         cleanup_webcam
+        if start_cancelled; then
+          rm -f "$CANCEL_FILE"
+          exit 0
+        fi
         rm -f "$CANCEL_FILE"
+        exit 1
       fi
     fi
   fi
