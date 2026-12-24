@@ -1,0 +1,7 @@
+#!/bin/bash
+
+# omarchy:hidden=true
+
+export QT_LOGGING_RULES="${QT_LOGGING_RULES:+$QT_LOGGING_RULES;}qt.qpa.services=false"
+
+exec /usr/bin/omaview "$@"

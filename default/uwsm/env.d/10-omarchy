@@ -20,6 +20,8 @@ fi
 export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-4G}"
 export __GL_SHADER_DISK_CACHE_SIZE="${__GL_SHADER_DISK_CACHE_SIZE:-4294967296}"
 
+export QT_LOGGING_RULES="${QT_LOGGING_RULES:+$QT_LOGGING_RULES;}qt.qpa.services=false"
+
 # aquamarine keeps whatever a display shows rather than set its mode, which is
 # the boot splash's picture only for the first compositor after it
 # (default/splash/hold); after the login screen it is the console. The first
