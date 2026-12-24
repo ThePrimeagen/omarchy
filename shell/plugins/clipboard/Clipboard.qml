@@ -769,7 +769,7 @@ Item {
 
                   PanelActionButton {
                     id: deleteButton
-                    visible: row.hasCursor && rowHover.hovered && !root.clearConfirmOpen
+                    visible: row.hasCursor && (rowHover.hovered || deleteButton._hot) && !root.clearConfirmOpen
                     anchors.right: parent.right
                     anchors.rightMargin: Style.space(8)
                     anchors.verticalCenter: parent.verticalCenter

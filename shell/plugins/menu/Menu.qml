@@ -1886,7 +1886,7 @@ Item {
 
               PanelActionButton {
                 id: uninstallButton
-                visible: row.isApp && !row.disabled && row.hasCursor && rowHover.hovered && !root.deleteConfirmOpen
+                visible: row.isApp && !row.disabled && row.hasCursor && (rowHover.hovered || uninstallButton._hot) && !root.deleteConfirmOpen
                 anchors.right: parent.right
                 anchors.rightMargin: root.rowReservedBorderRight + Style.space(8)
                 anchors.verticalCenter: parent.verticalCenter
