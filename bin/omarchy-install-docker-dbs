@@ -5,9 +5,36 @@
 
 options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
 
+usage() {
+  echo "Usage: omarchy-install-docker-dbs [MySQL|PostgreSQL|Redis|MongoDB|MariaDB|MSSQL]"
+  echo "With no arguments, choose databases interactively."
+}
+
 if (( $# == 0 )); then
   choices=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
 else
+  for db in "$@"; do
+    case "$db" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $db" >&2
+      usage >&2
+      exit 1
+      ;;
+    esac
+    valid=false
+    for option in "${options[@]}"; do
+      [[ $db == "$option" ]] && valid=true
+    done
+    if [[ $valid != true ]]; then
+      echo "Unknown database: $db" >&2
+      usage >&2
+      exit 1
+    fi
+  done
   choices="$@"
 fi
 
