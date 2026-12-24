@@ -22,7 +22,7 @@ accounts_provider() {
 }
 
 has_account() {
-  omarchy-agent-account-state registry "$1" 2>/dev/null | jq -e --arg id "$2" '.accounts[] | select(.id == $id)' >/dev/null
+  omarchy-agent-account-state registry "$1" 2>/dev/null | jq -e --arg id "$2" '.accounts[] | select(.id == $id or ($id == "primary" and .primary == true))' >/dev/null
 }
 
 # The provider can be left out when it's your default agent:
@@ -75,6 +75,11 @@ openrouter) name="OpenRouter" ;;
 zai) name="Z.ai" ;;
 *) name=${provider^} ;;
 esac
+
+if accounts_provider "$provider" && ! has_account "$provider" "$2"; then
+  echo "No $(omarchy-agent-account-state registry "$provider" | jq -r .name) account named $2" >&2
+  exit 1
+fi
 
 # Removing deletes the sign-in here. Where a CLI's logout would revoke it for
 # every other copy too, its saved credential is deleted instead.
