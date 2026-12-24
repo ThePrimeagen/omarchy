@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
@@ -21,6 +22,7 @@ Item {
   property var emojis: []
   property bool emojisLoaded: false
   property var filteredEmojis: []
+  property string targetAddress: ""
 
   // Shares the [menu] surface tokens — themes that style the menu also
   // style emojis. Selected-cell colors composed in the
@@ -44,7 +46,28 @@ Item {
   property int cellHeight: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
   property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
 
+  function focusedWindowAddress() {
+    var list = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    var historyAddress = ""
+    for (var i = 0; i < list.length; i++) {
+      var ipc = list[i].lastIpcObject || {}
+      var rawAddress = String(ipc.address || list[i].address || "")
+      var address = /^0x/i.test(rawAddress) ? rawAddress : "0x" + rawAddress
+      if (!/^0x[0-9a-f]+$/i.test(address)) continue
+      if (list[i].wayland && list[i].wayland.activated) return address
+      if (!historyAddress && Number(ipc.focusHistoryID) === 0) historyAddress = address
+    }
+    return historyAddress
+  }
+
   function open(payloadJson) {
+    // A caller that opened another overlay first (the menu) passes the
+    // window focused before that overlay: closing it may already have
+    // refocused the window under the pointer by the time this opens.
+    var payload = ({})
+    try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
+    var requestedAddress = String(payload.targetAddress || "")
+    root.targetAddress = /^0x[0-9a-f]+$/i.test(requestedAddress) ? requestedAddress : root.focusedWindowAddress()
     root.opened = true
     root.filterText = ""
     root.selectedIndex = 0
@@ -152,7 +175,7 @@ Item {
   function applySelected(emoji) {
     if (!emoji) return
     root.dismiss()
-    Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji])
+    Quickshell.execDetached([root.omarchyPath + "/bin/omarchy-menu-emoji-insert", emoji, root.targetAddress])
   }
 
   PointerMoveGate {

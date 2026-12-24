@@ -2,10 +2,11 @@
 
 # omarchy:summary=Insert an emoji into the focused application
 # omarchy:group=menu
-# omarchy:args=<emoji>
+# omarchy:args=<emoji> [target-address]
 # omarchy:hidden=true
 
 emoji="${1:-}"
+address="${2:-}"
 copy_pid=""
 
 [[ -n $emoji ]] || exit
@@ -14,6 +15,13 @@ printf '%s' "$emoji" | wl-copy --type text/plain --sensitive --foreground &
 copy_pid=$!
 
 sleep 0.15
+
+if [[ $address =~ ^0x[0-9a-fA-F]+$ ]]; then
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$address\" })" >/dev/null 2>&1 || \
+    hyprctl dispatch focuswindow "address:$address" >/dev/null 2>&1 || true
+  sleep 0.05
+fi
+
 wtype -M shift -k Insert -m shift 2>/dev/null || true
 sleep 0.2
 

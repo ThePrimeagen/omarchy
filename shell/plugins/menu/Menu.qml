@@ -19,8 +19,28 @@ Item {
   // Plugin lifecycle hooks. The host calls open(payloadJson) after
   // `omarchy-shell shell summon omarchy.menu ...` and close() when hidden.
   property string pendingInitialMenu: "root"
+  // The toplevel focused when the menu opened, captured before the menu
+  // overlay takes keyboard focus. Handed to the emoji picker on summon:
+  // by the time it opens, closing this menu may already have refocused
+  // the window under the pointer instead.
+  property string focusedAddress: ""
+
+  function focusedWindowAddress() {
+    var list = Hyprland.toplevels ? Hyprland.toplevels.values : []
+    var historyAddress = ""
+    for (var i = 0; i < list.length; i++) {
+      var ipc = list[i].lastIpcObject || {}
+      var rawAddress = String(ipc.address || list[i].address || "")
+      var address = /^0x/i.test(rawAddress) ? rawAddress : "0x" + rawAddress
+      if (!/^0x[0-9a-f]+$/i.test(address)) continue
+      if (list[i].wayland && list[i].wayland.activated) return address
+      if (!historyAddress && Number(ipc.focusHistoryID) === 0) historyAddress = address
+    }
+    return historyAddress
+  }
 
   function open(payloadJson) {
+    root.focusedAddress = root.focusedWindowAddress()
     var payload = ({})
     try { payload = JSON.parse(payloadJson || "{}") } catch (e) { payload = ({}) }
 
@@ -187,7 +207,14 @@ Item {
         root.open(summon.payload)
         return
       }
-      if (root.shell && root.shell.summon(summon.id, summon.payload)) return
+      var payload = summon.payload
+      if (summon.id === "omarchy.emojis" && root.focusedAddress) {
+        var parsed = ({})
+        try { parsed = JSON.parse(payload || "{}") } catch (e) { parsed = ({}) }
+        parsed.targetAddress = root.focusedAddress
+        payload = JSON.stringify(parsed)
+      }
+      if (root.shell && root.shell.summon(summon.id, payload)) return
     }
 
     Util.execDetached(command)
