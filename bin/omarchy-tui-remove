@@ -53,6 +53,11 @@ if [[ -z $desktop_file && ( $APP_NAME == */* || $APP_NAME == "." || $APP_NAME ==
   exit 1
 fi
 
+if [[ -z $desktop_file ]]; then
+  echo "TUI not found: $APP_NAME" >&2
+  exit 1
+fi
+
 safe_icon_name() {
   local name
   name=$(printf '%s\n' "$1" \
