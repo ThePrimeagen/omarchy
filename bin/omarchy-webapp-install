@@ -156,7 +156,22 @@ desktop_exec_arg() {
   printf '"%s"' "$escaped"
 }
 
+if (( $# > 0 && $# < 3 )); then
+  if (( $# == 2 )); then
+    echo "Error: missing icon: name, URL and icon are required." >&2
+  else
+    echo "Error: name, URL and icon are required." >&2
+  fi
+  echo "Usage: omarchy webapp install <name> <url> <icon-url-or-name>" >&2
+  exit 1
+fi
+
 if (( $# < 3 )); then
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    echo "Error: interactive input requires a terminal: name, URL and icon are required." >&2
+    echo "Usage: omarchy webapp install <name> <url> <icon-url-or-name>" >&2
+    exit 1
+  fi
   echo -e "\e[32m$(omarchy-i18n webapp.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n webapp.namePlaceholder)")
   prepare_launcher_path "$APP_NAME"

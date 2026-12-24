@@ -96,7 +96,18 @@ download_icon() {
   fi
 }
 
+if (( $# > 0 && $# != 4 )); then
+  echo "Error: name, command, window-style and icon are required." >&2
+  echo "Usage: omarchy tui install <name> <command> <window-style> <icon-url-or-name>" >&2
+  exit 1
+fi
+
 if (( $# != 4 )); then
+  if [[ ! -t 0 || ! -t 1 ]]; then
+    echo "Error: interactive input requires a terminal: name, command, window-style and icon are required." >&2
+    echo "Usage: omarchy tui install <name> <command> <window-style> <icon-url-or-name>" >&2
+    exit 1
+  fi
   echo -e "\e[32m$(omarchy-i18n tui.intro)\n\e[0m"
   APP_NAME=$(gum input --prompt "$(omarchy-i18n tui.namePrompt)" --placeholder "$(omarchy-i18n tui.namePlaceholder)")
   prepare_launcher_path "$APP_NAME"
