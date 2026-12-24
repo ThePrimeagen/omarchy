@@ -23,7 +23,7 @@ fi
 
 [[ -r $path ]] || exit 1
 
-wl-copy --type "$mime" < "$path"
+wl-copy --type "$mime" < "$path" >/dev/null 2>&1
 
 if [[ $copy_only == "true" ]]; then
   exit
