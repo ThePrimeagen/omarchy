@@ -57,6 +57,7 @@ Item {
   function show(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, audioSink) {
     var port = audioSink ? PulseAudio.ports[audioSink] : PulseAudio.defaultPort
     var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, rawDuration, Commons.I18n.formatNumber, port)
+    if (!next) return false
     // Update before opening so a fresh OSD starts at its new value; only
     // subsequent updates while it remains open animate the progress bar.
     iconKey = next.iconKey
@@ -69,13 +70,13 @@ Item {
     opened = true
     if (duration > 0) hideTimer.restart()
     else hideTimer.stop()
+    return true
   }
 
   function open(payloadJson) {
     try {
       var p = JSON.parse(payloadJson || "{}")
-      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
-      return true
+      return show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
     } catch (e) {
       return false
     }
