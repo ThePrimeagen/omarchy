@@ -1535,12 +1535,6 @@ Item {
         z: root.deleteConfirmOpen ? 20 : 0
 
         // Focus is on filterInput, which forwards every key here first.
-        Keys.onReleased: function(event) {
-          root.heldModifiers = event.modifiers
-            & ~(event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
-            & ~(event.key === Qt.Key_Control ? Qt.ControlModifier : 0)
-        }
-
         Keys.onPressed: function(event) {
           root.heldModifiers = event.modifiers
             | (event.key === Qt.Key_Alt ? Qt.AltModifier : 0)
@@ -1877,7 +1871,14 @@ Item {
                 }
                 onClicked: function(mouse) {
                   if (row.disabled) return
-                  root.heldModifiers = mouse.modifiers
+                  root.heldModifiers = root.heldModifiers | mouse.modifiers
+                  if (!(root.heldModifiers & (Qt.AltModifier | Qt.ControlModifier))) {
+                    var entry = root.item(row.itemId)
+                    if (MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "alt"))
+                      root.heldModifiers |= Qt.AltModifier
+                    else if (MenuModel.altVariant(root.items, root.whenResults, root.disabledResults, entry, "ctrl"))
+                      root.heldModifiers |= Qt.ControlModifier
+                  }
                   root.cursorActive = true
                   root.selectedIndex = row.index
                   root.activateIndex(row.index, mouseArea.mapToItem(null, mouse.x, mouse.y))
