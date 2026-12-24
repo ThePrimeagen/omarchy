@@ -47,6 +47,170 @@ while (($# > 0)); do
   esac
 done
 
+# A floating or pinned window on the Quake console stays the active window
+# even after the console hides, and a launch made then follows it onto the
+# hidden special workspace instead of the visible one. A launch from the
+# menu may have no active window at all, the launcher holding focus, so the
+# console's windows are looked for directly rather than through the active
+# one. Tile such windows back into the console, hide the console if it is
+# showing, and refocus the workspace underneath before spawning, so the new
+# terminal opens on screen. Refocusing alone is not enough for a menu launch:
+# the launcher closing can hand focus back to the stranded window before the
+# new terminal maps, so the spawn is also pinned to that workspace below.
+launch_workspace=""
+launch_snapshot=""
+unstrand_qconsole() {
+  local active_window clients monitors workspace_name address monitor_id
+  local stranded qconsole_windows showing other_showing regular_id regular_window
+  local stranded_address stranded_monitor stranded_pinned stranded_floating
+
+  active_window=$(hyprctl activewindow -j 2>/dev/null) || active_window=""
+  clients=$(hyprctl clients -j 2>/dev/null) || return 0
+  [[ -n $clients ]] || return 0
+  monitors=$(hyprctl monitors -j 2>/dev/null) || return 0
+  [[ -n $monitors ]] || return 0
+  launch_snapshot=$(jq -r '.[].address // empty' <<<"$clients" 2>/dev/null) || launch_snapshot=""
+
+  workspace_name=$(jq -r '.workspace.name // empty' <<<"$active_window" 2>/dev/null) || workspace_name=""
+  address=$(jq -r '.address // empty' <<<"$active_window" 2>/dev/null) || address=""
+  stranded=$(jq -r '.[] | select(.workspace.name == "special:qconsole" and ((.pinned // false) or (.floating // false))) | "\(.address) \(.monitor) \(.pinned // false) \(.floating // false)"' <<<"$clients" 2>/dev/null) || stranded=""
+  qconsole_windows=$(jq -r '[.[] | select(.workspace.name == "special:qconsole")] | length' <<<"$clients" 2>/dev/null) || qconsole_windows=0
+  showing=$(jq -r '[.[] | select(.specialWorkspace.name == "special:qconsole")] | length' <<<"$monitors" 2>/dev/null) || showing=0
+  other_showing=$(jq -r '[.[] | select((.specialWorkspace.name // "") != "" and .specialWorkspace.name != "special:qconsole")] | length' <<<"$monitors" 2>/dev/null) || other_showing=0
+  [[ $qconsole_windows =~ ^[0-9]+$ ]] || qconsole_windows=0
+  [[ $showing =~ ^[0-9]+$ ]] || showing=0
+  [[ $other_showing =~ ^[0-9]+$ ]] || other_showing=0
+
+  # A tiled window in a showing console is at home: a launch there belongs
+  # in the console with it. One that is floating or pinned, or stranded on
+  # the hidden console, is not.
+  if [[ $workspace_name == "special:qconsole" && -z $stranded && $showing -gt 0 ]]; then
+    return 0
+  fi
+
+  if [[ -z $stranded && $workspace_name != "special:qconsole" ]]; then
+    # Nothing stranded and focus already on a window elsewhere, or the
+    # console is showing, another special workspace is, or it is empty.
+    # With no active window at all, as from the menu, or with windows on a
+    # hidden console that can take focus back when the launcher closes,
+    # fall through and pin the spawn to the visible workspace instead.
+    [[ $showing -gt 0 || $other_showing -gt 0 || $qconsole_windows -eq 0 ]] && return 0
+  elif [[ $showing -gt 0 && $workspace_name != "special:qconsole" ]]; then
+    # The console is showing and the launch is not coming from it.
+    return 0
+  fi
+
+  if [[ -n $stranded ]]; then
+    read -r stranded_address monitor_id stranded_pinned stranded_floating <<<"$stranded"
+  elif [[ $workspace_name == "special:qconsole" ]]; then
+    monitor_id=$(jq -r '.monitor // empty' <<<"$active_window" 2>/dev/null) || monitor_id=""
+  else
+    monitor_id=$(jq -r '(first(.[] | select(.focused)) // first(.[])) | .id // empty' <<<"$monitors" 2>/dev/null) || monitor_id=""
+  fi
+  if [[ ! $monitor_id =~ ^-?[0-9]+$ ]]; then
+    monitor_id=$(jq -r '(first(.[] | select(.focused)) // first(.[])) | .id // empty' <<<"$monitors" 2>/dev/null) || monitor_id=""
+  fi
+  [[ $monitor_id =~ ^-?[0-9]+$ ]] || return 0
+
+  regular_id=$(jq -r --argjson id "$monitor_id" \
+    'first(.[] | select(.id == $id)) | .activeWorkspace.id // empty' <<<"$monitors" 2>/dev/null) || regular_id=""
+
+  # A window on the hidden console can report a monitor no output has, so the
+  # lookup above finds nothing. Fall back to a regular workspace on screen,
+  # the focused monitor's when it has one, which is where the spawn belongs.
+  if [[ ! $regular_id =~ ^[0-9]+$ ]] || [[ $regular_id -eq 0 ]]; then
+    regular_id=$(jq -r '((first(.[] | select(.focused and .activeWorkspace.id > 0)) // first(.[] | select(.activeWorkspace.id > 0)) // first(.[] | select(.focused)) // first(.[])) | .activeWorkspace.id // empty)' <<<"$monitors" 2>/dev/null) || regular_id=""
+  fi
+
+  while read -r stranded_address stranded_monitor stranded_pinned stranded_floating; do
+    [[ $stranded_address == 0x* ]] || continue
+    if [[ $stranded_pinned == "true" ]]; then
+      hyprctl dispatch "hl.dsp.window.pin({ window = \"address:$stranded_address\" })" >/dev/null 2>&1 || true
+    fi
+    if [[ $stranded_floating == "true" ]]; then
+      hyprctl dispatch "hl.dsp.window.float({ window = \"address:$stranded_address\", action = \"off\" })" >/dev/null 2>&1 || true
+    fi
+  done <<<"$stranded"
+
+  if [[ $showing -gt 0 ]]; then
+    hyprctl dispatch 'hl.dsp.workspace.toggle_special("qconsole")' >/dev/null 2>&1 || true
+  fi
+  if [[ $regular_id =~ ^[0-9]+$ && $regular_id -ne 0 ]]; then
+    launch_workspace=$regular_id
+    hyprctl dispatch "hl.dsp.focus({ workspace = \"$regular_id\" })" >/dev/null 2>&1 || true
+    # Focusing that workspace is a no-op when it is already the active one,
+    # as it is when the launcher on screen took focus from it, which leaves
+    # the hidden console's window focused and captures the spawn. Focus a
+    # window on it instead so the new terminal follows a window on screen.
+    regular_window=$(jq -r --argjson id "$regular_id" \
+      'first(.[] | select(.workspace.id == $id)) | .address // empty' <<<"$clients" 2>/dev/null) || regular_window=""
+    if [[ $regular_window == 0x* ]]; then
+      hyprctl dispatch "hl.dsp.focus({ window = \"address:$regular_window\" })" >/dev/null 2>&1 || true
+    fi
+  fi
+}
+
+unstrand_qconsole
+
+# A menu launch arrives with the launcher's own activation token in the
+# environment, bound to the workspace that held focus when the launcher was
+# clicked -- the hidden console, when its stranded window did. The terminal
+# presents that token as it starts and lands on the console however the
+# spawn below is pinned, so drop it: the pin, not the token, decides.
+if [[ -n $launch_workspace ]]; then
+  unset DESKTOP_STARTUP_ID
+fi
+
+# Pin the spawn itself to the workspace underneath a hidden console, the way
+# the console's own seed is pinned to the console, so the new terminal lands
+# there however focus moves while it starts. Falls back to the plain spawn
+# when Hyprland does not take the dispatch.
+exec_on_launch_workspace() {
+  local command="env -u DESKTOP_STARTUP_ID setsid omarchy-launch-app -p OOMPolicy=continue --"
+  local arg out
+  for arg in "$@"; do
+    command+=" $(printf '%q' "$arg")"
+  done
+  out=$(hyprctl dispatch "hl.dsp.exec_cmd($(jq -Rn --arg c "$command" '$c'), { workspace = \"$launch_workspace\" })" 2>/dev/null) || return 1
+  [[ $out == "ok" ]]
+}
+
+# The workspace pin above only sets where the spawn starts: a launcher that
+# closes while the terminal is starting can hand focus back to a window on
+# the hidden console, and a terminal that maps after that lands on the
+# special workspace anyway. Watch for the first window to map after the
+# spawn and put it on the workspace underneath if it landed on the console.
+settle_spawned_window() {
+  local tries=0 settled=0 found new_address new_workspace
+  while (( tries < 200 )); do
+    sleep 0.05
+    (( ++tries )) || true
+    found=$(hyprctl clients -j 2>/dev/null | jq -r --arg snap "$launch_snapshot" '
+      ($snap | split("\n")) as $known
+      | first(.[] | select(.address as $a | $known | index($a) | not))
+      | "\(.address // empty) \(.workspace.name // empty)"' 2>/dev/null) || found=""
+    read -r new_address new_workspace <<<"$found"
+    if [[ $new_address != 0x* ]]; then
+      settled=0
+      continue
+    fi
+    if [[ $new_workspace == "special:qconsole" ]]; then
+      settled=0
+      hyprctl dispatch "hl.dsp.window.move({ window = \"address:$new_address\", workspace = \"$launch_workspace\" })" >/dev/null 2>&1 || true
+      hyprctl dispatch "hl.dsp.focus({ window = \"address:$new_address\" })" >/dev/null 2>&1 || true
+      continue
+    fi
+    # A menu launch's activation token can land the window on the console
+    # after it first maps off it, so one sighting there is not the landing:
+    # only stop watching once it has stayed off the console for a while,
+    # long enough for a slow start to present its token.
+    (( ++settled )) || true
+    if (( settled >= 80 )); then
+      return 0
+    fi
+  done
+}
+
 if [[ -n $dir_override ]]; then
   cwd=$dir_override
 else
@@ -184,7 +348,25 @@ if (( can_fast_path )) && resolve_plain_terminal &&
   # OOMPolicy=continue keeps the terminal, shell, and coding agent alive when
   # the kernel cgroup OOM killer stops a single runaway child process; systemd
   # scopes otherwise default to OOMPolicy=stop and SIGTERM the whole scope.
+  if [[ -n $launch_workspace ]]; then
+    if exec_on_launch_workspace "$TERMINAL_EXEC" "${term_args[@]}"; then
+      settle_spawned_window
+    else
+      setsid omarchy-launch-app -p OOMPolicy=continue -- "$TERMINAL_EXEC" "${term_args[@]}" &
+      settle_spawned_window
+    fi
+    exit 0
+  fi
   exec setsid omarchy-launch-app -p OOMPolicy=continue -- "$TERMINAL_EXEC" "${term_args[@]}"
 else
+  if [[ -n $launch_workspace ]]; then
+    if exec_on_launch_workspace xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"; then
+      settle_spawned_window
+    else
+      setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}" &
+      settle_spawned_window
+    fi
+    exit 0
+  fi
   exec setsid omarchy-launch-app -p OOMPolicy=continue -- xdg-terminal-exec --dir="$cwd" "${fallback_args[@]}"
 fi

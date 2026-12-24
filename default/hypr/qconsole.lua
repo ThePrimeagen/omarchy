@@ -155,14 +155,192 @@ hl.on("monitor.focused", function()
   refit()
 end)
 
+-- A floated or pinned window left on a hidden console stays the active window
+-- and captures whatever is launched next, which lands on the hidden special
+-- workspace instead of the one on screen. Tile such windows back into the
+-- console as it hides and put focus on the workspace underneath, so the
+-- console is only ever hidden holding tiled windows.
+local function workspace_underneath(monitor)
+  -- The workspace actually on screen. When the console's own window holds
+  -- focus, as a closing launcher can hand it back, the active workspace and
+  -- the monitor's active workspace both report the console itself, hidden
+  -- or not, so they cannot be trusted to name what is underneath it. The
+  -- visible regular workspace can.
+  if hl.get_workspaces then
+    local visible = nil
+    for _, workspace in ipairs(hl.get_workspaces()) do
+      if workspace and not workspace.special and workspace.visible and workspace.id and workspace.id > 0 then
+        if monitor and workspace.monitor and workspace.monitor.name == monitor.name then
+          return workspace
+        end
+        visible = visible or workspace
+      end
+    end
+    if visible then
+      return visible
+    end
+  end
+
+  local active = hl.get_active_workspace and hl.get_active_workspace()
+  if active and not active.special and active.id and active.id > 0 then
+    return active
+  end
+
+  local mon = hl.get_active_monitor and hl.get_active_monitor()
+  active = mon and mon.active_workspace
+  if active and not active.special and active.id and active.id > 0 then
+    return active
+  end
+
+  return nil
+end
+
+local function settle_hidden()
+  local ws = hl.get_workspace(CONSOLE)
+  if not ws or ws.visible then
+    return
+  end
+
+  for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
+    if window.pinned then
+      hl.dispatch(hl.dsp.window.pin({ window = window }))
+    end
+    if window.floating then
+      hl.dispatch(hl.dsp.window.float({ action = "off", window = window }))
+    end
+  end
+
+  local active = workspace_underneath(ws.monitor)
+  if active then
+    -- Focusing the workspace underneath is a no-op when it is already the
+    -- active one, which leaves the hidden console's window focused, so focus
+    -- one of its windows instead to hand focus back on screen.
+    local windows = hl.get_workspace_windows(tostring(active.id))
+    local below = windows and windows[1]
+    if below and below.address then
+      hl.dispatch(hl.dsp.focus({ window = "address:" .. below.address }))
+    else
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(active.id) }))
+    end
+  end
+end
+
 -- Special workspaces open on the monitor they are toggled on, not on whichever
--- output last happened to be focused when the rule was written, so these two
--- take the monitor they are handed rather than looking one up.
+-- output last happened to be focused when the rule was written, so this takes
+-- the monitor it is handed rather than looking one up.
 hl.on("workspace.special_active", function(ws, mon)
-  if ws and ws.name == CONSOLE then
+  local console = hl.get_workspace(CONSOLE)
+  if (ws and ws.name == CONSOLE and not mon) or (console and not console.visible) then
+    -- Let the hide land first, the way pop.lua waits out a move.
+    hl.timer(settle_hidden, { timeout = 1, type = "oneshot" })
+  elseif ws and ws.name == CONSOLE then
     refit(mon)
   end
 end)
+
+-- Windows that opened since the console was last shown on screen. A resident
+-- is struck off the list when it takes focus while the console is showing, so
+-- what remains is a window that has never been seen at home on the console:
+-- one a launcher's activation token landed there, which taking focus there
+-- while the console stays hidden gives away. A window moved onto the console
+-- by hand is shown on it before it can be hidden again, and struck off then.
+local newcomers = {}
+
+-- Hiding the console is not the only way its window ends up active over a
+-- hidden workspace: a launcher closing can hand focus back to it afterwards,
+-- and a launch made then follows it off screen. Settle it again whenever it
+-- takes focus while hidden, so it is tiled back in and focus is put on the
+-- workspace underneath before anything spawned in the meantime maps. A
+-- newcomer that takes focus there was landed on the console by activating
+-- it, token landing included long after it first mapped elsewhere, so it is
+-- moved to the workspace underneath rather than merely unfocused there.
+hl.on("window.active", function(window)
+  local console = hl.get_workspace(CONSOLE)
+  if not (window and window.workspace and window.address and console) then
+    return
+  end
+  if console.visible then
+    newcomers[window.address] = nil
+  elseif window.workspace.name == CONSOLE then
+    settle_hidden()
+    if newcomers[window.address] then
+      local below = workspace_underneath(window.monitor or console.monitor)
+      if below then
+        newcomers[window.address] = nil
+        hl.dispatch(hl.dsp.window.move({ workspace = tostring(below.id), follow = true, window = "address:" .. window.address }))
+        hl.dispatch(hl.dsp.focus({ window = "address:" .. window.address }))
+      end
+    end
+  end
+end)
+
+-- A launch made while a console window holds focus opens on the console
+-- however it was launched, the menu's included, and no launcher-side pin
+-- survives the focus a closing launcher hands back while the app starts.
+-- Nothing legitimately opens onto a hidden console, so a window that does
+-- is moved to the workspace on screen instead. A window moved onto the
+-- console by hand is not an opening and is left where it was put.
+local function settle_opened(window)
+  if not (window and window.address) then
+    return
+  end
+
+  local address = window.address
+  newcomers[address] = true
+  local tries = 0
+  -- Let the landing settle first, the way pop.lua waits out a move, and keep
+  -- checking until the window is seen off the console: a launcher closing
+  -- while the window starts can hand focus back to the console after it
+  -- maps, and a move asked for before the landing completes may not take.
+  local function place()
+    tries = tries + 1
+
+    local console = hl.get_workspace(CONSOLE)
+    local opened = hl.get_window and hl.get_window("address:" .. address)
+    if not console or console.visible then
+      return
+    end
+    if not opened then
+      if tries < 40 then
+        hl.timer(place, { timeout = 50, type = "oneshot" })
+      end
+      return
+    end
+    if not opened.workspace then
+      if tries < 40 then
+        hl.timer(place, { timeout = 50, type = "oneshot" })
+      end
+      return
+    end
+    if opened.workspace.name ~= CONSOLE then
+      -- Its activation token can still land it on the console after a first
+      -- sighting off it, as a menu launch's does, so keep checking for a
+      -- while rather than settling on that first sighting. A window moved
+      -- onto the console by hand comes later than this grace.
+      if tries < 20 then
+        hl.timer(place, { timeout = 50, type = "oneshot" })
+      end
+      return
+    end
+
+    local below = workspace_underneath(opened.monitor or console.monitor)
+    if not below then
+      if tries < 40 then
+        hl.timer(place, { timeout = 50, type = "oneshot" })
+      end
+      return
+    end
+
+    hl.dispatch(hl.dsp.window.move({ workspace = tostring(below.id), follow = true, window = "address:" .. address }))
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. address }))
+
+    if tries < 40 then
+      hl.timer(place, { timeout = 50, type = "oneshot" })
+    end
+  end
+
+  hl.timer(place, { timeout = 1, type = "oneshot" })
+end
 
 hl.on("workspace.move_to_monitor", function(ws, mon)
   if ws and ws.name == CONSOLE then
@@ -189,8 +367,16 @@ local function recount()
   end
 end
 
-hl.on("window.open", recount)
-hl.on("window.destroy", recount)
+hl.on("window.open", function(window)
+  recount()
+  settle_opened(window)
+end)
+hl.on("window.destroy", function(window)
+  recount()
+  if window and window.address then
+    newcomers[window.address] = nil
+  end
+end)
 hl.on("window.move_to_workspace", recount)
 hl.on("window.update_rules", recount)
 
