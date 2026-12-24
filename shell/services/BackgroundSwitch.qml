@@ -63,7 +63,7 @@ Item {
   // omarchy-theme-bg-set's selection, with the intro it found for it.
   function switchTo(path, clipPath) {
     path = String(path || "").trim()
-    if (!path || !intro || !backgroundService) return "unavailable"
+    if (!path || !Util.isBackgroundPath(path) || !intro || !backgroundService) return "unavailable"
     if (busy) {
       queuedPath = path
     } else if (path !== backgroundService.currentBackground) {
