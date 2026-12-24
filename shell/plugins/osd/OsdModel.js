@@ -58,7 +58,7 @@ function stateForShow(iconName, rawMessage, rawValue, rawMax, rawProgressText, r
     value: value,
     message: String(rawMessage || (hasProgress ? (rawProgressText || number(percent) + "%") : "")),
     icon: iconFor(iconName, percent, hasProgress ? port : undefined),
-    duration: isNaN(parsedDuration) ? 1200 : Math.max(0, parsedDuration)
+    duration: isNaN(parsedDuration) || parsedDuration < 0 ? 1200 : parsedDuration
   }
 }
 
