@@ -32,9 +32,30 @@ require_github_user() {
   fi
 }
 
+valid_key() {
+  ssh-keygen -lf /dev/stdin <<<"$1" >/dev/null 2>&1
+}
+
+# Likewise checked while parsing: --key expects literal key text, so an empty
+# value, a key-file path, or garbage must be refused before setup installs
+# anything or prompts for sudo.
+require_key() {
+  if [[ -z $1 ]]; then
+    echo "omarchy-security-sshd: --key needs a public key." >&2
+    exit 2
+  fi
+  if [[ $1 == *$'\n'* ]] || ! valid_key "$1"; then
+    echo "omarchy-security-sshd: not a valid SSH public key: $1" >&2
+    exit 2
+  fi
+}
+
 while (( $# > 0 )); do
   case "$1" in
-  --key=*) KEY="${1#--key=}" ;;
+  --key=*)
+    KEY="${1#--key=}"
+    require_key "$KEY"
+    ;;
   --gh-keys=*)
     GITHUB_USER="${1#--gh-keys=}"
     require_github_user "$GITHUB_USER"
@@ -111,10 +132,6 @@ open_firewall() {
   echo "Opening the SSH port in the firewall (rate limited against brute force)..."
   sudo ufw limit 22/tcp comment "omarchy-sshd" >/dev/null
   sudo ufw reload >/dev/null
-}
-
-valid_key() {
-  ssh-keygen -lf /dev/stdin <<<"$1" >/dev/null 2>&1
 }
 
 authorize_key() {
