@@ -1627,6 +1627,7 @@ ShellRoot {
   // its manifest entry point and registered under its manifest id. Built-in
   // widgets use the same first-party manifest contract as third-party widgets.
   property var pluginWidgetComponents: ({})
+  property int pluginWidgetLoadRevision: 0
   property var _pendingWidgetRegistrations: ({})
   property bool _widgetRegistrationFlushQueued: false
 
@@ -1752,7 +1753,15 @@ ShellRoot {
           && ids.indexOf(rid) === -1)
         ids.push(rid)
     }
-    for (var i = 0; i < ids.length; i++) shell.barWidgetRegistry.unregister(ids[i])
+    for (var i = 0; i < ids.length; i++) {
+      // Destroying the component drops the engine's compiled unit for its
+      // URL, so the reload after this unload recompiles the file on disk
+      // instead of handing back the component from before the edit.
+      var tracked = pluginWidgetComponents[ids[i]]
+      if (tracked && tracked.component && typeof tracked.component.destroy === "function")
+        tracked.component.destroy()
+      shell.barWidgetRegistry.unregister(ids[i])
+    }
     pluginWidgetComponents = ({})
   }
 
@@ -1764,6 +1773,7 @@ ShellRoot {
   function localPluginLoaded(dirName) {
     var dir = String(shell.pluginRegistry.pluginsDir || "").replace(/\/+$/, "") + "/" + dirName
     var installed = shell.pluginRegistry.installedPlugins || ({})
+    if (installed[dirName]) return true
     for (var id in installed) {
       var source = String((installed[id] && installed[id].__sourceDir) || "").replace(/\/+$/, "")
       if (source === dir) return true
@@ -1853,9 +1863,38 @@ ShellRoot {
     var token = { url: url, component: null }
     setPluginWidgetComponent(registryKey, token)
 
-    var comp = Qt.createComponent(url, Component.Asynchronous)
+    // A fresh load URL per attempt: reusing the plain URL after a reload
+    // can hand back the component compiled from the pre-edit file, whatever
+    // the cache is keyed by, so bust it by path segment and query alike and
+    // clear the cache when this Qt build allows it (the old component was
+    // already destroyed on unload). The token and every URL comparison keep
+    // using the plain entry-point URL.
+    if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
+    shell.pluginWidgetLoadRevision++
+    var loadUrl = url.replace(/\/([^\/]*)$/, "/./$1") + "?omarchyReload=" + shell.pluginWidgetLoadRevision
+    var comp = Qt.createComponent(loadUrl, Component.Asynchronous)
     function finalize() {
       if (comp.status === Component.Loading) return
+      if (comp.status === Component.Error && loadUrl !== url) {
+        // The cache-busting URL did not load (e.g. this Qt build will not
+        // take a query on a local file URL); retry the plain URL once.
+        var retryStale = pluginWidgetComponents[registryKey] !== token || shell.pluginReloading
+        comp.destroy()
+        if (retryStale) {
+          if (pluginWidgetComponents[registryKey] === token)
+            shell.setPluginWidgetComponent(registryKey, null)
+          return
+        }
+        loadUrl = url
+        if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
+        comp = Qt.createComponent(loadUrl, Component.Asynchronous)
+        if (comp.status === Component.Loading) {
+          comp.statusChanged.connect(finalize)
+        } else {
+          finalize()
+        }
+        return
+      }
       var currentManifest = shell.pluginRegistry.installedPlugins[registryKey]
       var stillWidget = currentManifest
         && Array.isArray(currentManifest.kinds)

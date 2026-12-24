@@ -740,32 +740,70 @@ QtObject {
     localPluginWatcher.running = false
   }
 
+  // The recursive watch covers only plugin directories that exist when it
+  // starts, so a folder moved or created in plugins/ afterwards would never
+  // report edits inside it. The watcher therefore runs under a bash loop
+  // that also holds a one-shot watch on plugins/ itself: a top-level
+  // create/delete/move ends either watch, the loop restarts both, and the
+  // new recursive watch covers the directory that just appeared. Restarting
+  // from inside the loop keeps this Process running for the shell's whole
+  // life, so relaunching a stopped Process never has to be relied on.
   property Process localPluginWatcher: Process {
     command: [
-      "inotifywait",
-      "-m",
-      "-r",
-      "-q",
-      "-e",
-      "close_write,create,delete,move",
-      "--format",
-      "%w%f",
-      registry.pluginsDir
+      "setpriv", "--pdeathsig", "TERM", "bash", "-c",
+      "trap 'kill $rec $top 2>/dev/null; exit 0' TERM INT; "
+        + "while true; do "
+        + "s=$SECONDS; "
+        + "inotifywait -m -r -q -e close_write,create,delete,move --format '%w%f' \"$1\" & rec=$!; "
+        + "inotifywait -q -e create,delete,move --format '%w%f' \"$1\" & top=$!; "
+        + "wait -n 2>/dev/null; "
+        + "kill $rec $top 2>/dev/null; wait $rec $top 2>/dev/null; "
+        + "(( SECONDS - s < 1 )) && sleep 1; "
+        + "done",
+      "plugin-watcher", registry.pluginsDir
     ]
     stdout: SplitParser {
       onRead: function(path) {
         var pluginId = registry.localPluginIdForPath(path)
-        if (pluginId) registry.localPluginChanged(pluginId)
+        if (pluginId) registry.emitLocalPluginChanged(pluginId)
       }
     }
     onExited: {
-      if (!registry.destroying) localPluginWatcherRestart.restart()
+      if (!registry.destroying)
+        localPluginWatcherRestart.restart()
     }
   }
 
   property Timer localPluginWatcherRestart: Timer {
     interval: 1000
-    onTriggered: localPluginWatcher.running = true
+    onTriggered: {
+      if (!registry.destroying) registry.localPluginWatcher.running = true
+    }
+  }
+
+  // Safety net for edits the recursive watcher never saw: a directory
+  // created after the watcher started (or an edit made while it was
+  // restarting) produces no event, so nothing would reload it. Poll file
+  // stamps instead and report any change the watcher has not already
+  // reported, so a missed edit still reloads within a poll interval.
+  property var pluginFileStamps: ({})
+  property bool pluginPollPrimed: false
+  property var localPluginEmitAt: ({})
+
+  property Process pluginPollProcess: Process {
+    onExited: if (!registry.destroying)
+      registry.parsePluginPollOutput(pollStdout.text || "")
+    stdout: StdioCollector {
+      id: pollStdout
+      waitForEnd: true
+    }
+  }
+
+  property Timer pluginPollTimer: Timer {
+    interval: 1000
+    repeat: true
+    running: true
+    onTriggered: registry.startPluginPoll()
   }
 
   property Timer deferredWatcherFallback: Timer {
@@ -783,6 +821,80 @@ QtObject {
     watcherStarted = true
     deferredWatcherFallback.stop()
     ensureUserDir()
+  }
+
+  function emitLocalPluginChanged(pluginId) {
+    localPluginEmitAt[pluginId] = Date.now()
+    localPluginChanged(pluginId)
+  }
+
+  function startPluginPoll() {
+    if (pluginPollProcess.running || destroying || !watcherStarted) return
+    pluginPollProcess.command = ["find", registry.pluginsDir, "-type", "f", "-printf", "%T@\t%p\n"]
+    pluginPollProcess.running = true
+  }
+
+  function parsePluginPollOutput(output) {
+    var seen = {}
+    var lines = String(output || "").split("\n")
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i]
+      if (!line) continue
+      var tab = line.indexOf("\t")
+      if (tab === -1) continue
+      seen[line.slice(tab + 1)] = line.slice(0, tab)
+    }
+
+    var previous = pluginFileStamps
+    var changedPaths = {}
+    if (pluginPollPrimed) {
+      for (var path in seen) {
+        if (previous[path] === seen[path]) continue
+        var pluginId = localPluginIdForPath(path)
+        if (!pluginId) continue
+        if (!changedPaths[pluginId]) changedPaths[pluginId] = {}
+        changedPaths[pluginId][path] = true
+      }
+      for (var oldPath in previous) {
+        if (oldPath in seen) continue
+        var oldPluginId = localPluginIdForPath(oldPath)
+        if (!oldPluginId) continue
+        if (!changedPaths[oldPluginId]) changedPaths[oldPluginId] = {}
+        changedPaths[oldPluginId][oldPath] = true
+      }
+    }
+
+    // Report every change the poll sees. Suppressing one the watcher just
+    // reported can starve it forever when watcher events keep refreshing
+    // the suppression timestamp, and a duplicate report is harmless: the
+    // shell debounces reloads behind its reload timer.
+    var emitted = {}
+    if (pluginPollPrimed) {
+      for (var changedId in changedPaths) {
+        emitted[changedId] = true
+        emitLocalPluginChanged(changedId)
+      }
+    }
+
+    var stamps = {}
+    for (var seenPath in seen) {
+      var seenPluginId = localPluginIdForPath(seenPath)
+      if (pluginPollPrimed && seenPluginId && changedPaths[seenPluginId]
+          && changedPaths[seenPluginId][seenPath] && !emitted[seenPluginId]) {
+        stamps[seenPath] = previous[seenPath]
+        continue
+      }
+      stamps[seenPath] = seen[seenPath]
+    }
+    for (var deletedPath in previous) {
+      if (deletedPath in seen) continue
+      var deletedPluginId = localPluginIdForPath(deletedPath)
+      if (deletedPluginId && changedPaths[deletedPluginId]
+          && changedPaths[deletedPluginId][deletedPath] && !emitted[deletedPluginId])
+        stamps[deletedPath] = previous[deletedPath]
+    }
+    pluginFileStamps = stamps
+    pluginPollPrimed = true
   }
 
   function rescan() {
@@ -812,6 +924,9 @@ QtObject {
     if (relative.indexOf("/.git/") !== -1 || relative.endsWith("/.git")) return ""
     // Bytecode a plugin's Python helper writes on import would otherwise reload it, restart the helper, and loop.
     if (/\/__pycache__(\/|$)/.test(relative)) return ""
+    // Compiled QML cache written next to a plugin's sources on load would
+    // likewise reload the plugin on every load, forever.
+    if (relative.endsWith(".qmlc")) return ""
 
     var slash = relative.indexOf("/")
     return slash === -1 ? relative : relative.slice(0, slash)
