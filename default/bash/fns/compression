@@ -1,3 +1,8 @@
 # Compression
-compress() { tar -czf "${1%/}.tar.gz" "${1%/}"; }
+compress() {
+  local path="${1:-}"
+  path="${path%/}"
+  [[ -z $path ]] && { echo "Usage: compress <file-or-directory>"; return 1; }
+  tar -czf "$path.tar.gz" "$path"
+}
 alias decompress="tar -xzf"
