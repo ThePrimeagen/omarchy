@@ -1,7 +1,37 @@
 local keyboard = require("default.hypr.keyboard")
 
-o.bind("SUPER + W", "Close window", hl.dsp.window.close())
-o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
+-- A pinned window stays visible on every workspace without taking focus there,
+-- so a targetless close misses it once its home workspace is left behind.
+local function close_window()
+  local active = hl.get_active_window()
+  local workspace = hl.get_active_workspace()
+  local stranded = active and workspace and active.workspace and workspace.id and active.workspace.id
+    and active.workspace.id ~= workspace.id and active.workspace.id >= 1
+
+  if not active or stranded then
+    local monitor = hl.get_active_monitor()
+    local pinned
+
+    for _, window in ipairs(hl.get_windows()) do
+      local on_monitor = not monitor or not window.monitor
+        or (monitor.id ~= nil and window.monitor.id == monitor.id)
+        or (monitor.name ~= nil and window.monitor.name == monitor.name)
+      if window.pinned and window.address and on_monitor then
+        pinned = window
+      end
+    end
+
+    if pinned then
+      hl.dispatch(hl.dsp.window.close({ window = "address:" .. pinned.address }))
+      return
+    end
+  end
+
+  hl.dispatch(hl.dsp.window.close())
+end
+
+o.bind("SUPER + W", "Close window", close_window)
+o.bind("SUPER + Q", "Close window", close_window)
 o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-close-all")
 
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))

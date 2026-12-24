@@ -156,8 +156,49 @@ else
   fi
 
   float_lua="hl.dsp.window.float({ window = \"$window\", action = \"on\" })"
-  resize_lua="hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })"
-  if [[ -n $x && -n $y ]]; then
+  target_width=$width
+  target_height=$height
+  target_x=""
+  target_y=""
+
+  # A display smaller than the popped size would centre the window partly
+  # off-screen, above the work area its prompt has to sit in.
+  if current_rect=$(monitor_rect "$monitor_id") && [[ -n $current_rect ]]; then
+    read -r cur_x cur_y cur_w cur_h res_l res_t res_r res_b <<<"$current_rect"
+    area_x=$((cur_x + res_l))
+    area_y=$((cur_y + res_t))
+    area_w=$((cur_w - res_l - res_r))
+    area_h=$((cur_h - res_t - res_b))
+
+    if (( area_w > 0 )); then
+      (( target_width > area_w )) && target_width=$area_w
+      if [[ -n $x && -n $y ]]; then
+        target_x=$x
+      else
+        target_x=$((area_x + (area_w - target_width) / 2))
+      fi
+      max_x=$((area_x + area_w - target_width))
+      (( target_x < area_x )) && target_x=$area_x
+      (( target_x > max_x )) && target_x=$max_x
+    fi
+
+    if (( area_h > 0 )); then
+      (( target_height > area_h )) && target_height=$area_h
+      if [[ -n $x && -n $y ]]; then
+        target_y=$y
+      else
+        target_y=$((area_y + (area_h - target_height) / 2))
+      fi
+      max_y=$((area_y + area_h - target_height))
+      (( target_y < area_y )) && target_y=$area_y
+      (( target_y > max_y )) && target_y=$max_y
+    fi
+  fi
+
+  resize_lua="hl.dsp.window.resize({ window = \"$window\", x = $target_width, y = $target_height })"
+  if [[ -n $target_x && -n $target_y ]]; then
+    move_lua="hl.dsp.window.move({ window = \"$window\", x = $target_x, y = $target_y })"
+  elif [[ -n $x && -n $y ]]; then
     move_lua="hl.dsp.window.move({ window = \"$window\", x = $x, y = $y })"
   else
     move_lua="hl.dsp.window.center({ window = \"$window\" })"
@@ -178,9 +219,11 @@ else
     if [[ $floating != "true" ]]; then
       hypr_dispatch "$float_lua" togglefloating "$window"
     fi
-    hypr_dispatch "$resize_lua" resizewindowpixel "exact $width $height,$window"
+    hypr_dispatch "$resize_lua" resizewindowpixel "exact $target_width $target_height,$window"
 
-    if [[ -n $x && -n $y ]]; then
+    if [[ -n $target_x && -n $target_y ]]; then
+      hypr_dispatch "$move_lua" movewindowpixel "exact $target_x $target_y,$window"
+    elif [[ -n $x && -n $y ]]; then
       hypr_dispatch "$move_lua" movewindowpixel "exact $x $y,$window"
     else
       hypr_dispatch "$move_lua" centerwindow "$window"

@@ -29,6 +29,38 @@ hl.on("window.move_to_workspace", function(window, workspace)
 
   local target = "address:" .. window.address
   hl.timer(function()
+    -- A window popped on a larger display can be bigger than this one's work
+    -- area, where centring would leave it hanging off the edge.
+    local monitor = workspace.monitor
+    local size = window.size
+    if monitor and monitor.width and monitor.height and monitor.scale and monitor.scale > 0
+      and size and size.x and size.y and hl.dsp.window.resize and hl.dsp.window.move then
+      local width = math.floor(monitor.width / monitor.scale + 0.5)
+      local height = math.floor(monitor.height / monitor.scale + 0.5)
+
+      if (monitor.transform or 0) % 2 == 1 then
+        width, height = height, width
+      end
+
+      local reserved = monitor.reserved or {}
+      local area_x = (monitor.x or 0) + (reserved.left or 0)
+      local area_y = (monitor.y or 0) + (reserved.top or 0)
+      local area_w = width - (reserved.left or 0) - (reserved.right or 0)
+      local area_h = height - (reserved.top or 0) - (reserved.bottom or 0)
+
+      if area_w > 0 and area_h > 0 then
+        local target_w = math.min(math.floor(size.x), area_w)
+        local target_h = math.min(math.floor(size.y), area_h)
+        hl.dispatch(hl.dsp.window.resize({ window = target, x = target_w, y = target_h }))
+        hl.dispatch(hl.dsp.window.move({
+          window = target,
+          x = area_x + math.floor((area_w - target_w) / 2),
+          y = area_y + math.floor((area_h - target_h) / 2),
+        }))
+        return
+      end
+    end
+
     hl.dispatch(hl.dsp.window.center({ window = target }))
   end, { timeout = 1, type = "oneshot" })
 end)
