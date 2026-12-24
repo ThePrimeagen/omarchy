@@ -524,7 +524,7 @@ local function titlebars()
         bar_app_icon = has_app_icon or nil,
         bar_buttons_alignment = "right",
         bar_part_of_window = true,
-        bar_precedence_over_border = true,
+        bar_precedence_over_border = false,
         bar_padding = 10,
         bar_button_padding = 8,
         button_rounding = 0,
