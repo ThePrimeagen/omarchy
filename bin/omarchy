@@ -1249,7 +1249,7 @@ show_prefix_help() {
 
   while IFS= read -r key; do
     [[ -n $key ]] || continue
-    if [[ ${COMMAND_USAGE[$key]} == "$prefix_with_space"* ]]; then
+    if [[ ${COMMAND_USAGE[$key]} == "$prefix_with_space"* || ${COMMAND_ROUTE[$key]} == "${prefix} "* || ${COMMAND_FALLBACK_ROUTE[$key]} == "${prefix} "* ]]; then
       append_command_rows rows "$key" "${COMMAND_ROUTE[$key]}"
     fi
   done < <(sorted_keys false)
@@ -1382,14 +1382,19 @@ dispatch_fast_or_help() {
     remaining=("${args[@]:DIRECT_RESOLVED_COUNT}")
     binary_path="$DIRECT_RESOLVED_PATH"
 
-    if (( ${#remaining[@]} == 1 || ${#remaining[@]} == 2 )) && [[ ${remaining[0]} != -* ]] &&
-      { (( ${#remaining[@]} == 1 )) || remaining_has_help_flag "${remaining[1]}"; } &&
+    if (( ${#remaining[@]} >= 1 )) && [[ ${remaining[0]} != -* ]] &&
       group_has_child_commands "${DIRECT_RESOLVED_BINARY#omarchy-}-${remaining[0]}"; then
       load_command_by_binary "$DIRECT_RESOLVED_BINARY"
       key="${BINARY_TO_KEY[$DIRECT_RESOLVED_BINARY]}"
       if [[ -n $key ]] && command_takes_only_flags "$key"; then
         load_commands
-        show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" && return 0
+        if (( ${#remaining[@]} == 1 )) || remaining_has_help_flag "${remaining[1]}"; then
+          show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" && return 0
+        elif [[ ${remaining[1]} != -* ]]; then
+          echo "Unknown ${remaining[0]} subcommand: ${remaining[1]}" >&2
+          show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}"
+          return 127
+        fi
       fi
     fi
 
@@ -1426,6 +1431,35 @@ dispatch_fast_or_help() {
           return 1
         fi
       fi
+    fi
+
+    if (( ${#remaining[@]} >= 1 )) && [[ ${remaining[0]} != -* ]] &&
+      group_has_child_commands "${DIRECT_RESOLVED_BINARY#omarchy-}-${remaining[0]}"; then
+      load_commands
+      if (( ${#remaining[@]} >= 2 )) && [[ ${remaining[1]} != -* ]]; then
+        echo "Unknown ${remaining[0]} subcommand: ${remaining[1]}" >&2
+        echo "Run 'omarchy $DIRECT_RESOLVED_ROUTE ${remaining[0]} --help' for the available ${remaining[0]} commands." >&2
+        if ! show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}" >&2; then
+          local -a child_files=()
+          local child_file=""
+          collect_command_files child_files "omarchy-${DIRECT_RESOLVED_BINARY#omarchy-}-${remaining[0]}-"
+          for child_file in "${child_files[@]}"; do
+            echo "  omarchy $DIRECT_RESOLVED_ROUTE ${remaining[0]} ${child_file##*${remaining[0]}-}" >&2
+          done
+        fi
+        return 127
+      fi
+      if show_prefix_help "$DIRECT_RESOLVED_ROUTE ${remaining[0]}"; then
+        return 0
+      fi
+      local -a child_files=()
+      local child_file=""
+      collect_command_files child_files "omarchy-${DIRECT_RESOLVED_BINARY#omarchy-}-${remaining[0]}-"
+      echo "$DIRECT_RESOLVED_ROUTE ${remaining[0]} commands:"
+      for child_file in "${child_files[@]}"; do
+        echo "  omarchy $DIRECT_RESOLVED_ROUTE ${remaining[0]} ${child_file##*${remaining[0]}-}"
+      done
+      return 0
     fi
 
     exec "$binary_path" "${remaining[@]}"
