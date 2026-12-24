@@ -1328,6 +1328,8 @@ Item {
       var name = String(event.name)
       if (name === "configreloaded" || name.indexOf("activelayout") !== -1)
         keybindingsRefreshTimer.restart()
+      else if (root.opened && name === "openwindow")
+        root.cancel()
     }
   }
 
