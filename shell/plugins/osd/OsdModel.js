@@ -33,7 +33,7 @@ function iconFor(name, percent, port) {
   if (n === "media-pause" || n === "player-pause") return "󰏤"
   if (n === "media-next" || n === "player-next") return "󰒭"
   if (n === "media-previous" || n === "player-previous") return "󰒮"
-  if (n.length > 0) return name
+  if ((n.length === 1 && n.charCodeAt(0) > 127) || (n.length === 2 && n.charCodeAt(0) >= 0xd800 && n.charCodeAt(0) <= 0xdbff && n.charCodeAt(1) >= 0xdc00 && n.charCodeAt(1) <= 0xdfff)) return name
   if (percent <= 0) return ""
   if (percent <= 33) return ""
   if (percent <= 66) return ""
