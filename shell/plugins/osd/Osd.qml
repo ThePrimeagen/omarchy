@@ -74,7 +74,12 @@ Item {
   function open(payloadJson) {
     try {
       var p = JSON.parse(payloadJson || "{}")
-      show(p.icon || "", p.message || "", p.value === undefined ? "" : String(p.value), p.max === undefined ? "100" : String(p.max), p.progressText || "", p.duration === undefined ? "1200" : String(p.duration), p.audioSink)
+      var value = p.value === undefined ? "" : String(p.value)
+      var max = p.max === undefined ? "100" : String(p.max)
+      var duration = p.duration === undefined ? "1200" : String(p.duration)
+      if ((value !== "" && !/^-?\d+$/.test(value)) || (max !== "" && !/^-?\d+$/.test(max)) || (duration !== "" && !/^\d+$/.test(duration)))
+        throw new Error("invalid numeric field")
+      show(p.icon || "", p.message || "", value, max, p.progressText || "", duration, p.audioSink)
       return true
     } catch (e) {
       return false

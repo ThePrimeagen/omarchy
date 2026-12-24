@@ -151,7 +151,7 @@ elif (( ipc_status != 0 )); then
 fi
 
 case $output in
-  "Target not found." | "Function not found." | "Too few arguments provided"* | "Too many arguments provided"*)
+  "Target not found." | "Function not found." | "Too few arguments provided"* | "Too many arguments provided"* | "invalid payload:"*)
     fail "$output"
     ;;
   # A starting shell answers on stdout and exits 0, so a ping reads it as up
