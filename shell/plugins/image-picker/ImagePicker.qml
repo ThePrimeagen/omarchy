@@ -828,6 +828,16 @@ Item {
       onClicked: root.cancel()
     }
 
+    MouseArea {
+      anchors.left: parent.left
+      anchors.right: parent.right
+      y: card.y + carousel.y
+      height: carousel.height
+      enabled: root.scrubAnchor !== null && root.matchingImageIndices.indexOf(root.selectedIndex) !== root.scrubAnchor.anchorPos
+      cursorShape: Qt.PointingHandCursor
+      onClicked: root.applySelected()
+    }
+
     // Count presented frames while the card pre-renders below; two frames
     // prove its masked layers uploaded on this fresh surface.
     FrameAnimation {
@@ -1033,7 +1043,14 @@ Item {
                 anchors.fill: parent
                 enabled: root.layoutSettled
                 cursorShape: Qt.PointingHandCursor
-                onClicked: item.selected ? root.applySelected() : root.select(item.imageIndex)
+                onClicked: {
+                  if (item.selected) {
+                    root.applySelected()
+                  } else {
+                    root.disarmPointer()
+                    root.select(item.imageIndex)
+                  }
+                }
               }
             }
           }
@@ -1081,13 +1098,6 @@ Item {
       anchors.right: parent.right
       y: card.y + carousel.y
       height: carousel.height
-
-      MouseArea {
-        anchors.fill: parent
-        enabled: root.scrubAnchor !== null
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.applySelected()
-      }
 
       HoverHandler {
         enabled: root.opened && root.layoutSettled && !root.deleteConfirmOpen && root.imageArray.length > 0
