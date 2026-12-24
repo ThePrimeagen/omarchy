@@ -149,8 +149,19 @@ resolve_theme_mode() {
   fi
 }
 
+valid_color_value() {
+  local value="$1"
+
+  [[ $value =~ ^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$ ]] && return 0
+  [[ $value =~ ^0x[0-9A-Fa-f]{8}$ ]] && return 0
+  [[ $value =~ ^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$ ]] && return 0
+  [[ $value =~ ^[Rr][Gg][Bb][Aa]?\([[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\)$ ]] && return 0
+  return 1
+}
+
 parse_colors_file() {
-  local key value
+  local key value token valid_value
+  local -a tokens
 
   [[ -f $COLORS_FILE ]] || return 0
 
@@ -179,6 +190,32 @@ parse_colors_file() {
     if [[ ! $value =~ ^[abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#(),._+/%\ -]*$ ]]; then
       printf 'omarchy-theme-color: skipping %s: unsupported characters in value\n' "$key" >&2
       continue
+    fi
+
+    if [[ $key == "mode" || $key == "theme_type" ]]; then
+      if [[ -n $value && $value != "light" && $value != "dark" ]]; then
+        printf 'omarchy-theme-color: skipping %s: invalid mode value\n' "$key" >&2
+        continue
+      fi
+    elif [[ -n $value ]]; then
+      valid_value=1
+      if [[ $value == *" "* ]] && ! valid_color_value "$value"; then
+        read -ra tokens <<<"$value"
+        for token in "${tokens[@]}"; do
+          if [[ $token =~ ^-?[0-9]+([.][0-9]+)?deg$ ]] || valid_color_value "$token" || [[ $token =~ ^[A-Za-z0-9_-]+$ ]]; then
+            continue
+          fi
+          valid_value=0
+          break
+        done
+      else
+        valid_color_value "$value" || valid_value=0
+      fi
+
+      if (( valid_value == 0 )); then
+        printf 'omarchy-theme-color: skipping %s: invalid color value\n' "$key" >&2
+        continue
+      fi
     fi
 
     THEME_COLORS[$key]="$value"

@@ -65,6 +65,16 @@ resolve_gradient_color() {
   fi
 }
 
+valid_gradient_color() {
+  local color="$1"
+
+  [[ $color =~ ^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$ ]] && return 0
+  [[ $color =~ ^0x[0-9A-Fa-f]{8}$ ]] && return 0
+  [[ $color =~ ^[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)$ ]] && return 0
+  [[ $color =~ ^[Rr][Gg][Bb][Aa]?\([0-9]+,[0-9]+,[0-9]+(,[0-9.]+)?\)$ ]] && return 0
+  return 1
+}
+
 parse_gradient() {
   local spec="$1"
   local part
@@ -72,6 +82,7 @@ parse_gradient() {
 
   GRADIENT_COLORS=()
   GRADIENT_ANGLE=""
+  GRADIENT_INVALID=false
 
   read -ra parts <<<"$spec"
   for part in "${parts[@]}"; do
@@ -81,9 +92,34 @@ parse_gradient() {
       GRADIENT_ANGLE="${part%deg}"
     else
       resolve_gradient_color "$part"
+      valid_gradient_color "$REPLY" || GRADIENT_INVALID=true
       GRADIENT_COLORS+=("$REPLY")
     fi
   done
+}
+
+resolve_gradient() {
+  local ref="$1"
+  local fallback="${2:-}"
+  local spec fallback_spec
+
+  resolve_theme_ref "$ref" "$fallback"
+  spec="$REPLY"
+  parse_gradient "$spec"
+  GRADIENT_SPEC="$spec"
+
+  [[ $GRADIENT_INVALID == "true" && -n $fallback ]] || return
+
+  resolve_theme_ref "$fallback" ""
+  fallback_spec="$REPLY"
+  [[ $fallback_spec == "$spec" ]] && return
+
+  parse_gradient "$fallback_spec"
+  if [[ $GRADIENT_INVALID == "true" ]]; then
+    parse_gradient "$spec"
+  else
+    GRADIENT_SPEC="$fallback_spec"
+  fi
 }
 
 color_to_shell_hex() {
@@ -112,14 +148,12 @@ color_to_shell_hex() {
 }
 
 hypr_gradient_value() {
-  local spec index value
+  local index value
 
-  resolve_theme_ref "$1" "${2:-}"
-  spec="$REPLY"
-  parse_gradient "$spec"
+  resolve_gradient "$1" "${2:-}"
 
   if (( ${#GRADIENT_COLORS[@]} == 0 )); then
-    REPLY="\"$spec\""
+    REPLY="\"$GRADIENT_SPEC\""
   elif (( ${#GRADIENT_COLORS[@]} == 1 )); then
     REPLY="\"${GRADIENT_COLORS[0]}\""
   else
@@ -135,28 +169,22 @@ hypr_gradient_value() {
 }
 
 gradient_start_value() {
-  local spec
-
-  resolve_theme_ref "$1" "${2:-}"
-  spec="$REPLY"
-  parse_gradient "$spec"
+  resolve_gradient "$1" "${2:-}"
 
   if (( ${#GRADIENT_COLORS[@]} == 0 )); then
-    color_to_shell_hex "$spec"
+    color_to_shell_hex "$GRADIENT_SPEC"
   else
     color_to_shell_hex "${GRADIENT_COLORS[0]}"
   fi
 }
 
 shell_gradient_value() {
-  local spec index value=""
+  local index value=""
 
-  resolve_theme_ref "$1" "${2:-}"
-  spec="$REPLY"
-  parse_gradient "$spec"
+  resolve_gradient "$1" "${2:-}"
 
   if (( ${#GRADIENT_COLORS[@]} == 0 )); then
-    REPLY="$spec"
+    REPLY="$GRADIENT_SPEC"
     return
   fi
 

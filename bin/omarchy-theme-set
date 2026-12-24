@@ -441,6 +441,23 @@ if [[ ! -f $NEXT_THEME_PATH/colors.toml && -f $NEXT_THEME_PATH/alacritty.toml ]]
   omarchy-theme-colors-from-alacritty "$NEXT_THEME_PATH"
 fi
 
+# A theme without valid foreground, background and accent colors cannot be
+# rendered or retinted, so it is not swapped in over the current theme.
+if [[ -f $NEXT_THEME_PATH/colors.toml ]]; then
+  declare -A THEME_GATE_COLORS=()
+  while IFS=$'\t' read -r gate_key gate_value; do
+    THEME_GATE_COLORS[$gate_key]="$gate_value"
+  done < <(omarchy-theme-color --file "$NEXT_THEME_PATH/colors.toml" --all 2>/dev/null)
+
+  for gate_key in foreground background accent; do
+    gate_value="${THEME_GATE_COLORS[$gate_key]:-}"
+    if [[ ! $gate_value =~ ^(#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?|0x[0-9A-Fa-f]{8}|[Rr][Gg][Bb][Aa]?\([0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\)|[Rr][Gg][Bb][Aa]?\([[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*,[[:space:]]*[0-9]+[[:space:]]*(,[[:space:]]*[0-9.]+[[:space:]]*)?\))$ ]]; then
+      echo "Theme '$THEME_NAME' has no valid $gate_key color; not applying it" >&2
+      exit 1
+    fi
+  done
+fi
+
 # A theme with no backgrounds, its own or the user's, gets one drawn from its colors.
 if [[ -z $(find -L "$NEXT_THEME_PATH/backgrounds" "$HOME/.config/omarchy/backgrounds/$THEME_NAME" -maxdepth 1 -type f \
   \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.gif' -o -iname '*.bmp' -o -iname '*.webp' \
