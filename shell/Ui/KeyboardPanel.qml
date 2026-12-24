@@ -160,6 +160,11 @@ PanelWindow {
 
   onBackingWindowVisibleChanged: beginFocusPrime()
 
+  // A panel the keyboard has left behind -- a workspace switch, another app
+  // taking focus -- is stranded: still mapped, but no key reaches it, Escape
+  // included. Follow the focus out, unless yielding to a window of its own.
+  onActiveChanged: if (open && focusPrimed && !yielding && !active) close()
+
   // Full-screen layer-shell. The visible card is positioned inside via
   // `cardOrigin`. The `mask` below makes the bar area click-through (so
   // the user can click another bar icon while the panel is open and the
