@@ -235,8 +235,11 @@ fit_window() {
   # Ask fastfetch how tall its layout came out rather than predicting it from the
   # logo and the module column: once the logo is the taller of the two, fastfetch
   # writes a row more than that arithmetic expects, and a window sized by it
-  # scrolls the top padding away.
-  measure_layout || return 1
+  # scrolls the top padding away. Only that height is needed here: the landmark
+  # search behind it is the sheen's, and a logo fastfetch rewrites ($1-$9 colour
+  # placeholders, $$ collapsed) is not in the render verbatim — that must not
+  # stop the window being fitted.
+  measure_layout || (( LAYOUT_ROWS > 0 )) || return 1
 
   # Mirror the logo block in the fastfetch config: 2 columns of padding left of
   # the logo, 6 between logo and modules. Then 2 columns of right padding to
@@ -284,7 +287,7 @@ fit_window() {
 # glint has to hand every cell back in the colour it arrived in — assume it, and
 # a logo fastfetch colours differently comes out of the first glint a new one.
 measure_layout() {
-  [[ -n ${LAYOUT_ROWS:-} ]] && return 0
+  [[ -n ${LAYOUT_ROWS:-} && -n ${LOGO_ROW:-} ]] && return 0
 
   local rendered plain needle offset found row
 
@@ -298,6 +301,8 @@ measure_layout() {
     rendered=${rendered%X}
   fi
   LAYOUT_ROWS=$(printf '%s' "$rendered" | wc -l)
+  LOGO_ROW=""
+  LOGO_COLUMN=""
   (( LAYOUT_ROWS > 0 )) || return 1
 
   # Find the logo in what fastfetch drew rather than working it out from the
@@ -315,7 +320,11 @@ measure_layout() {
   [[ -n $found ]] || return 1
   read -r LOGO_ROW LOGO_COLUMN <<<"$found"
   LOGO_ROW=$(( LOGO_ROW - offset ))
-  (( LOGO_ROW >= 1 && LOGO_COLUMN >= 1 )) || return 1
+  if ! (( LOGO_ROW >= 1 && LOGO_COLUMN >= 1 )); then
+    LOGO_ROW=""
+    LOGO_COLUMN=""
+    return 1
+  fi
 
   # Whatever fastfetch set before that row is what the sheen has to give back.
   row=$(printf '%s' "$rendered" | sed -n "$(( LOGO_ROW + offset ))p")
