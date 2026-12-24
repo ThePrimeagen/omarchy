@@ -137,7 +137,7 @@ fi
 
 mkdir -p "$PLUGINS_DIR"
 
-stage="$PLUGINS_DIR/.add.tmp.$$"
+stage="$HOME/.config/omarchy/.add.tmp.$$"
 rm -rf "$stage"
 if ! git clone -- "$url" "$stage"; then
   rm -rf "$stage"

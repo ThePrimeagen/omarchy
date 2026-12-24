@@ -134,7 +134,7 @@ target_dir="$PLUGINS_DIR/$new_id"
 [[ ! -e $target_dir && ! -L $target_dir ]] || fail "$target_dir already exists"
 
 mkdir -p "$PLUGINS_DIR"
-stage=$(mktemp -d "$PLUGINS_DIR/.clone.XXXXXX")
+stage=$(mktemp -d "$HOME/.config/omarchy/.clone.XXXXXX")
 clone_complete=0
 cleanup() {
   [[ -d ${stage:-} ]] && rm -rf "$stage"

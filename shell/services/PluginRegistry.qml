@@ -715,7 +715,7 @@ QtObject {
   property Process watcherReaper: Process {
     onExited: {
       if (registry.destroying) return
-      localPluginWatcher.running = true
+      registry.localPluginWatcher.running = true
       registry.rescan()
     }
   }
@@ -736,8 +736,9 @@ QtObject {
   // stops that never run this (a killed or crashed shell).
   Component.onDestruction: {
     destroying = true
-    localPluginWatcherRestart.stop()
-    localPluginWatcher.running = false
+    registry.localPluginWatcherRestart.stop()
+    registry.localPluginWatcherArrival.stop()
+    registry.localPluginWatcher.running = false
   }
 
   property Process localPluginWatcher: Process {
@@ -749,23 +750,41 @@ QtObject {
       "-e",
       "close_write,create,delete,move",
       "--format",
-      "%w%f",
+      "%w|%e|%f",
       registry.pluginsDir
     ]
     stdout: SplitParser {
-      onRead: function(path) {
+      onRead: function(line) {
+        var fields = String(line).split("|")
+        if (fields.length < 3) return
+        var watched = fields[0]
+        var path = watched + (watched.endsWith("/") ? "" : "/") + fields.slice(2).join("|")
         var pluginId = registry.localPluginIdForPath(path)
         if (pluginId) registry.localPluginChanged(pluginId)
+        var events = fields[1]
+        if (events.indexOf("ISDIR") !== -1
+            && (events.indexOf("CREATE") !== -1 || events.indexOf("MOVED_TO") !== -1))
+          registry.localPluginWatcherArrival.restart()
       }
     }
     onExited: {
-      if (!registry.destroying) localPluginWatcherRestart.restart()
+      if (!registry.destroying) registry.localPluginWatcherRestart.restart()
     }
   }
 
   property Timer localPluginWatcherRestart: Timer {
     interval: 1000
-    onTriggered: localPluginWatcher.running = true
+    onTriggered: registry.localPluginWatcher.running = true
+  }
+
+  property Timer localPluginWatcherArrival: Timer {
+    interval: 200
+    onTriggered: {
+      if (!registry.destroying && registry.localPluginWatcher.running) {
+        registry.localPluginWatcher.running = false
+        registry.localPluginWatcherRestart.restart()
+      }
+    }
   }
 
   property Timer deferredWatcherFallback: Timer {
