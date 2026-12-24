@@ -392,7 +392,7 @@ Item {
     } else {
       // Any other action ends the skip: a pause would leave it waiting on a player to play.
       pendingTrackOsd = null
-      Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
+      if (handled) Qt.callLater(function() { root.showOsd(actionLabel, iconName, player) })
     }
     return handled
   }
