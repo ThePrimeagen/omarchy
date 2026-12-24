@@ -81,6 +81,19 @@ local function alone()
   return tiled <= 1
 end
 
+-- A maximized window fills its workspace, so the panel gaps have to give way
+-- to it: left in place, they would shrink it into the panel it is meant to
+-- leave behind. Only tiled windows count, for the same reason alone() counts
+-- only tiled ones.
+local function maximized()
+  for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
+    if not window.floating and (window.fullscreen or 0) ~= 0 then
+      return true
+    end
+  end
+  return false
+end
+
 -- Sizing the console with a window rule would freeze it at whatever the screen
 -- measured when it first opened, because Hyprland resolves those expressions
 -- once, as the window maps. Rescaling the monitor afterwards would leave a
@@ -108,6 +121,10 @@ local function fit(monitor)
   local reserved = monitor.reserved
   height = height / monitor.scale - reserved.top - reserved.bottom
   width = width / monitor.scale - reserved.left - reserved.right
+
+  if maximized() then
+    return cover(0, 0)
+  end
 
   local tall = math.floor(height * share)
   local wide = width
@@ -172,7 +189,8 @@ end)
 
 -- The panel is only centered while the console holds one tiled window, so the
 -- count has to be rechecked as apps come and go: opened and closed, moved on or
--- off (Super+Shift+Grave, Super+Shift+1), and floated or tiled (Super+T, Super+O).
+-- off (Super+Shift+Grave, Super+Shift+1), floated or tiled (Super+T, Super+O),
+-- and maximized or restored (Super+Alt+F).
 -- window.close is left out, since it still counts the window on its way out and
 -- window.destroy follows it anyway. Measured on Hyprland 0.56.2, a move is
 -- trailed by several window.update_rules, as is a float toggle, and the last of
@@ -193,6 +211,7 @@ hl.on("window.open", recount)
 hl.on("window.destroy", recount)
 hl.on("window.move_to_workspace", recount)
 hl.on("window.update_rules", recount)
+hl.on("window.fullscreen", recount)
 
 -- The direction names the edge the offset is measured from, not where the
 -- workspace goes: "slide top" drops it down into view, and "slide bottom"
