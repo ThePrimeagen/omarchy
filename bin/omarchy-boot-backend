@@ -26,6 +26,11 @@ has_limine() {
   fi
 }
 
+if (( $# > 1 )) || [[ $# == 1 && ${1:-} != "--managed" ]]; then
+  echo "Usage: omarchy boot backend [--managed]" >&2
+  exit 1
+fi
+
 case $phase in
 active)
   echo systemd-boot
