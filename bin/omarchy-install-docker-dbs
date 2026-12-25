@@ -4,6 +4,13 @@
 
 options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  echo "Usage: omarchy-install-docker-dbs [databases...]"
+  echo "Install one of the supported databases in a Docker container with the suitable development options."
+  echo "Databases: $(printf "%s " "${options[@]}")"
+  exit 0
+fi
+
 if (( $# == 0 )); then
   choices=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
 else

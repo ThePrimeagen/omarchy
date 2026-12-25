@@ -7,6 +7,12 @@
 
 set -e
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  echo "Usage: omarchy-install-gaming-gpu-lib32 [packages...]"
+  echo "Install lib32 graphics drivers (Vulkan + NVIDIA) for any detected GPUs."
+  exit 0
+fi
+
 # A game launcher names its packages here, to go in with the drivers in one
 # transaction, so pacman never picks a provider for another vendor's GPU.
 #
