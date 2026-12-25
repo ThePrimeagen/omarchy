@@ -15,8 +15,8 @@ mkdir -p "$state" "$commands" "$home/.local/state/omarchy/theme-backgrounds"
 for theme in alpha beta; do
   mkdir -p "$themes/$theme/backgrounds/intros"
   cp "$ROOT/themes/tokyo-night/colors.toml" "$themes/$theme/colors.toml"
-  printf 'still\n' >"$themes/$theme/backgrounds/1-sky.webp"
-  printf 'still\n' >"$themes/$theme/backgrounds/2-road.webp"
+  magick -size 1x1 xc:black "$themes/$theme/backgrounds/1-sky.webp"
+  magick -size 1x1 xc:black "$themes/$theme/backgrounds/2-road.webp"
   printf 'intro\n' >"$themes/$theme/backgrounds/intros/2-road.mp4"
 done
 cp -r "$themes/alpha" "$state/theme"
