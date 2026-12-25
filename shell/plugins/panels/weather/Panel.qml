@@ -579,7 +579,7 @@ Panel {
       property alias locationField: locationField
       implicitHeight: weatherColumn.implicitHeight
       anchors.fill: parent
-      blocked: root.editingLocation
+      blocked: locationField.activeFocus
       onReturnRequested: root.startEditingLocation()
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
@@ -704,7 +704,7 @@ Panel {
 
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
-                root.cancelEditingLocation()
+                root.close()
                 event.accepted = true
               } else if (event.key === Qt.Key_Down) {
                 if (root.suggestionIndex < root.locationSuggestions.length - 1) root.suggestionIndex++
