@@ -287,6 +287,9 @@ measure_layout() {
   [[ -n ${LAYOUT_ROWS:-} ]] && return 0
 
   local rendered plain needle offset found row
+  LOGO_ROW=""
+  LOGO_COLUMN=""
+  LOGO_COLOR=""
 
   # --pipe false because fastfetch drops its colours when it is not writing to a
   # terminal, and it is writing to this substitution. Reuse the already-captured
@@ -305,17 +308,19 @@ measure_layout() {
   # /etc, which a checkout does not replace, so the two can disagree — and a logo
   # measured two rows above where it was drawn is a logo the sheen moves. Not
   # finding it at all is the same answer as finding it somewhere unexpected:
-  # whatever is on screen is not the text in the file, so leave it alone.
-  IFS=$'\t' read -r offset needle < <(logo_landmark) || return 1
-  [[ -n $needle ]] || return 1
+  # whatever is on screen is not the text in the file, so leave it alone. The
+  # height above is already measured, though, and fitting the window needs
+  # only that, so a logo with no location still fits and just stays still.
+  IFS=$'\t' read -r offset needle < <(logo_landmark) || return 0
+  [[ -n $needle ]] || return 0
 
   plain=$(printf '%s' "$rendered" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g')
   found=$(printf '%s' "$plain" | LC_ALL=C.UTF-8 awk -v needle="$needle" \
     'index($0, needle) { print NR, index($0, needle); exit }')
-  [[ -n $found ]] || return 1
+  [[ -n $found ]] || return 0
   read -r LOGO_ROW LOGO_COLUMN <<<"$found"
   LOGO_ROW=$(( LOGO_ROW - offset ))
-  (( LOGO_ROW >= 1 && LOGO_COLUMN >= 1 )) || return 1
+  (( LOGO_ROW >= 1 && LOGO_COLUMN >= 1 )) || { LOGO_ROW=""; LOGO_COLUMN=""; return 0; }
 
   # Whatever fastfetch set before that row is what the sheen has to give back.
   row=$(printf '%s' "$rendered" | sed -n "$(( LOGO_ROW + offset ))p")
@@ -353,6 +358,7 @@ build_sheen() {
   [[ -n ${NO_COLOR:-} ]] && return 1
 
   measure_layout || return 1
+  [[ -n ${LOGO_ROW:-} ]] || return 1
 
   # The layout needs a row for the cursor past its last line. Without one it has
   # scrolled, and the logo is no longer on the rows the frames address. Ask the
