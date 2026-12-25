@@ -353,6 +353,24 @@ Item {
               required property int index
               required property var modelData
               readonly property bool selected: index === root.selectedIndex
+              property point pressPoint
+              // A press that wanders is a drag in the making, not a click.
+              property bool moved: false
+              property bool grabbed: false
+              property int grabbedButtons: 0
+
+              function tapped(button, scenePoint) {
+                root.selectedIndex = cell.index
+                if (button === Qt.RightButton) {
+                  root.openMenu(cell.modelData, panel.contentItem.mapFromItem(null, scenePoint.x, scenePoint.y))
+                  return
+                }
+                if (root.menuEntry) {
+                  root.menuEntry = null
+                  return
+                }
+                root.launch(cell.index)
+              }
 
               width: root.cellWidth
               height: root.cellHeight
@@ -433,27 +451,33 @@ Item {
                   root.dragTo(cell.modelData, panel.contentItem.mapFromItem(null, point.x, point.y))
                 }
 
-                onCentroidChanged: if (active) moveTo(centroid.scenePosition)
+                onCentroidChanged: {
+                  if (!cell.grabbed) return
+                  if (!cell.moved && Math.hypot(centroid.scenePosition.x - cell.pressPoint.x, centroid.scenePosition.y - cell.pressPoint.y) > Style.space(4))
+                    cell.moved = true
+                  if (cell.moved) moveTo(centroid.scenePosition)
+                }
                 onGrabChanged: function(transition, point) {
-                  if (transition === PointerDevice.GrabExclusive) moveTo(point.scenePosition)
-                  else if (transition === PointerDevice.UngrabExclusive && root.dragging) root.dropDrag()
-                  else if (transition === PointerDevice.CancelGrabExclusive && root.dragging) root.close()
+                  if (transition === PointerDevice.GrabExclusive) {
+                    cell.pressPoint = point.scenePosition
+                    cell.moved = false
+                    cell.grabbed = true
+                    cell.grabbedButtons = point.pressedButtons
+                  } else if (transition === PointerDevice.UngrabExclusive) {
+                    cell.grabbed = false
+                    if (root.dragging) root.dropDrag()
+                    else if (!cell.moved) cell.tapped(cell.grabbedButtons & Qt.RightButton ? Qt.RightButton : Qt.LeftButton, point.scenePosition)
+                  } else if (transition === PointerDevice.CancelGrabExclusive) {
+                    cell.grabbed = false
+                    if (root.dragging) root.close()
+                  }
                 }
               }
 
               TapHandler {
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 onTapped: function(point, button) {
-                  root.selectedIndex = cell.index
-                  if (button === Qt.RightButton) {
-                    root.openMenu(cell.modelData, panel.contentItem.mapFromItem(null, point.scenePosition.x, point.scenePosition.y))
-                    return
-                  }
-                  if (root.menuEntry) {
-                    root.menuEntry = null
-                    return
-                  }
-                  root.launch(cell.index)
+                  cell.tapped(button, point.scenePosition)
                 }
               }
             }
