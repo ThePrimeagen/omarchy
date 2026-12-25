@@ -36,9 +36,22 @@ valid_plugin_id() {
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $1 != *..* ]]
 }
 
+plugin_dir_for_id() {
+  local wanted="$1" manifest manifest_id
+  while IFS= read -r -d '' manifest; do
+    manifest_id=$(jq -r '.id // empty' "$manifest" 2>/dev/null) || continue
+    if [[ $manifest_id == "$wanted" ]]; then
+      printf '%s\n' "${manifest%"/manifest.json"}"
+      return 0
+    fi
+  done < <(find -L "$PLUGINS_DIR" -mindepth 2 -maxdepth 2 -type f -name manifest.json \
+    ! -path "$PLUGINS_DIR/.*/*" -print0 2>/dev/null)
+  return 1
+}
+
 update_one() {
   local id="$1"
-  local dir="$PLUGINS_DIR/$id"
+  local dir="$2"
 
   if ! git -C "$dir" fetch --quiet origin HEAD; then
     echo "omarchy-plugin-update: fetch failed for '$id'" >&2
@@ -105,16 +118,37 @@ done
 [[ -d $PLUGINS_DIR ]] || fail "no plugins installed"
 
 targets=()
+target_dirs=()
 if [[ -n $id ]]; then
   valid_plugin_id "$id" || fail "invalid plugin id '$id'"
-  [[ -d $PLUGINS_DIR/$id ]] || fail "plugin '$id' is not installed"
-  [[ -d $PLUGINS_DIR/$id/.git ]] ||
+  plugin_dir=$(plugin_dir_for_id "$id") || plugin_dir=""
+  if [[ -z $plugin_dir ]]; then
+    [[ -d $PLUGINS_DIR/$id ]] || fail "plugin '$id' is not installed"
+    plugin_dir="$PLUGINS_DIR/$id"
+  fi
+  [[ -d $plugin_dir/.git ]] ||
     fail "plugin '$id' is not a git checkout, so there is nothing to pull from"
+  if [[ -f $plugin_dir/manifest.json ]]; then
+    manifest_id=$(jq -r '.id // empty' "$plugin_dir/manifest.json" 2>/dev/null) || manifest_id=""
+    if [[ -n $manifest_id ]]; then
+      id="$manifest_id"
+    fi
+  fi
   targets=("$id")
+  target_dirs=("$plugin_dir")
 else
   for dir in "$PLUGINS_DIR"/*/; do
     [[ -d $dir/.git ]] || continue
-    targets+=("$(basename "$dir")")
+    manifest_id=""
+    if [[ -f ${dir}manifest.json ]]; then
+      manifest_id=$(jq -r '.id // empty' "${dir}manifest.json" 2>/dev/null) || manifest_id=""
+    fi
+    if [[ -n $manifest_id ]]; then
+      targets+=("$manifest_id")
+    else
+      targets+=("$(basename "$dir")")
+    fi
+    target_dirs+=("${dir%/}")
   done
   if (( ${#targets[@]} == 0 )); then
     echo "No git-managed plugins installed."
@@ -123,8 +157,8 @@ else
 fi
 
 rc=0
-for id in "${targets[@]}"; do
-  update_one "$id" || rc=1
+for i in "${!targets[@]}"; do
+  update_one "${targets[$i]}" "${target_dirs[$i]}" || rc=1
 done
 
 if (( UPDATED_ANY )); then

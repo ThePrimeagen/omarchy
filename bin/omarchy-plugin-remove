@@ -33,6 +33,19 @@ valid_plugin_id() {
   [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && $1 != *..* ]]
 }
 
+plugin_dir_for_id() {
+  local wanted="$1" manifest manifest_id
+  while IFS= read -r -d '' manifest; do
+    manifest_id=$(jq -r '.id // empty' "$manifest" 2>/dev/null) || continue
+    if [[ $manifest_id == "$wanted" ]]; then
+      printf '%s\n' "${manifest%"/manifest.json"}"
+      return 0
+    fi
+  done < <(find -L "$PLUGINS_DIR" -mindepth 2 -maxdepth 2 -type f -name manifest.json \
+    ! -path "$PLUGINS_DIR/.*/*" -print0 2>/dev/null)
+  return 1
+}
+
 id=""
 
 while (( $# > 0 )); do
@@ -72,8 +85,18 @@ if [[ -z $id ]]; then
 fi
 valid_plugin_id "$id" || fail "invalid plugin id '$id'"
 
-target="$PLUGINS_DIR/$id"
-[[ -e $target || -L $target ]] || fail "plugin '$id' is not installed"
+target=$(plugin_dir_for_id "$id") || target=""
+if [[ -z $target ]]; then
+  [[ -e $PLUGINS_DIR/$id || -L $PLUGINS_DIR/$id ]] || fail "plugin '$id' is not installed"
+  target="$PLUGINS_DIR/$id"
+fi
+
+if [[ -f $target/manifest.json ]]; then
+  manifest_id=$(jq -r '.id // empty' "$target/manifest.json" 2>/dev/null) || manifest_id=""
+  if [[ -n $manifest_id ]]; then
+    id="$manifest_id"
+  fi
+fi
 
 was_enabled=""
 shell_plugins=$(omarchy-shell shell listPlugins)
