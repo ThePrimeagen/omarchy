@@ -141,12 +141,33 @@ Item {
     // titlebars can tell Neovim from the terminal it runs in.
     var command = root.terminalCommand(DesktopEntries.byId(id))
     if (command.length > 0) {
-      Util.execArgv(["omarchy-launch-tui"].concat(command))
+      root.trackLaunch(["omarchy-launch-tui"].concat(command))
       return
     }
     // GTK resolves desktop IDs with spaces. Keep the .desktop suffix for IDs
     // like org.telegram.desktop.
-    Util.execArgv(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
+    root.trackLaunch(["omarchy-launch-app", "--", "gtk-launch", "--", id + ".desktop"])
+  }
+
+  function trackLaunch(command) {
+    var process = launchProcess.createObject(root, { command: command })
+    if (!process) return
+    process.serial = root.launchSerial
+    process.running = true
+  }
+
+  Component {
+    id: launchProcess
+
+    Process {
+      property int serial: 0
+
+      onExited: {
+        if (serial === root.launchSerial && root.toplevelCount() <= root.launchToplevelCount && ToplevelManager.activeToplevel === root.launchActiveToplevel)
+          root.closeLaunchFeedback(serial)
+        destroy()
+      }
+    }
   }
 
   // The command a terminal entry runs, without the field codes it leaves for a
