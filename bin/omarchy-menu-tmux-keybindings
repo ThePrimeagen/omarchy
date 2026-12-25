@@ -15,6 +15,15 @@ while (($#)); do
       shift
       config_file="$1"
       ;;
+    --help|-h)
+      echo "Usage: $0 [--print|-p] [--config <path>] [config]"
+      exit 0
+      ;;
+    -*)
+      echo "Unknown option: $1" >&2
+      echo "Usage: $0 [--print|-p] [--config <path>] [config]" >&2
+      exit 1
+      ;;
     *)
       config_file="$1"
       ;;

@@ -864,6 +864,12 @@ elif [[ ${1:-} == "--records" ]]; then
   output_binding_records
 elif [[ ${1:-} == "--dispatch" ]]; then
   dispatch_binding "${2:-}" "${3:-}"
+elif [[ ${1:-} == "--help" || ${1:-} == "-h" ]]; then
+  echo "Usage: $0 [--print|-p|--records|--dispatch <dispatcher> <arg>]"
+elif [[ -n ${1:-} ]]; then
+  echo "Unknown option: $1" >&2
+  echo "Usage: $0 [--print|-p|--records|--dispatch <dispatcher> <arg>]" >&2
+  exit 1
 elif omarchy-shell shell toggle omarchy.menu '{"mode":"keybindings"}' >/dev/null 2>&1; then
   :
 else
