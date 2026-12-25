@@ -44,6 +44,11 @@ for arg in "$@"; do
       usage
       exit 0
       ;;
+    -*)
+      echo "Unknown option: $arg" >&2
+      usage >&2
+      exit 1
+      ;;
     *)
       if [[ -n $THEME_REF ]]; then
         usage >&2
