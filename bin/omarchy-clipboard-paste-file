@@ -8,6 +8,11 @@
 
 copy_only=false
 
+if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
+  echo "Usage: omarchy-clipboard-paste-file [--copy-only] <mime-type> <path>"
+  exit 0
+fi
+
 if [[ ${1:-} == "--copy-only" ]]; then
   copy_only=true
   shift
@@ -23,11 +28,11 @@ fi
 
 [[ -r $path ]] || exit 1
 
-wl-copy --type "$mime" < "$path"
+wl-copy --type "$mime" < "$path" >/dev/null 2>&1
 
 if [[ $copy_only == "true" ]]; then
   exit
 fi
 
 sleep 0.15
-wtype -M shift -k Insert -m shift 2>/dev/null || true
+wtype -M shift -k Insert -m shift >/dev/null 2>&1 || true

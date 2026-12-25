@@ -14,6 +14,10 @@ text=""
 
 while (( $# > 0 )); do
   case "$1" in
+    -h|--help)
+      echo "Usage: omarchy-clipboard-paste-text [--shift-insert|--universal] [--copy-only] [--history-index <index>|<text>]"
+      exit 0
+      ;;
     --shift-insert)
       use_shift_insert=true
       shift
@@ -49,7 +53,9 @@ copy_history_entry() {
   entry_json=$(jq -ce --argjson index "$history_index" '
     .[$index] | select(type == "object" and .type == "text" and (.text | type == "string")) | .text
   ' "$history_path" 2>/dev/null) || exit
-  jq -rj '.' <<<"$entry_json" | wl-copy
+  local entry_text
+  entry_text=$(jq -rj '.' <<<"$entry_json")
+  wl-copy -- "$entry_text" </dev/null >/dev/null 2>&1
 }
 
 if [[ -n $history_index ]]; then
@@ -60,7 +66,7 @@ if [[ -n $history_index ]]; then
 else
   text=${1:-}
   [[ -n $text ]] || exit
-  printf '%s' "$text" | wl-copy
+  wl-copy -- "$text" </dev/null >/dev/null 2>&1
 fi
 
 if [[ $copy_only == "true" ]]; then
@@ -74,7 +80,11 @@ sleep 0.15
 if [[ $use_universal == "true" ]]; then
   hyprctl dispatch 'o.universal_paste' >/dev/null 2>&1 || true
 elif [[ $use_shift_insert == "true" ]]; then
-  wtype -M shift -k Insert -m shift 2>/dev/null || true
+  wtype -M shift -k Insert -m shift >/dev/null 2>&1 || true
 else
-  wtype -- "$text" 2>/dev/null || true
+  # When run from a terminal in a pipeline, wtype's keystrokes would queue
+  # as the next command line for the shell, so only type when stdout is a tty.
+  if [[ -t 1 ]]; then
+    wtype -- "$text" >/dev/null 2>&1 || true
+  fi
 fi
