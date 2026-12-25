@@ -461,6 +461,7 @@ Item {
 
           Text {
             anchors.centerIn: parent
+            width: parent.width - Style.spacing.controlPaddingX * 2
             visible: root.apps.length === 0
             textFormat: Text.PlainText
             text: Commons.I18n.t("dock.noAppsMatch").arg(root.filterText)
@@ -468,6 +469,8 @@ Item {
             opacity: 0.7
             font.family: Style.font.menuFamily
             font.pixelSize: Style.font.title
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
           }
         }
       }
