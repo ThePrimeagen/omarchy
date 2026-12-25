@@ -66,6 +66,8 @@ o.bind("SUPER + CTRL + PRINT", "Extract text (OCR) from screenshot", "omarchy-ca
 -- keybindings menu leaves them out.
 local selection_layers = 0
 local selection_keys = {
+  ["ESCAPE"] = "--cancel-selection",
+  ["CTRL + C"] = "--cancel-selection",
   ["RETURN"] = "--take-window",
   ["CTRL + RETURN"] = "--take-fullscreen",
   ["TAB"] = "--select-window next",

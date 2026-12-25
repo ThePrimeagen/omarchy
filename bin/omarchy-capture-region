@@ -139,6 +139,11 @@ geo_at_cursor() {
 # Keyboard control while slurp is open: binds scoped to slurp's layer
 # surface (default/hypr/bindings/utilities.lua) invoke these modes. The
 # --take-* modes flag the intent with a marker file and dismiss slurp.
+if [[ ${1:-} == "--cancel-selection" ]]; then
+  pkill -x slurp 2>/dev/null
+  exit 0
+fi
+
 if [[ ${1:-} == "--take-fullscreen" ]]; then
   pgrep -x slurp >/dev/null || exit 0
   touch "$FULLSCREEN_MARKER"
@@ -317,16 +322,15 @@ freeze_screen() {
 cleanup_freeze() {
   [[ $KEEP_FREEZE == true ]] && return
   [[ -n $FREEZE_PID ]] && kill $FREEZE_PID 2>/dev/null
+  [[ -n $FREEZE_PID ]] && kill -9 $FREEZE_PID 2>/dev/null
 }
-trap cleanup_freeze EXIT
+trap cleanup_freeze EXIT INT TERM
 
 case "$MODE" in
 region)
-  freeze_screen
   SELECTION=$(pick)
   ;;
 windows)
-  freeze_screen
   SELECTION=$(get_rectangles | pick -r)
   ;;
 fullscreen)
@@ -334,7 +338,6 @@ fullscreen)
   ;;
 smart | *)
   RECTS=$(get_rectangles)
-  freeze_screen
   SELECTION=$(echo "$RECTS" | pick)
 
   # A bare click (area < 20px^2) snaps to whichever rectangle it landed in,
@@ -360,9 +363,14 @@ smart | *)
   ;;
 esac
 
-[[ $KEEP_FREEZE == true ]] && echo "$FREEZE_PID"
-
 [[ -n $SELECTION ]] || exit 1
+
+# Freeze only once a selection exists: while hyprpicker holds the freeze,
+# keyboard focus sits with its layer surface, so Esc/Ctrl-C never reach
+# slurp or this script and the frozen overlay cannot be cancelled.
+[[ $MODE != fullscreen ]] && freeze_screen
+
+[[ $KEEP_FREEZE == true ]] && echo "$FREEZE_PID"
 
 if [[ $MATCH_MONITOR == true ]]; then
   monitor=$(hyprctl monitors -j | jq -r --arg geo "$SELECTION" "${JQ_MONITOR_GEO} .[] | select(format_geo == \$geo) | .name" | head -1)
