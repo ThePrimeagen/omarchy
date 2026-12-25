@@ -45,6 +45,17 @@ XBOOTLDR_MNT=/run/omarchy-system-factory-reset/xbootldr
 NEXT_NAME=@omarchy-reset-next
 LOG_FILE=/var/log/omarchy-system-factory-reset.log
 
+if (( $# > 0 )); then
+  echo "Usage: omarchy-system-factory-reset"
+  echo
+  echo "Factory-reset this machine back to its freshly-installed state: the"
+  echo "running root is swapped for a fresh writable clone of the @factory"
+  echo "snapshot on the next boot, so user-installed packages and /etc drift"
+  echo "are gone too. This takes no arguments."
+  [[ $1 == "-h" || $1 == "--help" ]] && exit 0
+  exit 2
+fi
+
 # Never replace a newer checkout reset with a different installed implementation.
 if ! /usr/bin/cmp -s -- "${BASH_SOURCE[0]}" "$PACKAGED_PATH"; then
   echo "Factory reset differs from the installed command. Install the matching Omarchy package before resetting." >&2
