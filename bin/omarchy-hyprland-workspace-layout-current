@@ -5,6 +5,10 @@
 
 if [[ -n $1 ]]; then
   WORKSPACE_ID=$1
+  if [[ ! $WORKSPACE_ID =~ ^[0-9]+$ ]] || (( WORKSPACE_ID < 1 )); then
+    echo "Usage: omarchy-hyprland-workspace-layout-current [workspace-id]" >&2
+    exit 1
+  fi
   TILED_LAYOUT=$(hyprctl workspaces -j | jq -r --arg id "$WORKSPACE_ID" 'first(.[] | select((.id | tostring) == $id) | .tiledLayout) // empty')
 else
   read -r WORKSPACE_ID TILED_LAYOUT < <(hyprctl activeworkspace -j | jq -r '"\(.id) \(.tiledLayout // "")"')
