@@ -7,6 +7,8 @@
 
 set -e
 
+[[ ${1:-} == -h || ${1:-} == --help ]] && exec omarchy install gaming gpu-lib32 --help
+
 # A game launcher names its packages here, to go in with the drivers in one
 # transaction, so pacman never picks a provider for another vendor's GPU.
 #
