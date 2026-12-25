@@ -4,6 +4,40 @@
 
 options=("MySQL" "PostgreSQL" "Redis" "MongoDB" "MariaDB" "MSSQL")
 
+usage() {
+  echo "Usage: $(basename "$0") [${options[*]}]"
+  echo
+  echo "Install one or more supported databases by name (case-insensitive)."
+  echo "With no arguments, an interactive selector is shown."
+  echo
+  echo "Supported databases: $(IFS=', '; echo "${options[*]}")"
+}
+
+for arg in "$@"; do
+  if [[ $arg == "-h" || $arg == "--help" ]]; then
+    usage
+    exit 0
+  fi
+done
+
+if (( $# > 0 )); then
+  for arg in "$@"; do
+    valid=false
+    for option in "${options[@]}"; do
+      if [[ ${arg,,} == "${option,,}" ]]; then
+        valid=true
+        break
+      fi
+    done
+    if [[ $valid == false ]]; then
+      echo "Unknown database: $arg" >&2
+      echo "Usage: $(basename "$0") [${options[*]}]" >&2
+      echo "Supported databases: $(IFS=', '; echo "${options[*]}")" >&2
+      exit 1
+    fi
+  done
+fi
+
 if (( $# == 0 )); then
   choices=$(printf "%s\n" "${options[@]}" | gum choose --header "$(omarchy-i18n docker.selectDatabase)") || exit 130
 else
