@@ -121,6 +121,10 @@ while (($# > 0)); do
     exit 0
   elif parse_omarchy_option "$@"; then
     shift "$parsed_option_args"
+  elif [[ $1 == -* && $1 != "-" ]]; then
+    echo "Unknown option: $1" >&2
+    usage
+    exit 1
   else
     break
   fi
