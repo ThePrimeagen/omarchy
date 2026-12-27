@@ -149,3 +149,19 @@ output=$(TEST_DF_INVALID=1 run_update -y)
 [[ -z $output ]] || fail "failed disk-space detection remains silent"
 [[ -f $snapshot_marker ]] || fail "failed disk-space detection does not block the update"
 pass "failed disk-space detection silently continues"
+
+for args in "--bogus" "--help"; do
+  status=0
+  "$ROOT/bin/omarchy-update-requires-free-space" "$args" \
+    >"$test_tmp/args.out" 2>"$test_tmp/args.err" || status=$?
+  (( status == 2 )) || fail "free-space helper rejects $args with exit 2" "status $status"
+  [[ ! -s $test_tmp/args.out && $(<"$test_tmp/args.err") == "Usage: omarchy-update-requires-free-space" ]] ||
+    fail "free-space helper prints usage to stderr for $args" "$(<"$test_tmp/args.err")"
+done
+status=0
+OMARCHY_UPDATE_FORCE=1 "$ROOT/bin/omarchy-update-requires-free-space" --bogus \
+  >"$test_tmp/args.out" 2>"$test_tmp/args.err" || status=$?
+(( status == 2 )) || fail "free-space helper rejects arguments with OMARCHY_UPDATE_FORCE=1" "status $status"
+[[ ! -s $test_tmp/args.out && $(<"$test_tmp/args.err") == "Usage: omarchy-update-requires-free-space" ]] ||
+  fail "free-space helper prints usage to stderr with OMARCHY_UPDATE_FORCE=1" "$(<"$test_tmp/args.err")"
+pass "free-space helper rejects unexpected arguments even when forced"

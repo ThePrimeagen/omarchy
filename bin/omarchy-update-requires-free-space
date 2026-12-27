@@ -5,6 +5,11 @@
 
 set -e
 
+if (( $# != 0 )); then
+  echo "Usage: omarchy-update-requires-free-space" >&2
+  exit 2
+fi
+
 if [[ ${OMARCHY_UPDATE_FORCE:-0} == "1" ]]; then
   exit 0
 elif read -r available_bytes < <(df --output=avail --block-size=1 / 2>/dev/null | tail -n 1) &&
