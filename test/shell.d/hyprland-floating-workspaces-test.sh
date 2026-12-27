@@ -566,6 +566,30 @@ assert(alone.size.x == 921, "a window alone on its workspace floated at the size
 fi
 pass "a workspace floated all at once keeps its windows where they were tiled"
 
+# Grouped windows keep their groupbar as the single header without a hyprbars
+# titlebar, so floating a tiled group leaves room only for the groupbar it
+# already carries and aligns its header and bottom edge with ungrouped siblings.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+local groupbar = 23
+local left = window("0x1", 1, { at = { x = 12, y = 40 }, size = { x = 1260, y = 1390 } })
+local grouped = window("0x2", 1, { at = { x = 1282, y = 40 + groupbar }, size = { x = 1260, y = 1390 - groupbar }, tags = { "omarchy-grouped*" } })
+require("default.hypr.workspace-layouts")
+local grouped_rule
+for _, candidate in ipairs(state().rules) do
+  if candidate.match and candidate.match.group == true then
+    grouped_rule = candidate
+  end
+end
+assert(grouped_rule and grouped_rule["hyprbars:no_bar"] == true and grouped_rule.tag == "+omarchy-grouped", "grouped windows keep a hyprbars titlebar or lack the grouped tag")
+o.workspace_mode({ workspace = "1", mode = "floating" })
+assert(grouped.at.y - groupbar == left.at.y - 30, "a floated grouped window header is misaligned with its ungrouped sibling titlebar")
+assert(grouped.at.y + grouped.size.y == left.at.y + left.size.y, "a floated grouped window lost alignment at the bottom edge")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "floating a grouped window hides its hyprbars titlebar and aligns it with siblings"
+fi
+pass "floating a grouped window hides its hyprbars titlebar and aligns it with siblings"
+
 # A maximized window on a floating workspace comes back to its own size when
 # another window opens there, and one on a tiled workspace is left maximized.
 printf 'o.workspace_mode({ workspace = "1", mode = "floating" })\n' >"$modes_dir/1.lua"

@@ -28,6 +28,7 @@ local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
+local GROUPED_TAG = "omarchy-grouped"
 local TITLEBAR_HEIGHT = 30
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
@@ -147,7 +148,7 @@ local function place(window, spot)
   local fills = spot.width > area.width * LONE_SHARE and spot.height > area.height * LONE_SHARE
 
   if in_view and not fills then
-    local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+    local titlebar = hl.plugin and hl.plugin.hyprbars and not o.has_tag(window, GROUPED_TAG) and TITLEBAR_HEIGHT or 0
     hl.dispatch(hl.dsp.window.resize({
       x = spot.width - IN_PLACE_INSET * 2,
       y = spot.height - IN_PLACE_INSET * 2 - titlebar,
@@ -546,6 +547,9 @@ local function titlebars()
   hl.window_rule({ match = { tag = "pip" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^WebcamOverlay-(small|medium|large)$" }, ["hyprbars:no_bar"] = true })
   hl.window_rule({ match = { class = "^(Hermes|com\\.nousresearch\\.hermes)$", title = "^Hermes HUD$" }, ["hyprbars:no_bar"] = true })
+  if hl.get_config("group.groupbar.enabled") ~= false then
+    hl.window_rule({ match = { group = true }, ["hyprbars:no_bar"] = true, tag = "+" .. GROUPED_TAG })
+  end
 
   -- The titlebars draw each shape themselves, in one frame with one stroke. The
   -- icon is the text a plugin from before the shapes shows in its place. A

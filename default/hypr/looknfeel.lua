@@ -47,7 +47,7 @@ hl.config({
       font_weight_active = "ultraheavy",
       font_weight_inactive = "normal",
       indicator_height = 1,
-      indicator_gap = 5,
+      indicator_gap = 0,
       height = 22,
       gaps_in = 5,
       gaps_out = 0,
