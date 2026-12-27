@@ -394,6 +394,23 @@ QtObject {
   // pointer: it starts at once and settles without a bounce.
   readonly property var easeOut: [0.23, 1.0, 0.32, 1.0, 1.0, 1.0]
 
+  // Written by omarchy-hyprland-software-rendering when Hyprland uses a CPU
+  // renderer (llvmpipe or softpipe). Watched so the shell catches it even when
+  // animations-without-gpu skips the reload.
+  property bool softwareRendering: false
+  property FileView softwareRenderingFile: FileView {
+    path: {
+      var runtime = Quickshell.env("XDG_RUNTIME_DIR")
+      var signature = Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+      return runtime && signature ? runtime + "/hypr/" + signature + "/omarchy-software-rendering" : ""
+    }
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.softwareRendering = true
+    onLoadFailed: root.softwareRendering = false
+    onFileChanged: reload()
+  }
+
   property bool refreshPending: false
   property bool fontResolvePending: false
 
@@ -543,7 +560,10 @@ QtObject {
   property Connections hyprlandEvents: Connections {
     target: Hyprland
     function onRawEvent(event) {
-      if (event && String(event.name) === "configreloaded") root.refresh()
+      if (event && String(event.name) === "configreloaded") {
+        if (root.softwareRenderingFile.path) root.softwareRenderingFile.reload()
+        root.refresh()
+      }
     }
   }
 
@@ -613,6 +633,7 @@ QtObject {
   }
 
   Component.onCompleted: {
+    if (softwareRenderingFile.path) softwareRenderingFile.waitForJob()
     refresh()
     resolveFontFamily()
   }

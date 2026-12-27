@@ -2287,6 +2287,9 @@ Item {
     Item {
       id: barStrip
       opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
+      // Composite into one texture on software renderers so transparent-strip
+      // glyphs are not dropped at the trailing edge during swap.
+      layer.enabled: Style.softwareRendering
 
       x: root.position === "right" ? parent.width - barWindow.thickness : 0
       y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
