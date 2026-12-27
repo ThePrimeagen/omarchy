@@ -1671,6 +1671,7 @@ Item {
             textFormat: Text.PlainText
             anchors.fill: filterInput
             verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignLeft
             visible: !root.filterText && !filterInput.preeditText
             text: root.dmenuActive ? (root.dmenuPrompt + "…") : ((root.item(root.activeMenu) ? (root.item(root.activeMenu).title || root.item(root.activeMenu).label) : "Go") + "…")
             color: root.foreground
@@ -1833,6 +1834,7 @@ Item {
                   id: labelText
                   textFormat: Text.PlainText
                   width: parent.width
+                  horizontalAlignment: Text.AlignLeft
                   text: row.altVariant ? root.labelFor(row.altVariant) : row.label
                   color: row.hasCursor ? root.selectedText : root.foreground
                   font.family: root.fontFamily
@@ -1844,6 +1846,7 @@ Item {
                 Text {
                   textFormat: Text.PlainText
                   width: parent.width
+                  horizontalAlignment: Text.AlignLeft
                   // A parent path's separator points along the reading direction.
                   text: Commons.I18n.rightToLeft && row.kind !== "dmenu" ? row.detail.replace(/ › /g, " ‹ ") : row.detail
                   visible: root.showsDetail(row.itemId, row.detail)
