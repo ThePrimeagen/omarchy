@@ -575,6 +575,16 @@ OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 90 >/dev/null
 if omarchy-agent-account-threshold claude soon >/dev/null 2>&1; then
   fail "threshold refuses anything but a percentage"
 fi
+if omarchy-agent-account-threshold claude 95 extra >/dev/null 2>"$test_tmp/threshold-err" ||
+  OMARCHY_TEST_DEFAULT_AGENT=claude omarchy-agent-account-threshold 95 extra >/dev/null 2>&1 ||
+  omarchy-agent-account-threshold claude "" extra >/dev/null 2>&1 ||
+  omarchy-agent-account-threshold claude "" >/dev/null 2>&1 ||
+  omarchy-agent-account-state threshold claude 95 extra >/dev/null 2>"$test_tmp/threshold-state-err"; then
+  fail "threshold refuses empty and extra arguments"
+fi
+[[ $(jq -r .threshold "$accounts/claude.json") == 90 ]] || fail "rejected threshold arguments leave the setting unchanged"
+grep -q "^Usage: omarchy-agent-account-threshold " "$test_tmp/threshold-err" || fail "wrapper prints usage on extra arguments" "$(cat "$test_tmp/threshold-err")"
+[[ $(<"$test_tmp/threshold-state-err") == "threshold <provider> <percent>" ]] || fail "backend prints usage on extra arguments" "$(cat "$test_tmp/threshold-state-err")"
 pass "threshold sets when an account is announced"
 
 omarchy-agent-account-use claude main >/dev/null
