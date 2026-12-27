@@ -4,8 +4,54 @@ o.bind("SUPER + W", "Close window", hl.dsp.window.close())
 o.bind("SUPER + Q", "Close window", hl.dsp.window.close())
 o.bind("CTRL + ALT + DELETE", "Close all windows", "omarchy-hyprland-window-close-all")
 
+local function keep_below_bar()
+  local window = hl.get_active_window()
+  local monitor = window and window.monitor
+  if not window or not window.floating or (window.fullscreen or 0) ~= 0 or not monitor or not monitor.height then
+    return
+  end
+
+  local reserved = monitor.reserved or {}
+  local top = (monitor.y or 0) + (reserved.top or 0)
+  local border = hl.get_config("general.border_size") or 0
+  local chrome = border
+  if window.group then
+    if hl.get_config("group.groupbar.enabled") ~= false then
+      chrome = chrome
+        + (hl.get_config("group.groupbar.height") or 0)
+        + (hl.get_config("group.groupbar.indicator_height") or 0)
+        + (hl.get_config("group.groupbar.indicator_gap") or 0)
+        + (hl.get_config("group.groupbar.gaps_out") or 0)
+    end
+  elseif hl.plugin and hl.plugin.hyprbars and hl.get_config("plugin.hyprbars.enabled") then
+    chrome = (hl.get_config("plugin.hyprbars.bar_height") or 0)
+      + (hl.get_config("plugin.hyprbars.bar_precedence_over_border") and 0 or border)
+  end
+
+  local min_y = top + chrome
+  if window.at.y >= min_y then
+    return
+  end
+
+  local height = math.floor(((monitor.transform or 0) % 2 == 1 and monitor.width or monitor.height) / monitor.scale + 0.5)
+  local max_height = (monitor.y or 0) + height - (reserved.bottom or 0) - border - min_y
+  if max_height > 0 and window.size.y > max_height then
+    hl.dispatch(hl.dsp.window.resize({ x = window.size.x, y = max_height, relative = false, window = window }))
+  end
+  hl.dispatch(hl.dsp.window.move({ x = window.at.x, y = min_y, relative = false, window = window }))
+end
+
+local function keep_below_bar_after(dispatcher, expression)
+  local function action()
+    hl.dispatch(dispatcher)
+    keep_below_bar()
+  end
+  o.bind_expressions[action] = expression
+  return action
+end
+
 o.bind("SUPER + J", "Toggle window split", hl.dsp.layout("togglesplit"))
-o.bind("SUPER + T", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
+o.bind("SUPER + T", "Toggle window floating/tiling", keep_below_bar_after(hl.dsp.window.float({ action = "toggle" }), 'hl.dsp.window.float({ action = "toggle" })'))
 o.bind("SUPER + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
 o.bind("SUPER + CTRL + F", "Tiled full screen", "omarchy-hyprland-window-tiled-fullscreen-toggle")
 o.bind("SUPER + ALT + F", "Full width", hl.dsp.window.fullscreen({ mode = "maximized" }))
@@ -86,7 +132,7 @@ o.bind("SUPER + mouse_up", "Scroll active workspace backward", hl.dsp.focus({ wo
 o.bind("SUPER + mouse:272", "Move window", hl.dsp.window.drag(), { mouse = true })
 o.bind("SUPER + mouse:273", "Resize window", hl.dsp.window.resize(), { mouse = true })
 
-o.bind("SUPER + G", "Toggle window grouping", hl.dsp.group.toggle())
+o.bind("SUPER + G", "Toggle window grouping", keep_below_bar_after(hl.dsp.group.toggle(), "hl.dsp.group.toggle()"))
 o.bind("SUPER + ALT + G", "Move active window out of group", hl.dsp.window.move({ out_of_group = true }))
 
 o.bind("SUPER + ALT + LEFT", "Move window to group on left", hl.dsp.window.move({ into_group = "l" }))
