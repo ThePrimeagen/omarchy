@@ -34,6 +34,7 @@ function iconFor(name, percent, port) {
   if (n === "media-next" || n === "player-next") return "󰒭"
   if (n === "media-previous" || n === "player-previous") return "󰒮"
   if (n.length > 0) return name
+  if (percent < 0) return ""
   if (percent <= 0) return ""
   if (percent <= 33) return ""
   if (percent <= 66) return ""

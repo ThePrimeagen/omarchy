@@ -75,6 +75,7 @@ const neg = OsdModel.stateForShow('', '', '-1', '100', '3000')
 assertEqual(neg.hasProgress, true, 'negative hasProgress')
 assertEqual(neg.value, 0, 'negative bar value clamps to 0')
 assertEqual(neg.message, '0%', 'negative label clamps to 0%')
+assertEqual(neg.icon, OsdModel.iconFor('muted', 50), 'zero progress keeps muted fallback icon')
 
 const boosted = OsdModel.stateForShow('volume-high', '', '125', '100', '3000')
 assertEqual(boosted.hasProgress, true, 'boosted hasProgress')
@@ -92,4 +93,13 @@ assertEqual(scaled.message, '50%', 'scaled label derives percent from maxValue')
 const msg = OsdModel.stateForShow('volume-high', 'Muted', '50', '100', '1200')
 assertEqual(msg.hasProgress, false, 'explicit message disables progress')
 assertEqual(msg.message, 'Muted', 'explicit message preserved')
+
+const msgNoIcon = OsdModel.stateForShow('', 'Hello', '', '100', '1200')
+assertEqual(msgNoIcon.icon, '', 'message-only OSD without icon has no icon')
+
+const msgWithProgress = OsdModel.stateForShow('', 'Custom label', '50', '100', '0')
+assertEqual(msgWithProgress.icon, '', 'message OSD ignoring progress without icon has no icon')
+
+const empty = OsdModel.stateForShow('', '', '', '100', '0')
+assertEqual(empty.icon, '', 'empty OSD without icon has no icon')
 JS

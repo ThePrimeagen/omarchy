@@ -48,7 +48,7 @@ Item {
   readonly property int messageWidth: Math.min(Math.ceil(messageMetrics.advanceWidth), root.maxMessageWidth)
   readonly property int contentWidth: root.hasProgress
     ? root.iconWidth + root.gap + root.barWidth + root.gap + root.valueWidth
-    : (root.message === "" ? root.iconWidth : root.iconWidth + root.messageGap + root.messageWidth)
+    : (root.icon === "" ? root.messageWidth : (root.message === "" ? root.iconWidth : root.iconWidth + root.messageGap + root.messageWidth))
 
   function iconFor(name, percent) {
     return OsdModel.iconFor(name, percent)
@@ -57,6 +57,11 @@ Item {
   function show(iconName, rawMessage, rawValue, rawMax, rawDuration, audioSink) {
     var port = audioSink ? PulseAudio.ports[audioSink] : PulseAudio.defaultPort
     var next = OsdModel.stateForShow(iconName, rawMessage, rawValue, rawMax, rawDuration, Commons.I18n.formatNumber, port)
+    if (!next.hasProgress && next.icon === "" && next.message === "") {
+      opened = false
+      hideTimer.stop()
+      return
+    }
     // Update before opening so a fresh OSD starts at its new value; only
     // subsequent updates while it remains open animate the progress bar.
     iconKey = next.iconKey
@@ -156,6 +161,7 @@ Item {
         anchors.leftMargin: card.borderLeft + root.pad
         spacing: root.hasProgress ? root.gap : root.messageGap
         Item {
+          visible: root.icon !== ""
           width: root.iconWidth
           height: parent.height
           Text {
