@@ -19,7 +19,7 @@ done
 chmod +x "$test_tmp"/bin/*
 
 HOME="$test_tmp" PATH="$test_tmp/bin:$ROOT/bin:$PATH" OMARCHY_PATH="$ROOT" lua - <<'LUA' || fail "the console is a centered panel until a second app joins it"
-local rules, handlers, spawned = {}, {}, {}
+local rules, handlers, spawned, dispatched = {}, {}, {}, {}
 local monitor = nil
 local workspace = nil
 
@@ -33,10 +33,27 @@ hl = {
   -- workspace.windows is the tiled count here and workspace.floats the floating
   -- one, so the fixtures can say which kind of window is on the console.
   get_workspace_windows = function()
+    if workspace and workspace.clients then
+      return workspace.clients
+    end
     local list = {}
     for _ = 1, workspace and workspace.windows or 0 do table.insert(list, { floating = false }) end
     for _ = 1, workspace and workspace.floats or 0 do table.insert(list, { floating = true }) end
     return list
+  end,
+  dsp = {
+    window = {
+      resize = function(spec) return { kind = "resize", spec = spec } end,
+      move = function(spec) return { kind = "move", spec = spec } end,
+    },
+  },
+  dispatch = function(action)
+    table.insert(dispatched, action)
+    if action.kind == "resize" then
+      action.spec.window.size = { x = action.spec.x, y = action.spec.y }
+    elseif action.kind == "move" then
+      action.spec.window.at = { x = action.spec.x, y = action.spec.y }
+    end
   end,
   exec_scheduled_prop_refresh_immediately = function() end,
   exec_cmd = function(cmd, rules) table.insert(spawned, { cmd = cmd, rules = rules }) end,
@@ -296,5 +313,52 @@ assert(left == 435 and right == 435, "moving it back off recenters the panel")
 -- window.close still counts the window on its way out, and window.destroy
 -- follows it with the settled count, so only destroy is hooked.
 assert(handlers["window.close"] == nil, "window.close counts the window on its way out")
+
+-- Floating a tiled console window keeps it inside the usable work area below
+-- the top bar with room for its titlebar.
+local laptop = { name = "eDP-1", x = 0, y = 0, width = 1280, height = 800, scale = 1, transform = 0, reserved = { top = 26, bottom = 0, left = 0, right = 0 } }
+hl.plugin = { hyprbars = {} }
+
+local seeded = { floating = true, at = { x = 0, y = -181 }, size = { x = 1280, y = 801 } }
+workspace = { name = "special:qconsole", visible = true, monitor = laptop, clients = { seeded } }
+monitor = laptop
+dispatched = {}
+handlers["window.update_rules"]()
+assert(seeded.size.x == 1280 and seeded.size.y == 744, "a floated seeded console fits the usable height below the bar and titlebar")
+assert(seeded.at.x == 0 and seeded.at.y == 56, "a floated seeded console clears the top bar and titlebar")
+assert(#dispatched == 2, "clamping resizes and moves the clipped window once")
+
+dispatched = {}
+handlers["window.update_rules"]()
+assert(#dispatched == 0, "a clamped floating console is left alone on subsequent events")
+
+local moved = { floating = true, at = { x = 330, y = -156 }, size = { x = 621, y = 751 } }
+workspace.clients = { moved }
+dispatched = {}
+handlers["window.update_rules"]()
+assert(moved.size.x == 621 and moved.size.y == 744, "a floated moved terminal keeps its width and fits the usable height")
+assert(moved.at.x == 330 and moved.at.y == 56, "a floated moved terminal clears the top bar and titlebar")
+
+local fitted = { floating = true, at = { x = 200.5, y = 100.5 }, size = { x = 800.5, y = 500.5 } }
+workspace.clients = { fitted }
+dispatched = {}
+handlers["window.update_rules"]()
+assert(#dispatched == 0, "a floating console already inside the work area is untouched")
+
+local full = { floating = true, fullscreen = 2, at = { x = 0, y = 0 }, size = { x = 1280, y = 800 } }
+workspace.clients = { full }
+dispatched = {}
+handlers["window.update_rules"]()
+assert(#dispatched == 0, "a fullscreen floating window is not clamped")
+
+local hidden = { floating = true, at = { x = 0, y = -181 }, size = { x = 1280, y = 801 } }
+workspace = { name = "special:qconsole", visible = false, monitor = laptop, clients = { hidden } }
+dispatched = {}
+handlers["window.update_rules"]()
+assert(#dispatched == 0, "a hidden console is not clamped on unrelated window events")
+
+handlers["workspace.special_active"]({ name = "special:qconsole" }, laptop)
+assert(hidden.size.x == 1280 and hidden.size.y == 744 and hidden.at.x == 0 and hidden.at.y == 56,
+  "opening the console clamps floating windows onto its monitor")
 LUA
 pass "the console is a centered panel until a second app joins it"

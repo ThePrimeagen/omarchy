@@ -13,6 +13,7 @@ local share = 0.5
 local box = 2
 
 local CONSOLE = "special:qconsole"
+local TITLEBAR_HEIGHT = 30
 
 -- Seed the console with a terminal or the default agent, whichever is picked in
 -- Setup > Keyboard > Qconsole, the first time it opens, rather than at boot, so
@@ -85,13 +86,41 @@ local function alone()
   return tiled <= 1
 end
 
+-- Floating a tiled console window centers it around the top-half panel, which
+-- can push its titlebar and top edge off screen. Keep floating windows inside
+-- the monitor's usable work area below the bar.
+local function clamp_floats(min_x, min_y, max_w, max_h)
+  local titlebar = hl.plugin and hl.plugin.hyprbars and TITLEBAR_HEIGHT or 0
+  min_x, min_y = math.floor(min_x), math.floor(min_y + titlebar)
+  max_w, max_h = math.floor(max_w + 0.5), math.floor(max_h - titlebar + 0.5)
+  if max_w <= 0 or max_h <= 0 then
+    return
+  end
+
+  for _, window in ipairs(hl.get_workspace_windows(CONSOLE)) do
+    if window.floating and (window.fullscreen or 0) == 0 and window.at and window.size then
+      local w = math.min(window.size.x, max_w)
+      local h = math.min(window.size.y, max_h)
+      local x = math.max(min_x, math.min(window.at.x, min_x + max_w - w))
+      local y = math.max(min_y, math.min(window.at.y, min_y + max_h - h))
+      local resized = w ~= window.size.x or h ~= window.size.y
+      if resized then
+        hl.dispatch(hl.dsp.window.resize({ x = math.floor(w), y = math.floor(h), relative = false, window = window }))
+      end
+      if resized or x ~= window.at.x or y ~= window.at.y then
+        hl.dispatch(hl.dsp.window.move({ x = math.floor(x), y = math.floor(y), relative = false, window = window }))
+      end
+    end
+  end
+end
+
 -- Sizing the console with a window rule would freeze it at whatever the screen
 -- measured when it first opened, because Hyprland resolves those expressions
 -- once, as the window maps. Rescaling the monitor afterwards would leave a
 -- console that is no longer half of anything. Gaps are re-applied by the layout
 -- instead, so the console is sized by the area left around it, and that area is
 -- recomputed whenever the monitor it opens on changes.
-local function fit(monitor)
+local function fit(monitor, clamp)
   -- A monitor handle whose output has gone away answers nil to every field, and
   -- layout changes are exactly when that happens, so this also covers reading
   -- width, height and reserved below.
@@ -119,7 +148,11 @@ local function fit(monitor)
     wide = math.min(width, tall * box)
   end
 
-  return cover(math.floor((width - wide) / 2), math.floor(height - tall))
+  local changed = cover(math.floor((width - wide) / 2), math.floor(height - tall))
+  if clamp then
+    clamp_floats((monitor.x or 0) + reserved.left, (monitor.y or 0) + reserved.top, width, height)
+  end
+  return changed
 end
 
 -- The console keeps the geometry of the output it is open on: a follow_mouse hop
@@ -137,7 +170,8 @@ local function console_monitor()
 end
 
 local function refit(monitor)
-  if fit(monitor or console_monitor()) then
+  local ws = hl.get_workspace(CONSOLE)
+  if fit(monitor or console_monitor(), monitor ~= nil or (ws and ws.visible)) then
     -- Land the new gaps in this pass rather than a frame later, so the console
     -- does not visibly resize itself once it has already dropped down.
     hl.exec_scheduled_prop_refresh_immediately()
