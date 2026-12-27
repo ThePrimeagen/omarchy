@@ -99,8 +99,11 @@ ShellRoot {
   // shell.json has text the shell could not use; persisting would replace it with defaults.
   property bool userConfigUnreadable: false
   property bool pluginReloading: false
+  property bool activeBarReloading: false
   property bool pluginReloadPending: false
+  property bool pluginReloadPendingBar: false
   property bool localPluginNeedsReload: false
+  property bool localBarNeedsReload: false
   property bool sessionLocked: false
   property string _sessionLockPublisherId: ""
 
@@ -109,8 +112,10 @@ ShellRoot {
     interval: 150
     onTriggered: {
       if (shell.localPluginNeedsReload) {
+        var reloadBar = shell.localBarNeedsReload
         shell.localPluginNeedsReload = false
-        shell.reloadPlugins()
+        shell.localBarNeedsReload = false
+        shell.reloadPlugins(reloadBar)
       } else {
         shell.rescanPlugins()
       }
@@ -315,7 +320,7 @@ ShellRoot {
   Loader {
     id: pluginBarLoader
 
-    active: !shell.pluginReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
+    active: !shell.activeBarReloading && shell.activeBarId !== shell.defaultBarId && shell.activeBarSourceUrl !== ""
     source: shell.activeBarId !== shell.defaultBarId ? shell.activeBarSourceUrl : ""
     asynchronous: true
     onLoaded: shell.configureBar(item, shell.activeBarManifest)
@@ -1771,16 +1776,27 @@ ShellRoot {
   }
 
   function unloadPluginWidgets() {
-    _pendingWidgetRegistrations = ({})
     var registered = shell.barWidgetRegistry.widgets || ({})
+    var installed = shell.pluginRegistry.installedPlugins || ({})
     var ids = Object.keys(pluginWidgetComponents)
     for (var rid in registered) {
       if (registered[rid] && registered[rid].metadata && registered[rid].metadata.source === "plugin"
           && ids.indexOf(rid) === -1)
         ids.push(rid)
     }
-    for (var i = 0; i < ids.length; i++) shell.barWidgetRegistry.unregister(ids[i])
-    pluginWidgetComponents = ({})
+    var nextWidgets = ({})
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i]
+      var entry = registered[id]
+      if ((entry && entry.metadata && entry.metadata.firstParty === true)
+          || (installed[id] && installed[id].__isFirstParty)) {
+        if (pluginWidgetComponents[id] !== undefined) nextWidgets[id] = pluginWidgetComponents[id]
+        continue
+      }
+      delete _pendingWidgetRegistrations[id]
+      shell.barWidgetRegistry.unregister(id)
+    }
+    pluginWidgetComponents = nextWidgets
   }
 
   // A rescan asked for while another scan ran; it stays a rescan.
@@ -1788,14 +1804,14 @@ ShellRoot {
 
   // The watcher names a plugin by its folder, which need not be its manifest
   // id (Superwhisper's superwhisper-panel folder holds superwhisper.panel).
-  function localPluginLoaded(dirName) {
+  function loadedLocalPluginId(dirName) {
     var dir = String(shell.pluginRegistry.pluginsDir || "").replace(/\/+$/, "") + "/" + dirName
     var installed = shell.pluginRegistry.installedPlugins || ({})
     for (var id in installed) {
       var source = String((installed[id] && installed[id].__sourceDir) || "").replace(/\/+$/, "")
-      if (source === dir) return true
+      if (source === dir && shell.pluginRegistry.isEnabled(id)) return id
     }
-    return false
+    return ""
   }
 
   // Rescan without closing anything: the syncs after the scan add, update and
@@ -1811,12 +1827,15 @@ ShellRoot {
     shell.pluginRegistry.rescan()
   }
 
-  function reloadPlugins() {
+  function reloadPlugins(reloadBar) {
+    var shouldReloadBar = reloadBar !== false
     if (shell.pluginReloading || shell.pluginRegistry.scanning) {
       shell.pluginReloadPending = true
+      if (shouldReloadBar) shell.pluginReloadPendingBar = true
       return
     }
     shell.pluginReloading = true
+    shell.activeBarReloading = shouldReloadBar
     shell.unloadPanels()
     shell.unloadPluginServices()
     shell.unloadPluginWidgets()
@@ -1827,6 +1846,7 @@ ShellRoot {
     if (!shell.pluginReloading) return
     if (shell.pluginRegistry.scanning) {
       shell.pluginReloadPending = true
+      if (shell.activeBarReloading) shell.pluginReloadPendingBar = true
       return
     }
     if (typeof Qt.clearComponentCache === "function") Qt.clearComponentCache()
@@ -1838,21 +1858,28 @@ ShellRoot {
     function onLocalPluginChanged(pluginId) {
       // An edit to a plugin the shell already runs needs its fresh code; a
       // plugin that just appeared only needs adding.
-      if (shell.localPluginLoaded(pluginId))
+      var loadedId = shell.loadedLocalPluginId(pluginId)
+      if (loadedId) {
         shell.localPluginNeedsReload = true
+        if (loadedId === shell.activeBarId) shell.localBarNeedsReload = true
+      }
       console.log("Local plugin changed:", pluginId)
       localPluginReloadTimer.restart()
     }
     function onScanFinished() {
       if (shell.pluginReloadPending) {
+        var nextReloadBar = shell.pluginReloadPendingBar
         shell.pluginReloadPending = false
+        shell.pluginReloadPendingBar = false
         shell.pluginReloading = false
+        shell.activeBarReloading = false
         shell.pluginRescanPending = false
-        Qt.callLater(shell.reloadPlugins)
+        Qt.callLater(function() { shell.reloadPlugins(nextReloadBar) })
         return
       }
       var wasReloading = shell.pluginReloading
       shell.pluginReloading = false
+      shell.activeBarReloading = false
       if (wasReloading) {
         shell._syncServices()
         shell.syncPanelEntries()
