@@ -251,6 +251,27 @@ TEST_OLD_SHELL=true next_background
 [[ $(readlink "$state/background") == "$sky" ]] || fail "without the shell, cycling moves on from the link"
 pass "background cycling moves on from a selection that is still being applied"
 
+# Extra positional arguments and unrecognized flags are rejected without cycling.
+for bad_arg in extra --unknown; do
+  : >"$log"
+  status=0
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy-theme-bg-next" "$bad_arg" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+  (( status == 1 )) || fail "omarchy-theme-bg-next $bad_arg exits 1" "status $status: $(cat "$test_tmp/stderr")"
+  [[ ! -s $test_tmp/stdout ]] || fail "omarchy-theme-bg-next $bad_arg writes nothing to stdout" "$(cat "$test_tmp/stdout")"
+  [[ $(<"$test_tmp/stderr") == "Usage: omarchy-theme-bg-next" ]] || fail "omarchy-theme-bg-next $bad_arg prints usage to stderr" "$(cat "$test_tmp/stderr")"
+  [[ ! -s $log && $(readlink "$state/background") == "$sky" ]] || fail "omarchy-theme-bg-next $bad_arg leaves background unchanged" "$(cat "$log")"
+
+  status=0
+  HOME="$home" OMARCHY_PATH="$ROOT" PATH="$commands:$ROOT/bin:$PATH" XDG_RUNTIME_DIR="$test_tmp" TEST_LOG="$log" \
+    /bin/bash "$ROOT/bin/omarchy" theme bg next "$bad_arg" </dev/null >"$test_tmp/stdout" 2>"$test_tmp/stderr" || status=$?
+  (( status == 1 )) || fail "omarchy theme bg next $bad_arg exits 1" "status $status: $(cat "$test_tmp/stderr")"
+  [[ ! -s $test_tmp/stdout ]] || fail "omarchy theme bg next $bad_arg writes nothing to stdout" "$(cat "$test_tmp/stdout")"
+  [[ $(<"$test_tmp/stderr") == "Usage: omarchy-theme-bg-next" ]] || fail "omarchy theme bg next $bad_arg prints usage to stderr" "$(cat "$test_tmp/stderr")"
+  [[ ! -s $log && $(readlink "$state/background") == "$sky" ]] || fail "omarchy theme bg next $bad_arg leaves background unchanged" "$(cat "$log")"
+done
+pass "background cycling rejects extra arguments and unknown flags without changing the background"
+
 # A playing intro hides the shell's background, so a theme switch to a still
 # without an intro hands the shell its cover to open with the ordinary cut.
 if [[ $(<"$state/theme.name") == alpha ]]; then next_theme=beta; else next_theme=alpha; fi
