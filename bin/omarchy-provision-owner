@@ -159,11 +159,21 @@ say() {
 }
 
 notice() {
+  local tty_settings=""
+  if tty_settings=$(stty -g 2>/dev/null </dev/tty) && [[ -n $tty_settings ]]; then
+    stty -echo 2>/dev/null </dev/tty || true
+    printf '%s' "$HIDE_CURSOR" 2>/dev/null >/dev/tty || true
+  fi
   clear_logo
   echo
   printf '%*s\033[32m● \033[0m%s\n' "$PADDING_LEFT" '' "$1"
   sleep "${2:-2}"
-  echo
+  if [[ -n $tty_settings ]]; then
+    while IFS= read -rsN1 -t 0.01 _ 2>/dev/null </dev/tty; do :; done
+    stty "$tty_settings" 2>/dev/null </dev/tty || true
+    printf '%s' "$SHOW_CURSOR" 2>/dev/null >/dev/tty || true
+  fi
+  step "$(omarchy_form_text setupForm.machineIntro)"
 }
 
 log_step() {
