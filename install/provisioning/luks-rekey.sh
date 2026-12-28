@@ -217,7 +217,7 @@ luks_rekey_owner() {
 }
 
 luks_rekey_retire() {
-  local device=$1 owner slot slots
+  local device=$1 owner slot slots err
 
   owner=$(rekey_state_get owner_slot || true)
   if [[ ! $owner =~ ^[0-9]+$ ]]; then
@@ -239,7 +239,8 @@ luks_rekey_retire() {
   # kill the remaining slots directly without re-running Argon2id per slot.
   for slot in $slots; do
     [[ $slot == "$owner" ]] && continue
-    if ! cryptsetup luksKillSlot -q "$device" "$slot" </dev/null; then
+    if ! err=$(cryptsetup luksKillSlot -q "$device" "$slot" </dev/null 2>&1); then
+      [[ -z $err ]] || printf '%s\n' "$err" >&2
       log_step "failed to kill LUKS slot $slot; keeping the staged key for retry"
       say --foreground 1 "Could not remove the throwaway LUKS key; will retry."
       return 1

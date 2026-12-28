@@ -457,6 +457,8 @@ assert_finished() {
     [[ ! -e $tmp/slot-record ]] || fail "$backend: $context: x86 records no slots"
   fi
   no_secrets_in "$tmp/provisioning/luks-rekey.state" "$tmp/log" "$tmp/output" "$tmp/slot-record"
+  ! grep -Fq 'Nothing to read on input.' "$tmp/log" "$tmp/output" ||
+    fail "$backend: $context: cryptsetup emits no empty-input error" "$(cat "$tmp/log" "$tmp/output")"
 }
 
 # Setup completed: the disk opens with the password the account got, and the
