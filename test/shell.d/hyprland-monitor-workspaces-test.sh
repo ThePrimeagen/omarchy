@@ -1349,3 +1349,103 @@ check(shows("DP-3") == 11 and shows("eDP-1") == 1 and world.active_window == "0x
   "monitors, focus, and cleanup stayed clean")
 ' || fail "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
 pass "restoring into empty persistent workspaces preserves groups with group_on_movetoworkspace enabled"
+
+run_lua silent_special_move '
+plug("DP-1", 0, "LG", 1)
+world.focused = "DP-1"
+local m = load_module()
+world.handlers["hyprland.start"]()
+
+local toggled = {}
+local moved = {}
+local specials = {
+  ["special:qconsole"] = { windows = { "0x1" }, visible = true, monitor = "DP-1" },
+  ["special:scratchpad"] = { windows = { "0x2" }, visible = true, monitor = "DP-1" },
+}
+local active = { address = "0x1", workspace = "special:qconsole" }
+
+local function special_ws(name)
+  local s = specials[name]
+  if not s then return nil end
+  return { name = name, special = true, visible = s.visible, monitor = monitor_named(s.monitor) }
+end
+
+local orig_get_workspace = hl.get_workspace
+local orig_get_workspace_windows = hl.get_workspace_windows
+local orig_get_active_window = hl.get_active_window
+local orig_move = hl.dsp.window.move
+
+hl.get_workspace = function(id)
+  if specials[id] then return special_ws(id) end
+  return orig_get_workspace(id)
+end
+hl.get_workspace_windows = function(selector)
+  local s = specials[selector]
+  if s then
+    local list = {}
+    for _, address in ipairs(s.windows) do list[#list + 1] = { address = address } end
+    return list
+  end
+  return orig_get_workspace_windows(selector)
+end
+hl.get_active_window = function()
+  if not active then return nil end
+  return { address = active.address, workspace = special_ws(active.workspace) }
+end
+hl.dsp.window.move = function(spec)
+  return function()
+    moved[#moved + 1] = spec
+    local src = specials[active.workspace]
+    if src then
+      for i, address in ipairs(src.windows) do
+        if address == active.address then table.remove(src.windows, i) break end
+      end
+    end
+    local dst = specials[spec.workspace]
+    if dst then dst.windows[#dst.windows + 1] = active.address end
+  end
+end
+hl.dsp.workspace.toggle_special = function(name)
+  return function()
+    toggled[#toggled + 1] = name
+    local s = specials["special:" .. name]
+    if s then s.visible = not s.visible end
+  end
+end
+
+-- Moving the sole window out of special:qconsole to special:scratchpad closes it.
+hl.dispatch(m.move_window("special:scratchpad", false))
+check(#moved == 1 and moved[1].workspace == "special:scratchpad" and moved[1].follow == false,
+  "silent special move dispatches follow = false to the target")
+check(#toggled == 1 and toggled[1] == "qconsole" and not specials["special:qconsole"].visible,
+  "emptied special:qconsole is toggled closed")
+
+-- Moving one of two windows out of special:scratchpad leaves it open.
+active = { address = "0x2", workspace = "special:scratchpad" }
+hl.dispatch(m.move_window("special:qconsole", false))
+check(#toggled == 1 and specials["special:scratchpad"].visible,
+  "non-empty special:scratchpad stays open")
+
+-- Moving the sole remaining window from special:scratchpad to workspace 2 closes it.
+active = { address = "0x1", workspace = "special:scratchpad" }
+hl.dispatch(m.move_window(2, false))
+check(#moved == 3 and moved[3].workspace == "2" and moved[3].follow == false,
+  "silent numeric move dispatches follow = false to workspace 2")
+check(#toggled == 2 and toggled[2] == "scratchpad" and not specials["special:scratchpad"].visible,
+  "emptied special:scratchpad is toggled closed on silent numeric move")
+
+-- Moving a window onto the special workspace it already occupies is a no-op.
+active = { address = "0x2", workspace = "special:qconsole" }
+specials["special:qconsole"].visible = true
+hl.dispatch(m.move_window("special:qconsole", false))
+check(#moved == 3 and #toggled == 2, "silent move to the current special workspace does nothing")
+
+check(o.bind_expressions[m.move_window("special:scratchpad", false)] == "o.workspaces.move_window(\"special:scratchpad\", false)",
+  "the menu can replay a silent special move")
+
+hl.get_workspace = orig_get_workspace
+hl.get_workspace_windows = orig_get_workspace_windows
+hl.get_active_window = orig_get_active_window
+hl.dsp.window.move = orig_move
+' || fail "moving the sole window silently out of an open special workspace closes it"
+pass "moving the sole window silently out of an open special workspace closes it"

@@ -658,20 +658,46 @@ function M.focus(slot, monitor_name)
   end, "o.workspaces.focus(" .. slot .. (monitor_name and ", " .. literal(monitor_name) or "") .. ")")
 end
 
--- Move the active window to a slot on the focused monitor, following it unless
--- `follow` is false.
-function M.move_window(slot, follow)
+-- Move the active window to a slot on the focused monitor or a named workspace,
+-- following it unless `follow` is false. Closes an open special workspace when
+-- moving silently leaves it empty.
+function M.move_window(target, follow)
+  local named = type(target) == "string"
   return action(function()
     local window = hl.get_active_window()
-    local monitor = hl.get_active_monitor()
-    if not window or not monitor then
+    if not window then
       return
     end
 
-    local id = M.workspace_id(monitor, slot)
-    reclaim(monitor, id)
-    hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = follow ~= false, window = "address:" .. window.address }))
-  end, "o.workspaces.move_window(" .. slot .. (follow == false and ", false" or "") .. ")")
+    local destination = target
+    if not named then
+      local monitor = hl.get_active_monitor()
+      if not monitor then
+        return
+      end
+
+      local id = M.workspace_id(monitor, target)
+      reclaim(monitor, id)
+      destination = tostring(id)
+    end
+
+    local source = window.workspace
+    local source_name = source and source.special and source.name
+    if source_name == destination then
+      return
+    end
+
+    local special = follow == false and source_name and source.visible and source_name:match("^special:(.+)$")
+    hl.dispatch(hl.dsp.window.move({ workspace = destination, follow = follow ~= false, window = "address:" .. window.address }))
+    if special then
+      local remaining = hl.get_workspace(source_name)
+      local monitor = hl.get_active_monitor()
+      if remaining and remaining.visible and monitor and remaining.monitor
+        and remaining.monitor.name == monitor.name and #hl.get_workspace_windows(source_name) == 0 then
+        hl.dispatch(hl.dsp.workspace.toggle_special(special))
+      end
+    end
+  end, "o.workspaces.move_window(" .. (named and literal(target) or target) .. (follow == false and ", false" or "") .. ")")
 end
 
 -- Move the active workspace to the monitor in a direction, where it joins that
