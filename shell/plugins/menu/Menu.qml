@@ -767,7 +767,8 @@ Item {
     }
   }
 
-  function rebuildDisplay() {
+  function rebuildDisplay(keepPointer) {
+    if (!keepPointer) root.disarmPointer()
     if (root.dmenuActive) {
       root.rebuildDmenuDisplay()
       return
@@ -904,8 +905,7 @@ Item {
     root.selectedIndex = 0
     root.cursorActive = true
     if (fromPointer) pointerGate.allowInitialSample()
-    else root.disarmPointer()
-    root.rebuildDisplay()
+    root.rebuildDisplay(!!fromPointer)
     // A pointer that jumps onto a row and clicks in one event gets no hover on
     // the new row under it, so select that row from the click's own point.
     if (fromPointer && fromPointer.x !== undefined) root.selectUnderPointer(fromPointer)
@@ -1346,7 +1346,7 @@ Item {
 
   PointerMoveGate {
     id: pointerGate
-    referenceItem: card
+    referenceItem: panel.contentItem
   }
 
   Connections {
