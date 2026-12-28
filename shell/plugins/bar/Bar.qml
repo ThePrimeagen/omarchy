@@ -2288,10 +2288,10 @@ Item {
       id: barStrip
       opacity: barWindow.settle === "" && !barWindow.resizeDue ? 1 : 0
 
-      x: root.position === "right" ? parent.width - barWindow.thickness : 0
-      y: root.position === "bottom" ? parent.height - barWindow.thickness : 0
-      width: root.vertical ? barWindow.thickness : parent.width
-      height: root.vertical ? parent.height : barWindow.thickness
+      x: barWindow.surfaceEdge === "right" ? parent.width - barWindow.surfaceThickness : 0
+      y: barWindow.surfaceEdge === "bottom" ? parent.height - barWindow.surfaceThickness : 0
+      width: barWindow.surfaceVertical ? barWindow.surfaceThickness : parent.width
+      height: barWindow.surfaceVertical ? parent.height : barWindow.surfaceThickness
 
       // A theme's edge and texture belong to a solid bar: over a clear one they
       // would be lines across the wallpaper.
@@ -2316,7 +2316,7 @@ Item {
 
       Loader {
         anchors.fill: parent
-        sourceComponent: root.vertical ? verticalBar : horizontalBar
+        sourceComponent: barWindow.surfaceVertical ? verticalBar : horizontalBar
       }
     }
 
@@ -2481,8 +2481,7 @@ Item {
         RightModules {
           window: barWindow
           pool: verticalPool
-          anchors.bottom: parent.bottom
-          anchors.bottomMargin: Style.space(8)
+          y: Math.round(parent.height - height - Style.space(8))
           anchors.horizontalCenter: parent.horizontalCenter
         }
       }
