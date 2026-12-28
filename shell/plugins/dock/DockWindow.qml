@@ -466,7 +466,7 @@ PanelWindow {
 
     visible: on && window.present && body.tuck < window.slotSize + window.gap
     opacity: body.opacity * Border.alpha("dock", "background-alpha", 0.35)
-    color: Commons.Color.background
+    color: !!texture || !Border.isNone(borderSpec) ? Commons.Color.background : Util.mix(Commons.Color.background, Commons.Color.foreground, 0.5)
     texture: Border.texture("dock")
     // Fades the lines, the border and what's under them as one.
     layer.enabled: !!texture || usesOverlayBorder
