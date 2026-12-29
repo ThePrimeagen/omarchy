@@ -284,6 +284,27 @@ omarchy_persist_input_selection() {
   printf 'INPUT_METHOD=%s\nXKB_LAYOUT=%s\n' "$method" "$layout" > "$target_root/etc/omarchy/input-method"
 }
 
+omarchy_form_notice() {
+  local status=0 tty_state=""
+  if [[ -t 0 && -t 1 ]] && tty_state=$(stty -g 2>/dev/null </dev/tty); then
+    stty -echo -echonl 2>/dev/null </dev/tty || true
+  fi
+
+  notice "$@" || status=$?
+
+  if [[ -n $tty_state ]]; then
+    if declare -F clear_logo >/dev/null; then
+      clear_logo || true
+      echo
+    else
+      printf '\033[H\033[2J'
+    fi
+    while IFS= read -rsN1 -t 0.1 _ 2>/dev/null </dev/tty; do :; done
+    stty "$tty_state" 2>/dev/null </dev/tty || true
+  fi
+  return $status
+}
+
 omarchy_prompt_username() {
   local status
   while true; do
@@ -292,14 +313,14 @@ omarchy_prompt_username() {
 
     if [[ "$username" =~ $OMARCHY_USERNAME_PATTERN ]]; then
       if [[ "$username" =~ $OMARCHY_RESERVED_USERNAMES ]]; then
-        notice "$(omarchy_form_text setupForm.usernameReserved)" 1
+        omarchy_form_notice "$(omarchy_form_text setupForm.usernameReserved)" 1
       elif omarchy_username_taken "$username"; then
-        notice "$(omarchy_form_text setupForm.usernameTaken)" 1
+        omarchy_form_notice "$(omarchy_form_text setupForm.usernameTaken)" 1
       else
         return 0
       fi
     else
-      notice "$(omarchy_form_text setupForm.usernameInvalid)" 1
+      omarchy_form_notice "$(omarchy_form_text setupForm.usernameInvalid)" 1
     fi
   done
 }
@@ -315,9 +336,9 @@ omarchy_prompt_password() {
     if [[ -n "$password" && "$password" == "$password_confirmation" ]]; then
       return 0
     elif [[ -z "$password" ]]; then
-      notice "$(omarchy_form_text setupForm.passwordBlank)" 1
+      omarchy_form_notice "$(omarchy_form_text setupForm.passwordBlank)" 1
     else
-      notice "$(omarchy_form_text setupForm.passwordMismatch)" 1
+      omarchy_form_notice "$(omarchy_form_text setupForm.passwordMismatch)" 1
     fi
   done
 }

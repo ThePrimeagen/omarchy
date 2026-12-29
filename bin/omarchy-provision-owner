@@ -159,11 +159,19 @@ say() {
 }
 
 notice() {
+  local tty_state=""
+  if [[ -t 0 && -t 1 ]] && tty_state=$(stty -g 2>/dev/null </dev/tty); then
+    stty -echo -echonl 2>/dev/null </dev/tty || true
+  fi
   clear_logo
   echo
   printf '%*s\033[32m● \033[0m%s\n' "$PADDING_LEFT" '' "$1"
   sleep "${2:-2}"
   echo
+  if [[ -n $tty_state ]]; then
+    while IFS= read -rsN1 -t 0.01 _ 2>/dev/null </dev/tty; do :; done
+    stty "$tty_state" 2>/dev/null </dev/tty || true
+  fi
 }
 
 log_step() {
