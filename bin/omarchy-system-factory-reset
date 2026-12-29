@@ -65,13 +65,19 @@ fi
 # than via `sudo -E`, so styling survives even under an env_reset sudoers.
 # Always elevate the packaged copy, including when invoked from a dev checkout.
 if (( EUID != 0 )); then
-  echo "Preparing factory reset..."
+  if [[ -x $OMARCHY_PATH/bin/omarchy-i18n ]]; then
+    echo "$("$OMARCHY_PATH"/bin/omarchy-i18n reset.preparing)"
+  else
+    echo "Preparing factory reset..."
+  fi
   echo ""
   mapfile -d '' -t gum_env < <(env -0 | grep -z '^GUM_[A-Za-z0-9_]*=' || true)
   exec sudo env -- "${gum_env[@]}" "$PACKAGED_PATH" "$@"
 fi
 
 export PATH="$OMARCHY_PATH/bin:$PATH"
+# gum's key hints ("enter submit") are hardcoded English; prompts already say what to do.
+export GUM_CONFIRM_SHOW_HELP=false GUM_INPUT_SHOW_HELP=false
 
 # The questions read in the language of the person who asked for the reset.
 # Elevation left their HOME behind, so their language file is found from the
@@ -87,7 +93,7 @@ log() {
 }
 
 fail() {
-  gum style --foreground 1 "Error: $1"
+  gum style --foreground 1 "$(omarchy-i18n reset.error "$1")"
   exit 1
 }
 
@@ -422,7 +428,7 @@ confirm_reset() {
 
   local typed
   typed=$(gum input --placeholder "$(omarchy-i18n reset.typeToContinue reset)" --prompt "> ") || exit 1
-  [[ $typed == "reset" ]] || fail "Reset not confirmed."
+  [[ $typed == "reset" ]] || fail "$(omarchy-i18n reset.notConfirmed)"
 }
 
 # The slot the reset's throwaway key opens, or nothing. Restricting cryptsetup
@@ -814,7 +820,7 @@ rebuild_next_boot() {
       prepare_limine_return "$next"
     fi
 
-    log "Rebuilding boot files from the factory system (this can take a minute)"
+    log "$(omarchy-i18n reset.rebuildingBoot)"
     if ! chroot "$next" /usr/bin/limine-update >>"$LOG_FILE" 2>&1; then
       fail "limine-update failed in the factory root (see $LOG_FILE)"
     fi
@@ -875,7 +881,7 @@ rebuild_next_boot_systemd() {
   local -a partitions=()
   [[ -z ${xbootldr_mnt:-} ]] || partitions=(OMARCHY_BOOT_ESP=/efi OMARCHY_BOOT_XBOOTLDR=/boot)
 
-  log "Rebuilding boot files from the factory system (this can take a minute)"
+  log "$(omarchy-i18n reset.rebuildingBoot)"
   if ! chroot "$next" env OMARCHY_PATH=/usr/share/omarchy OMARCHY_BOOT_DEFER_DEFAULT=1 "${partitions[@]}" \
     /usr/bin/omarchy-boot-switch install --no-efi-register >>"$LOG_FILE" 2>&1; then
     fail "building the factory system's boot images failed (see $LOG_FILE)"
@@ -893,7 +899,7 @@ rebuild_next_boot_platform() {
   [[ -z ${RESET_LUKS_DEVICE:-} ]] || luks=("$RESET_LUKS_DEVICE")
 
   RESET_BOOT_PREPARED=1
-  log "Rebuilding boot files from the factory system (this can take a minute)"
+  log "$(omarchy-i18n reset.rebuildingBoot)"
   reset_boot_op reset-prepare "$next" "${luks[@]}" || fail "$RESET_BOOT_ERROR (see $LOG_FILE)"
   log "Verifying that the factory system boots"
   reset_boot_op reset-verify "$next" || fail "$RESET_BOOT_ERROR (see $LOG_FILE)"
@@ -973,7 +979,7 @@ sanitize_factory_baseline() {
 stage_full_reset() {
   local top="$TOP_MNT" next="$TOP_MNT/$NEXT_NAME"
 
-  log "Cloning the factory snapshot"
+  log "$(omarchy-i18n reset.cloning)"
   [[ -d $next ]] && btrfs subvolume delete --recursive "$next" >/dev/null
   btrfs subvolume snapshot "$top/@factory" "$next" >>"$LOG_FILE"
 
@@ -981,7 +987,7 @@ stage_full_reset() {
   [[ -f $unit_src/omarchy-provision-owner.service && -x $next/usr/bin/omarchy-provision-owner ]] ||
     fail "the factory snapshot predates provisioning support; cannot reset from it"
 
-  log "Scrubbing machine identity from the factory system"
+  log "$(omarchy-i18n reset.scrubbingIdentity)"
   systemd-id128 new >"$next/etc/machine-id"
   rm -f "$next"/etc/ssh/ssh_host_*
   rm -f "$next"/etc/NetworkManager/system-connections/*
@@ -992,7 +998,7 @@ stage_full_reset() {
   # user account; first-boot setup must start from none. A leftover account
   # would keep its password hash and group memberships (including wheel), so
   # failure here has to abort the reset, not be shrugged off.
-  log "Removing account credentials from the factory system"
+  log "$(omarchy-i18n reset.removingAccounts)"
   scrub_factory_accounts "$next" ||
     fail "could not remove account credentials from the factory system (see $LOG_FILE)"
 
@@ -1013,7 +1019,7 @@ stage_full_reset() {
 
   rebuild_next_boot "$next"
 
-  log "Activating the factory system"
+  log "$(omarchy-i18n reset.activating)"
   local old="@omarchy-old-$(date +%s)"
   mv "$top/@" "$top/$old"
   # Until the factory root is at @ the reset is not committed: cleanup restores
