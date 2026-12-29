@@ -10,6 +10,11 @@ if [[ ${1:-} == "--install" ]]; then
   shift
 fi
 
+if (($# > 1)); then
+  echo "Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>" >&2
+  exit 1
+fi
+
 if (($# == 0)); then
   current_browser=$(omarchy-cmd-default-browser)
   case "$current_browser" in

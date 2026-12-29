@@ -594,3 +594,27 @@ HOME="$vdec_home" PATH="$vdec_bin:$ROOT/bin:$PATH" MOCK_QUALCOMM=1 "$ROOT/bin/om
 [[ $(cat "$vdec_chromium_conf") == "$vdec_before" ]] ||
   fail "omarchy-install-video-decode must be idempotent" "$(cat "$vdec_chromium_conf")"
 pass "Snapdragon video-decode setup configures V4L2 features idempotently"
+
+extra_out="$test_tmp/extra-out"
+extra_err="$test_tmp/extra-err"
+omarchy-default-browser zen
+previous_browser=$(omarchy-default-browser)
+for spec in \
+  "omarchy-default-browser chrome extra" \
+  "omarchy-default-browser --install chrome extra"; do
+  : >"$install_log"
+  : >"$terminal_log"
+  : >"$notification_log"
+  read -r -a extra_argv <<<"$spec"
+  status=0
+  "${extra_argv[@]}" >"$extra_out" 2>"$extra_err" || status=$?
+  (( status == 1 )) || fail "$spec exits 1" "got $status"
+  [[ ! -s $extra_out ]] || fail "$spec writes nothing to stdout" "$(<"$extra_out")"
+  grep -Fq "Usage: omarchy-default-browser" "$extra_err" ||
+    fail "$spec prints usage to stderr" "$(<"$extra_err")"
+  [[ ! -s $install_log && ! -s $terminal_log && ! -s $notification_log ]] ||
+    fail "$spec triggers no install, terminal, or notification"
+done
+[[ $(omarchy-default-browser) == "$previous_browser" ]] ||
+  fail "extra args leave default browser unchanged"
+pass "default browser rejects extra arguments"
