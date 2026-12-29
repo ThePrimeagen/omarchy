@@ -3,6 +3,8 @@
 # omarchy:summary=Display annotated Tmux keybindings using an interactive search menu.
 # omarchy:args=[--print|-p] [--config <path>]
 
+usage() { echo "Usage: omarchy-menu-tmux-keybindings [--print|-p] [--config <path>]"; }
+
 print_only=false
 config_file="${TMUX_CONF:-$HOME/.config/tmux/tmux.conf}"
 
@@ -12,11 +14,19 @@ while (($#)); do
       print_only=true
       ;;
     --config)
+      if [[ -z ${2:-} ]]; then
+        echo "omarchy-menu-tmux-keybindings: --config requires a path" >&2
+        usage >&2
+        exit 1
+      fi
+      config_file="$2"
       shift
-      config_file="$1"
       ;;
+    -h|--help) usage; exit 0 ;;
     *)
-      config_file="$1"
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
       ;;
   esac
 
