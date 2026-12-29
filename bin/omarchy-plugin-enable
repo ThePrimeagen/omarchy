@@ -18,7 +18,10 @@ if [[ ${1:-} == "-h" || ${1:-} == "--help" ]]; then
 fi
 
 id="${1:-}"
-[[ -n $id ]] || fail "plugin id is required"
+case "$id" in
+  "" | --section | --index | --before | --after) fail "plugin id is required" ;;
+  -*) fail "unknown option: $id" ;;
+esac
 shift
 
 if (( $# > 0 )) && omarchy-plugin-catalog | jq -e --arg id "$id" '
@@ -31,7 +34,7 @@ section=""
 index=""
 before=""
 after=""
-if (( $# > 0 )) && [[ $1 != --* ]]; then
+if (( $# > 0 )) && [[ $1 != -* ]]; then
   section="$1"
   shift
 fi
