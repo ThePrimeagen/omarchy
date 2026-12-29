@@ -145,13 +145,25 @@ for panel = 1, 9 do
   )
 end
 
+local function set_zoom(factor)
+  hl.config({ cursor = { zoom_factor = factor } })
+  hl.timer(function()
+    local pos = hl.get_cursor_pos()
+    if pos then
+      local dx = pos.x >= 1 and -1 or 1
+      hl.dispatch(hl.dsp.cursor.move({ x = pos.x + dx, y = pos.y }))
+      hl.dispatch(hl.dsp.cursor.move({ x = pos.x, y = pos.y }))
+    end
+  end, { timeout = 50, type = "oneshot" })
+end
+
 o.bind("SUPER + CTRL + Z", "Zoom in", function()
   local zoom = hl.get_config("cursor.zoom_factor") or 1
-  hl.config({ cursor = { zoom_factor = zoom + 1 } })
+  set_zoom(zoom + 1)
 end)
 
 o.bind("SUPER + CTRL + ALT + Z", "Reset zoom", function()
-  hl.config({ cursor = { zoom_factor = 1 } })
+  set_zoom(1)
 end)
 
 o.bind("SUPER + CTRL + L", "Lock system", "omarchy-system-lock")
