@@ -1825,7 +1825,6 @@ Item {
       required property var modelData
       screen: modelData
       readonly property bool showingNotifications: service.showsOn(String(modelData.name))
-      readonly property var margins: service.marginsFor(String(modelData.name))
       readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
           Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
@@ -1839,7 +1838,8 @@ Item {
         ? WlrLayer.Top : WlrLayer.Overlay
       readonly property bool takesKeyboard: service.keyboardMode && service.targetDisplayName === String(modelData.name)
       WlrLayershell.keyboardFocus: takesKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
-      exclusionMode: ExclusionMode.Ignore
+      exclusionMode: ExclusionMode.Normal
+      exclusiveZone: 0
 
       // Collapse idle layers to 1x1 (fully transparent) so Glassy blur never
       // processes an empty strip; hold constant width and full height while
@@ -1861,19 +1861,19 @@ Item {
         id: clipper
         visible: surface.showingNotifications
         x: service.onLeft ? 0 : parent.width - width
-        y: service.atBottom ? parent.height - height - surface.margins.bottom + shadowSpec.bottom : surface.margins.top - shadowSpec.top
+        y: service.atBottom ? parent.height - height - Style.gapsOut + shadowSpec.bottom : Style.gapsOut - shadowSpec.top
         // Reserve blur space without moving the visible cards or their input
         // mask. Shadows still clip at physical screen edges.
         readonly property var shadowSpec: Shadow.surfaceSpec("notifications")
         // Room for the arrival's scale animation, and the gap from the edge.
         readonly property int motionInset: Style.spacing.sm
-        width: surface.maxCardWidth + motionInset + (service.onLeft ? surface.margins.left + shadowSpec.right : surface.margins.right + shadowSpec.left)
+        width: surface.maxCardWidth + motionInset + Style.gapsOut + (service.onLeft ? shadowSpec.right : shadowSpec.left)
         height: deck.y + deck.height + (service.atBottom ? 0 : motionInset) + shadowSpec.bottom
         clip: true
 
         Item {
           id: deck
-          x: service.onLeft ? surface.margins.left : parent.width - width - surface.margins.right
+          x: service.onLeft ? Style.gapsOut : parent.width - width - Style.gapsOut
           y: clipper.shadowSpec.top
           width: service.layout.width
           height: service.deckHeight
