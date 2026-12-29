@@ -4,6 +4,11 @@
 # omarchy:args=[plain|code|cursor|zed|sublime_text|helix|vim|emacs|nvim]
 # omarchy:examples=omarchy default editor | omarchy default editor plain | omarchy default editor helix
 
+usage() {
+  echo "Usage: omarchy-default-editor <plain|code|cursor|zed|sublime_text|helix|vim|emacs|nvim>" >&2
+  exit 1
+}
+
 installing=false
 if [[ ${1:-} == "--install" ]]; then
   installing=true
@@ -24,6 +29,8 @@ if (($# == 0)); then
   exit 0
 fi
 
+(($# == 1)) || usage
+
 case "$1" in
 plain) selection="plain"; editor="plain"; name="Plain"; glyph= ;;
 code) selection="code"; editor="code"; name="VSCode"; glyph= ;;
@@ -34,10 +41,7 @@ helix) selection="helix"; editor="helix"; name="Helix"; glyph= ;;
 vim) selection="vim"; editor="vim"; name="Vim"; glyph= ;;
 emacs) selection="emacs"; editor="emacs"; name="Emacs"; glyph= ;;
 nvim) selection="nvim"; editor="nvim"; name="Neovim"; glyph= ;;
-*)
-  echo "Usage: omarchy-default-editor <plain|code|cursor|zed|sublime_text|helix|vim|emacs|nvim>"
-  exit 1
-  ;;
+*) usage ;;
 esac
 
 if omarchy-cmd-missing "$editor"; then
