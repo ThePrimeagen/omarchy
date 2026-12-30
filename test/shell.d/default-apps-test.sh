@@ -404,6 +404,26 @@ omarchy-default-browser chrome
 [[ ! -s $terminal_log && ! -s $setup_log ]] || fail "an installed browser with current extensions is selected immediately"
 pass "picking a Chromium-based browser repairs its bundled extensions when they are stale"
 
+# Extra positional arguments must fail before changing the default or notifying.
+expected_browser_usage="Usage: omarchy-default-browser <chromium|chrome|brave|brave-origin|edge|firefox|zen|ladybird>"
+: >"$notification_log"
+: >"$terminal_log"
+: >"$setup_log"
+: >"$install_log"
+for args in "zen extra_arg" "--install zen extra_arg"; do
+  read -r -a arg_list <<<"$args"
+  if omarchy-default-browser "${arg_list[@]}" >"$test_tmp/browser-extra-out" 2>"$test_tmp/browser-extra-err"; then
+    fail "extra positional arguments are rejected: $args"
+  fi
+  [[ ! -s $test_tmp/browser-extra-out ]] || fail "extra positional arguments write nothing to stdout: $args"
+  [[ $(<"$test_tmp/browser-extra-err") == "$expected_browser_usage" ]] ||
+    fail "extra positional arguments print usage to stderr: $args"
+done
+[[ $(omarchy-default-browser) == "chrome" ]] || fail "extra positional arguments preserve the default browser"
+[[ ! -s $notification_log && ! -s $terminal_log && ! -s $setup_log && ! -s $install_log ]] ||
+  fail "extra positional arguments trigger no side effects"
+pass "browser defaults reject extra positional arguments"
+
 # Picking an editor points every text type at the editor handler in the
 # user's mimeapps.list, replacing what was there and keeping everything else.
 mimeapps="$test_home/.config/mimeapps.list"
