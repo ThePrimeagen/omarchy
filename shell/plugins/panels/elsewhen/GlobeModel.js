@@ -241,9 +241,29 @@ function clipRingToDisc(ring, spin, viewLat, r) {
   return res
 }
 
-// Greedy label placement by rank, then nearest the disc center; a label that
-// would pass `maxX` flips to the left of its dot. `gap` is dot to name.
-function layoutLabels(candidates, charWidth, lineHeight, limit, maxX, gap) {
+// True when box clashes with a placed label (keeping `hGap` horizontal
+// breathing room) or another city's dot obstacle.
+function labelOverlaps(box, placed, dots, index, hGap) {
+  for (var j = 0; j < placed.length; j++) {
+    var o = placed[j].box
+    if (box.x < o.x + o.w + hGap && box.x + box.w + hGap > o.x
+     && box.y < o.y + o.h && box.y + box.h > o.y) return true
+  }
+  if (!dots) return false
+  for (var k = 0; k < dots.length; k++) {
+    var d = dots[k]
+    if (d.index === index) continue
+    var dx = d.x - Math.max(box.x, Math.min(d.x, box.x + box.w))
+    var dy = d.y - Math.max(box.y, Math.min(d.y, box.y + box.h))
+    if (dx * dx + dy * dy < d.r * d.r) return true
+  }
+  return false
+}
+
+// Greedy label placement by rank, then nearest the disc center. Tries right,
+// left, above, and below to stay inside `maxX`/`maxY` and clear of placed
+// labels and other cities' dots. `gap` is dot to name.
+function layoutLabels(candidates, charWidth, lineHeight, limit, maxX, gap, dots, maxY) {
   var g = (typeof gap === "number" && isFinite(gap) && gap > 0) ? gap : 6
   var placed = []
   var sorted = candidates.slice().sort(function (p, q) {
@@ -252,20 +272,21 @@ function layoutLabels(candidates, charWidth, lineHeight, limit, maxX, gap) {
   })
   for (var i = 0; i < sorted.length; i++) {
     var c = sorted[i]
-    var w = c.name.length * charWidth
-    var x = c.x + g
-    if (maxX !== undefined && x + w > maxX) x = c.x - g - w
-    var box = { x: x, y: c.y - lineHeight / 2, w: w, h: lineHeight }
-    var clash = false
-    for (var j = 0; j < placed.length; j++) {
-      var o = placed[j].box
-      if (box.x < o.x + o.w && box.x + box.w > o.x && box.y < o.y + o.h && box.y + box.h > o.y) {
-        clash = true
-        break
-      }
+    var w = (typeof c.width === "number" && isFinite(c.width)) ? c.width : c.name.length * charWidth
+    var spots = [
+      [c.x + g, c.y - lineHeight / 2],
+      [c.x - g - w, c.y - lineHeight / 2],
+      [c.x - w / 2, c.y - g - lineHeight],
+      [c.x - w / 2, c.y + g]
+    ]
+    for (var p = 0; p < spots.length; p++) {
+      var box = { x: spots[p][0], y: spots[p][1], w: w, h: lineHeight }
+      if (maxX !== undefined && (box.x + box.w > maxX || box.x < -maxX)) continue
+      if (maxY !== undefined && (box.y + box.h > maxY || box.y < -maxY)) continue
+      if (labelOverlaps(box, placed, dots, c.index, g)) continue
+      placed.push({ index: c.index, box: box })
+      break
     }
-    if (clash) continue
-    placed.push({ index: c.index, box: box })
     if (limit && placed.length >= limit) break
   }
   return placed

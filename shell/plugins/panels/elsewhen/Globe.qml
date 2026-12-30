@@ -124,7 +124,10 @@ Item {
   readonly property bool reduced: smoothMotion
     && (dragging || flight.running || transitioning || Math.abs(velocity) > 0.01)
 
-  onReducedChanged: canvas.requestPaint()
+  onReducedChanged: {
+    if (reduced) labels = []
+    canvas.requestPaint()
+  }
 
   readonly property var allCities:
     Model.mergeCities(homeRow, cities, trackedCities, sessionCities)
@@ -201,6 +204,7 @@ Item {
   }
 
   onAllCitiesChanged: {
+    labels = []
     probeZones()
     canvas.requestPaint()
     if (pendingJump === "") return
@@ -253,18 +257,27 @@ Item {
     return Solar.isDaylight(c[2], c[3], sub)
   }
 
-  // Labels count as part of their city and win over a neighbouring dot.
+  // Drawn outer radius of a city's marker (including stroke/ring).
+  function dotRadius(i) {
+    if (i === selected) return scaled(7.5) + scaled(1.4) / 2
+    if (isHome(i)) return scaled(6.4) + scaled(1.4) / 2
+    if (isTracked(i)) return scaled(4.6) + scaled(1.3) / 2
+    return scaled(2.2) + scaled(1.2) / 2
+  }
+
+  // Drawn dots win over label hit boxes; labels win over the wider dot halo.
   function hitAt(px, py) {
     var pad = Style.space(3)
-    for (var i = 0; i < labels.length; i++) {
-      var b = labels[i].box
-      if (px >= b.x - pad && px <= b.x + b.w + pad
-       && py >= b.y - pad && py <= b.y + b.h + pad) return labels[i].index
-    }
     var best = -1, bestD = Style.space(13)
     for (var j = 0; j < plotted.length; j++) {
       var d = Math.hypot(px - plotted[j].x, py - plotted[j].y)
       if (d < bestD) { bestD = d; best = plotted[j].index }
+    }
+    if (best >= 0 && bestD <= dotRadius(best) + Style.space(1)) return best
+    for (var i = 0; i < labels.length; i++) {
+      var b = labels[i].box
+      if (px >= b.x - pad && px <= b.x + b.w + pad
+       && py >= b.y - pad && py <= b.y + b.h + pad) return labels[i].index
     }
     return best
   }
@@ -290,19 +303,8 @@ Item {
   }
 
   // ---- labels -----------------------------------------------------------
-  readonly property var labels: {
-    if (reduced) return []
-    var cand = []
-    for (var i = 0; i < plotted.length; i++) {
-      var p = plotted[i]
-      if (p.cosc < 0.12) continue                  // the rim; labels run off
-      cand.push({ index: p.index, name: allCities[p.index][0], x: p.x, y: p.y,
-                  rank: p.keep ? 0 : p.rank, cosc: p.cosc })
-    }
-    var charW = Style.font.caption * 0.62
-    return Solar.layoutLabels(cand, charW, Style.font.caption + Style.space(3), 14,
-                              width / 2 - Style.space(4), scaled(6))
-  }
+  // Measured and laid out during Canvas.onPaint so boxes match drawn glyphs.
+  property var labels: []
 
   FileView {
     path: root.pluginDir + "/world.json"
@@ -416,6 +418,7 @@ Item {
 
   onPlottedChanged: canvas.requestPaint()
   onTrackedNamesChanged: canvas.requestPaint()
+  onFontFamilyChanged: canvas.requestPaint()
   onSpinChanged: canvas.requestPaint()
   onViewLatChanged: canvas.requestPaint()
   onSelectedChanged: {
@@ -436,6 +439,12 @@ Item {
     // The clipped continents from the last paint, reused by the label pass.
     property var landPolys: []
 
+    function labelFont(idx) {
+      var strong = root.isHome(idx) || root.isTracked(idx)
+      return (strong ? "bold " : "") + Style.font.caption
+             + "px \"" + root.fontFamily + "\""
+    }
+
     function paintLabels(ctx, ink) {
       ctx.fillStyle = ink
       for (var i = 0; i < root.labels.length; i++) {
@@ -443,9 +452,7 @@ Item {
         var idx = L.index
         var city = root.allCities[idx]
         if (city === undefined) continue
-        var strong = root.isHome(idx) || root.isTracked(idx)
-        ctx.font = (strong ? "bold " : "") + Style.font.caption
-                   + "px \"" + root.fontFamily + "\""
+        ctx.font = labelFont(idx)
         ctx.fillText(city[0], L.box.x, L.box.y + L.box.h / 2)
       }
     }
@@ -561,6 +568,29 @@ Item {
       }
 
       // ---- city names: light everywhere, then dark clipped to the land ----
+      var placed = []
+      if (!root.reduced) {
+        var hitPad = Style.space(3)
+        var cand = []
+        var dots = []
+        for (var di = 0; di < root.plotted.length; di++) {
+          var dp = root.plotted[di]
+          dots.push({ index: dp.index, x: dp.x, y: dp.y, r: root.dotRadius(dp.index) + hitPad })
+          if (dp.cosc < 0.12) continue                  // the rim; labels run off
+          var city = root.allCities[dp.index]
+          if (city === undefined) continue
+          ctx.font = labelFont(dp.index)
+          cand.push({ index: dp.index, name: city[0], x: dp.x, y: dp.y,
+                      width: Math.ceil(ctx.measureText(city[0]).width),
+                      rank: dp.keep ? 0 : dp.rank, cosc: dp.cosc })
+        }
+        placed = Solar.layoutLabels(cand, 0, Style.font.caption + Style.space(3), 14,
+                                    width / 2 - Style.space(4), root.scaled(6), dots,
+                                    height / 2)
+      }
+      root.labels = placed
+      if (placed.length === 0) return
+
       ctx.textBaseline = "middle"
       paintLabels(ctx, root.seaInk)
 
