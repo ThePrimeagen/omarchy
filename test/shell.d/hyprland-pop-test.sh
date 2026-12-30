@@ -53,6 +53,41 @@ f:write("640 480 100 120\n")
 f:close()
 handlers["window.destroy"]({ address = "0xdead" })
 assert(io.open(geom_path, "r") == nil, "closing a window cleans up its saved pop geometry")
+
+-- Focusing a window hidden behind a covering popped-out window returns focus to it.
+local focused = {}
+hl.dispatch = function(dispatcher) table.insert(focused, dispatcher.window) end
+hl.dsp.focus = function(args) return args end
+hl.get_config = function(key) return key == "plugin.hyprbars.bar_height" and 30 or nil end
+local pop_win = {
+  address = "0xpop",
+  pinned = true,
+  monitor = { id = 0 },
+  workspace = { id = 1 },
+  at = { x = 0, y = 56 },
+  size = { x = 1280, y = 744 },
+  tags = { "pop", "omarchy-titlebar*" },
+}
+hl.get_windows = function() return { pop_win } end
+
+local function focus_window(active)
+  timers, focused = {}, {}
+  hl.get_active_window = function() return active end
+  handlers["window.active"](active)
+  for _, timer in ipairs(timers) do timer.run() end
+  return focused
+end
+
+local refocused = focus_window({ address = "0xnew", pinned = false, fullscreen = 0, workspace = { id = 1 }, monitor = { id = 0 }, at = { x = 645, y = 38 }, size = { x = 623, y = 750 } })
+assert(#refocused == 1 and refocused[1] == "address:0xpop", "returns focus to covering popped-out window")
+assert(#focus_window({ address = "0xflt", pinned = false, floating = true, fullscreen = 0, workspace = { id = 1 }, monitor = { id = 0 }, at = { x = 230, y = 128 }, size = { x = 819, y = 544 }, tags = { "omarchy-titlebar*" } }) == 1, "returns focus when a floating window is fully behind the pop-out")
+assert(#focus_window({ address = "0xbar", pinned = false, floating = true, fullscreen = 0, workspace = { id = 1 }, monitor = { id = 0 }, at = { x = 230, y = 40 }, size = { x = 819, y = 544 }, tags = { "omarchy-titlebar*" } }) == 0, "leaves focus when a floating window's titlebar extends above the pop-out")
+assert(#focus_window({ address = "0xbig", pinned = false, fullscreen = 0, workspace = { id = 1 }, monitor = { id = 0 }, at = { x = 0, y = 26 }, size = { x = 1400, y = 750 } }) == 0, "leaves focus on a window not covered by the pop-out")
+assert(#focus_window({ address = "0xsp", pinned = false, fullscreen = 0, workspace = { id = -99 }, monitor = { id = 0 }, at = { x = 100, y = 100 }, size = { x = 500, y = 400 } }) == 0, "leaves focus on a special workspace window")
+assert(#focus_window({ address = "0xfs", pinned = false, fullscreen = 2, workspace = { id = 1 }, monitor = { id = 0 }, at = { x = 0, y = 0 }, size = { x = 1280, y = 800 } }) == 0, "leaves focus on a fullscreen window")
+pop_win.hidden = true
+assert(#focus_window({ address = "0xnew", pinned = false, fullscreen = 0, workspace = { id = 1 }, monitor = { id = 0 }, at = { x = 645, y = 38 }, size = { x = 623, y = 750 } }) == 0, "ignores a hidden popped-out window")
+pop_win.hidden = false
 LUA
 pass "a popped-out window is centered again on the monitor it moves to and cleaned up on close"
 
@@ -76,6 +111,11 @@ fi
 
 if [[ $1 == "monitors" && $2 == "-j" ]]; then
   cat "$FAKE_MONITORS"
+  exit 0
+fi
+
+if [[ $1 == "getoption" && $2 == "plugin:hyprbars:bar_height" && $3 == "-j" ]]; then
+  echo '{"option":"plugin:hyprbars:bar_height","int":30}'
   exit 0
 fi
 
@@ -103,15 +143,17 @@ cat >"$test_tmp/monitors.json" <<'JSON'
 JSON
 
 run_pop() {
-  printf '%s\n' "$1" >"$test_tmp/active.json"
+  local active_json="$1" runtime_dir="${2-$test_tmp/run}"
+  shift 2 2>/dev/null || shift
+  printf '%s\n' "$active_json" >"$test_tmp/active.json"
   : >"$test_tmp/dispatch.log"
-  XDG_RUNTIME_DIR="${2-$test_tmp/run}" \
+  XDG_RUNTIME_DIR="$runtime_dir" \
     HYPRLAND_INSTANCE_SIGNATURE="test-sig" \
     FAKE_ACTIVE_WINDOW="$test_tmp/active.json" \
     FAKE_MONITORS="${FAKE_MONITORS:-$test_tmp/monitors.json}" \
     FAKE_DISPATCH_LOG="$test_tmp/dispatch.log" \
     PATH="$test_tmp/bin:$PATH" \
-    "$ROOT/bin/omarchy-hyprland-window-pop"
+    "$ROOT/bin/omarchy-hyprland-window-pop" "$@"
 }
 
 geom_file="$test_tmp/run/omarchy/windows/test-sig/pop-0x111-geometry"
@@ -169,3 +211,20 @@ run_pop '{"address":"0x333","pinned":false,"floating":true,"monitor":0,"size":[7
 grep -Fq 'hl.dsp.window.tag({ window = "address:0x333", tag = "+pop" })' "$test_tmp/dispatch.log" ||
   fail "popping still succeeds when XDG_RUNTIME_DIR is unset" "$(<"$test_tmp/dispatch.log")"
 pass "popping a floating window still works without XDG_RUNTIME_DIR"
+
+# 5. Popping on a 1280x800 monitor clamps size and keeps the titlebar below the reserved top bar.
+cat >"$test_tmp/small-monitor.json" <<'JSON'
+[
+  { "id": 0, "x": 0, "y": 0, "width": 1280, "height": 800, "scale": 1, "transform": 0, "reserved": [0, 26, 0, 0] }
+]
+JSON
+
+FAKE_MONITORS="$test_tmp/small-monitor.json" run_pop '{"address":"0x444","pinned":false,"floating":false,"monitor":0,"workspace":{"id":1},"fullscreen":0,"size":[621,750],"at":[12,38],"tags":["omarchy-titlebar*","terminal*"]}'
+grep -Fq 'hl.dsp.window.resize({ window = "address:0x444", x = 1280, y = 744 })' "$test_tmp/dispatch.log" ||
+  fail "popping on 1280x800 clamps window size to usable area minus titlebar" "$(<"$test_tmp/dispatch.log")"
+grep -Fq 'hl.dsp.window.move({ window = "address:0x444", x = 0, y = 56 })' "$test_tmp/dispatch.log" ||
+  fail "popping on 1280x800 places window titlebar flush below the reserved top bar" "$(<"$test_tmp/dispatch.log")"
+FAKE_MONITORS="$test_tmp/small-monitor.json" run_pop '{"address":"0x444","pinned":false,"floating":false,"monitor":0,"workspace":{"id":1},"fullscreen":0,"size":[621,750],"at":[12,38],"tags":["omarchy-titlebar*","terminal*"]}' "$test_tmp/run" 1000 710
+grep -Fq 'hl.dsp.window.move({ window = "address:0x444", x = 140, y = 73 })' "$test_tmp/dispatch.log" ||
+  fail "popping a smaller window centers its titlebar and client area inside the usable work area" "$(<"$test_tmp/dispatch.log")"
+pass "popping on a smaller monitor clamps to the usable area below the top bar"

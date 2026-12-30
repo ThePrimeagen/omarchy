@@ -9,11 +9,12 @@ x=${3:-}
 y=${4:-}
 
 active=$(hyprctl activewindow -j)
-addr=$(jq -r '.address // empty' <<<"$active")
+read -r addr pinned floating monitor_id has_titlebar < <(jq -r '
+  select((.address // "") != "")
+  | "\(.address) \(.pinned // false) \(.floating // false) \(.monitor // "-") \(any(.tags[]?; . == "omarchy-titlebar" or . == "omarchy-titlebar*"))"
+' <<<"$active" 2>/dev/null)
 [[ -n $addr ]] || exit 0
-pinned=$(jq -r '.pinned // false' <<<"$active")
-floating=$(jq -r '.floating // false' <<<"$active")
-monitor_id=$(jq -r '.monitor // empty' <<<"$active")
+
 window="address:$addr"
 
 # Where a floating window sat before it was popped out, kept for the session so popping it back in
@@ -63,6 +64,33 @@ monitor_rect() {
   ' 2>/dev/null
 }
 
+clamp_geometry() {
+  local rect="$1" bar="${2:-0}" cur_x cur_y cur_w cur_h res_l res_t res_r res_b
+  read -r cur_x cur_y cur_w cur_h res_l res_t res_r res_b <<<"$rect"
+  local area_x=$((cur_x + res_l)) area_y=$((cur_y + res_t))
+  local area_w=$((cur_w - res_l - res_r)) area_h=$((cur_h - res_t - res_b))
+  (( area_h > bar )) && { area_y=$((area_y + bar)); area_h=$((area_h - bar)); }
+
+  (( area_w > 0 && target_width > area_w )) && target_width=$area_w
+  (( area_h > 0 && target_height > area_h )) && target_height=$area_h
+
+  if [[ $target_x =~ ^-?[0-9]+$ && $target_y =~ ^-?[0-9]+$ ]]; then
+    if (( area_w > 0 )); then
+      local max_x=$((area_x + area_w - target_width))
+      (( target_x < area_x )) && target_x=$area_x
+      (( target_x > max_x )) && target_x=$max_x
+    fi
+    if (( area_h > 0 )); then
+      local max_y=$((area_y + area_h - target_height))
+      (( target_y < area_y )) && target_y=$area_y
+      (( target_y > max_y )) && target_y=$max_y
+    fi
+  elif [[ -z $target_x || -z $target_y ]] && (( area_w > 0 && area_h > 0 )); then
+    target_x=$((area_x + (area_w - target_width) / 2))
+    target_y=$((area_y + (area_h - target_height) / 2))
+  fi
+}
+
 pin_lua="hl.dsp.window.pin({ window = \"$window\" })"
 
 if [[ $pinned == "true" ]]; then
@@ -79,27 +107,10 @@ if [[ $pinned == "true" ]]; then
 
       # The monitor may not be the one it was popped on, or may have been rescaled since.
       if current_rect=$(monitor_rect "$monitor_id") && [[ -n $current_rect ]]; then
-        read -r cur_x cur_y cur_w cur_h res_l res_t res_r res_b <<<"$current_rect"
+        read -r cur_x cur_y _ <<<"$current_rect"
         target_x=$((cur_x + offset_x))
         target_y=$((cur_y + offset_y))
-        area_x=$((cur_x + res_l))
-        area_y=$((cur_y + res_t))
-        area_w=$((cur_w - res_l - res_r))
-        area_h=$((cur_h - res_t - res_b))
-
-        if (( area_w > 0 )); then
-          (( target_width > area_w )) && target_width=$area_w
-          max_x=$((area_x + area_w - target_width))
-          (( target_x < area_x )) && target_x=$area_x
-          (( target_x > max_x )) && target_x=$max_x
-        fi
-
-        if (( area_h > 0 )); then
-          (( target_height > area_h )) && target_height=$area_h
-          max_y=$((area_y + area_h - target_height))
-          (( target_y < area_y )) && target_y=$area_y
-          (( target_y > max_y )) && target_y=$max_y
-        fi
+        clamp_geometry "$current_rect"
       fi
 
       resize_lua="hl.dsp.window.resize({ window = \"$window\", x = $target_width, y = $target_height })"
@@ -133,6 +144,8 @@ if [[ $pinned == "true" ]]; then
     exit 1
   fi
 else
+  origin_rect=$(monitor_rect "$monitor_id") || origin_rect=""
+
   if [[ $floating == "true" ]]; then
     saved_width=$(jq -r '.size[0] // empty' <<<"$active")
     saved_height=$(jq -r '.size[1] // empty' <<<"$active")
@@ -142,7 +155,7 @@ else
     if [[ -n $geometry_file && $saved_width =~ ^[0-9]+$ && $saved_height =~ ^[0-9]+$ && $saved_x =~ ^-?[0-9]+$ && $saved_y =~ ^-?[0-9]+$ ]]; then
       mon_x=0
       mon_y=0
-      if origin_rect=$(monitor_rect "$monitor_id") && [[ -n $origin_rect ]]; then
+      if [[ -n $origin_rect ]]; then
         read -r mon_x mon_y _ <<<"$origin_rect"
       fi
       offset_x=$((saved_x - mon_x))
@@ -155,10 +168,20 @@ else
     rm -f "$geometry_file"
   fi
 
+  target_width=$width target_height=$height target_x=$x target_y=$y
+  if [[ -n $origin_rect && $target_width =~ ^[0-9]+$ && $target_height =~ ^[0-9]+$ ]]; then
+    win_bar=0
+    if [[ $has_titlebar == "true" ]]; then
+      win_bar=$(hyprctl getoption plugin:hyprbars:bar_height -j 2>/dev/null | jq -r '.int // 0' 2>/dev/null)
+      [[ $win_bar =~ ^[0-9]+$ ]] || win_bar=0
+    fi
+    clamp_geometry "$origin_rect" "$win_bar"
+  fi
+
   float_lua="hl.dsp.window.float({ window = \"$window\", action = \"on\" })"
-  resize_lua="hl.dsp.window.resize({ window = \"$window\", x = $width, y = $height })"
-  if [[ -n $x && -n $y ]]; then
-    move_lua="hl.dsp.window.move({ window = \"$window\", x = $x, y = $y })"
+  resize_lua="hl.dsp.window.resize({ window = \"$window\", x = $target_width, y = $target_height })"
+  if [[ -n $target_x && -n $target_y ]]; then
+    move_lua="hl.dsp.window.move({ window = \"$window\", x = $target_x, y = $target_y })"
   else
     move_lua="hl.dsp.window.center({ window = \"$window\" })"
   fi
@@ -178,10 +201,10 @@ else
     if [[ $floating != "true" ]]; then
       hypr_dispatch "$float_lua" togglefloating "$window"
     fi
-    hypr_dispatch "$resize_lua" resizewindowpixel "exact $width $height,$window"
+    hypr_dispatch "$resize_lua" resizewindowpixel "exact $target_width $target_height,$window"
 
-    if [[ -n $x && -n $y ]]; then
-      hypr_dispatch "$move_lua" movewindowpixel "exact $x $y,$window"
+    if [[ -n $target_x && -n $target_y ]]; then
+      hypr_dispatch "$move_lua" movewindowpixel "exact $target_x $target_y,$window"
     else
       hypr_dispatch "$move_lua" centerwindow "$window"
     fi
