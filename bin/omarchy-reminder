@@ -24,6 +24,15 @@ format_remaining() {
   echo
 }
 
+format_at() {
+  local target=$1 now=$2 fmt=$3
+  if [[ $(date -d "@$target" +%Y-%m-%d) != "$(date -d "@$now" +%Y-%m-%d)" ]]; then
+    date -d "@$target" +"%Y-%m-%d %H:%M"
+  else
+    date -d "@$target" +"$fmt"
+  fi
+}
+
 active_reminder_timers() {
   local now=${1:-$(date +%s)}
   local timer next
@@ -61,7 +70,7 @@ show_reminders() {
     [[ -f $reminder_dir/${timer%.timer}.message ]] && reminder_message=$(<"$reminder_dir/${timer%.timer}.message")
 
     [[ -n $reminder_message ]] || reminder_message=$(omarchy-i18n reminder.minuteLabel "$reminder_minutes")
-    body+="$(omarchy-i18n reminder.inRemaining "$reminder_message" "$(format_remaining $remaining)" "$(date -d "@$next" +%-H:%M)")"$'\n'
+    body+="$(omarchy-i18n reminder.inRemaining "$reminder_message" "$(format_remaining $remaining)" "$(format_at "$next" "$now" "%-H:%M")")"$'\n'
   done < <(active_reminder_timers "$now")
 
   if [[ -z $body ]]; then
@@ -102,7 +111,7 @@ show_json() {
       --arg label "$label" \
       --arg message "$reminder_message" \
       --arg remaining "$(format_remaining "$remaining")" \
-      --arg atTime "$(date -d "@$next" +%-H:%M)" \
+      --arg atTime "$(format_at "$next" "$now" "%-H:%M")" \
       --argjson minutes "$reminder_minutes" \
       --argjson at "$next" \
       --argjson remainingSeconds "$remaining" \
@@ -180,7 +189,7 @@ if [[ -z $message ]]; then
 fi
 
 set_at=$(date +%s)
-remind_at=$(date -d "+${minutes} minutes" +%H:%M)
+remind_at=$(format_at "$((set_at + 10#$minutes * 60))" "$set_at" "%H:%M")
 unit="omarchy-reminder-${minutes}m-$set_at"
 reminder_dir="${XDG_RUNTIME_DIR:-/tmp}/omarchy-reminders"
 message_file="$reminder_dir/$unit.message"
