@@ -825,6 +825,47 @@ assert(state().plugin_loads == 1 and #state().buttons == buttons, "titlebars wer
 fi
 pass "floating windows get titlebars on any workspace"
 
+# Floating a tiled window keeps its titlebar and group tab bar below the top
+# panel without moving dialogs, pinned pop-outs, or already-fitting floats.
+rm -f "$modes_dir"/*.lua
+if ! run_lua '
+local s = state()
+hl.config({ general = { border_size = 2 }, group = { groupbar = { height = 22, indicator_height = 1, indicator_gap = 5 } } })
+local grouped = window("0x1", 1, { at = { x = 647, y = 66 }, size = { x = 621, y = 722 }, tags = { "omarchy-titlebar*", "omarchy-grouped*" } })
+local ungrouped = window("0x2", 1, { at = { x = 12, y = 38 }, size = { x = 1256, y = 750 }, tags = { "omarchy-titlebar*" } })
+local fitting = window("0x3", 1, { at = { x = 100, y = 120 }, size = { x = 500, y = 400 }, tags = { "omarchy-titlebar*" } })
+local popped = window("0x4", 1, { at = { x = 0, y = 0 }, size = { x = 1280, y = 800 }, tags = { "omarchy-titlebar*", "pop" } })
+local dialog = window("0x5", 1, { floating = true, at = { x = 10, y = 10 }, size = { x = 400, y = 300 }, tags = { "omarchy-titlebar*" } })
+for _, w in ipairs({ grouped, ungrouped, fitting, popped }) do
+  w.monitor = { width = 1280, height = 800, scale = 1, transform = 0, reserved = { left = 0, right = 0, top = 26, bottom = 0 } }
+  s.subscriptions["window.open"][1](w)
+end
+s.subscriptions["window.open"][1](dialog)
+
+grouped.floating, grouped.at, grouped.size = true, { x = 645, y = 52 }, { x = 621, y = 722 }
+ungrouped.floating, ungrouped.at, ungrouped.size = true, { x = 0, y = 13 }, { x = 1280, y = 800 }
+fitting.floating = true
+popped.floating = true
+s.subscriptions["window.update_rules"][1]()
+
+assert(grouped.at.y == 86 and grouped.size.y == 712, "a floated grouped window overlapped the top panel: y=" .. grouped.at.y .. " h=" .. grouped.size.y)
+assert(ungrouped.at.y == 58 and ungrouped.size.y == 740, "a floated window overlapped the top panel: y=" .. ungrouped.at.y .. " h=" .. ungrouped.size.y)
+assert(fitting.at.y == 120 and fitting.size.y == 400, "a floating window that fit was moved")
+assert(popped.at.y == 0 and popped.size.y == 800, "a popped-out window was moved")
+assert(dialog.at.y == 10 and dialog.size.y == 300, "a window opened floating was moved")
+
+local grouped_rule = false
+for _, rule in ipairs(s.rules) do
+  if rule.match.group == true and rule.tag == "+omarchy-grouped" then
+    grouped_rule = true
+  end
+end
+assert(grouped_rule, "grouped windows were not tagged for groupbar clearance")
+' TITLEBARS_INSTALLED=1 TITLEBARS_LOADED=1; then
+  fail "floating a tiled window keeps its titlebar and groupbar below the top panel"
+fi
+pass "floating a tiled window keeps its titlebar and groupbar below the top panel"
+
 # A tiled window has no titlebar to float it again from, so the tile button
 # says which key does, the first time only.
 reset_logs

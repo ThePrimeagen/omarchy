@@ -28,6 +28,7 @@ local OPEN_RULE = "omarchy-floating-open-"
 local LAST_WORKSPACE = 2147483647
 local TITLEBARS = "/usr/lib/omarchy-hyprland-titlebars/titlebars.so"
 local TITLEBAR_TAG = "omarchy-titlebar"
+local GROUPED_TAG = "omarchy-grouped"
 local CASCADE_STEP = 36
 local CASCADE_SLOTS = 4
 local IN_PLACE_INSET = 10
@@ -38,6 +39,7 @@ local M = {}
 local modes = {}
 local default_mode = nil
 local watching = false
+local known_floating = {}
 -- Set up once per config load, on the first floating workspace.
 local floating_ready = false
 local set_up_floating
@@ -175,6 +177,78 @@ local function place(window, spot)
   cascade = (cascade + 1) % CASCADE_SLOTS
 end
 
+-- Toggling a tiled window to floating adds a titlebar above it without moving
+-- or shrinking it, which can push the titlebar or group tab bar over the top
+-- panel. Clamp newly floated windows back into the monitor's usable area.
+local function fit_below_bar(window)
+  if not window or not window.floating or window.pinned or (window.fullscreen or 0) ~= 0 or o.has_tag(window, "pop") then
+    return
+  end
+
+  local monitor = window.monitor
+  if not monitor or not monitor.width or not monitor.scale or monitor.scale <= 0 or not window.at or not window.size then
+    return
+  end
+
+  local area = usable_area(monitor)
+  local titlebar = hl.get_config("plugin.hyprbars.enabled") ~= false and o.has_tag(window, TITLEBAR_TAG)
+    and (hl.get_config("plugin.hyprbars.bar_height") or 0) or 0
+  local groupbar = o.has_tag(window, GROUPED_TAG) and hl.get_config("group.groupbar.enabled") ~= false
+    and math.max(0, (hl.get_config("group.groupbar.height") or 0)
+      + (hl.get_config("group.groupbar.indicator_height") or 0)
+      + (hl.get_config("group.groupbar.indicator_gap") or 0))
+    or 0
+  local border = hl.get_config("general.border_size") or 0
+  local chrome = titlebar + groupbar + border
+  local min_y = area.y + chrome
+  local max_h = area.height - chrome - border
+  local height = max_h > 0 and math.min(window.size.y, max_h) or window.size.y
+  local y = math.max(min_y, math.min(window.at.y, area.y + area.height - border - height))
+
+  local resized = height ~= window.size.y
+  if resized then
+    hl.dispatch(hl.dsp.window.resize({ x = window.size.x, y = height, relative = false, window = window }))
+  end
+  if resized or y ~= window.at.y then
+    hl.dispatch(hl.dsp.window.move({ x = window.at.x, y = y, relative = false, window = window }))
+  end
+end
+
+local function watch_floats()
+  for _, window in ipairs(hl.get_windows()) do
+    if window.address then
+      known_floating[window.address] = window.floating
+    end
+  end
+
+  hl.on("window.open", function(window)
+    if window and window.address then
+      known_floating[window.address] = window.floating
+    end
+  end)
+
+  hl.on("window.destroy", function(window)
+    if window and window.address then
+      known_floating[window.address] = nil
+    end
+  end)
+
+  hl.on("window.update_rules", function()
+    for _, window in ipairs(hl.get_windows()) do
+      local address = window.address
+      if address then
+        local was = known_floating[address]
+        known_floating[address] = window.floating
+        if was == false and window.floating then
+          hl.timer(function()
+            fit_below_bar(window)
+          end, { type = "oneshot", timeout = 1 })
+        end
+      end
+    end
+  end)
+end
+
 -- A window already floating on its own account -- an app with a float rule of
 -- its own, a dialog, one popped out with SUPER + T -- is left unclaimed, so it
 -- is still floating when the mode ends. A fullscreen window is left as it is.
@@ -191,6 +265,7 @@ local function float_for_mode(windows)
     set_on_floating_workspace(window, true)
 
     if not window.floating and (window.fullscreen or 0) == 0 then
+      known_floating[window.address] = true
       set_claimed(window, true)
       table.insert(claiming, {
         window = window,
@@ -535,6 +610,7 @@ function M.titlebars()
   hl.config({ plugin = { hyprbars = o.frame } })
 
   hl.window_rule({ match = { class = ".*" }, tag = "+" .. TITLEBAR_TAG })
+  hl.window_rule({ match = { group = true }, tag = "+" .. GROUPED_TAG })
 
   -- A titlebar over an app's own frame would be a second header, and overlays
   -- meant to sit on top of everything else stay bare. A Chromium browser drops
@@ -587,6 +663,8 @@ function M.titlebars()
       })
     end
   end
+
+  watch_floats()
 end
 
 -- Runs once every saved mode has loaded. A reload is a fresh start on this side
