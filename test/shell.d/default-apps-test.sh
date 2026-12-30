@@ -552,6 +552,25 @@ printf 'custom.desktop\n' >"$test_home/.config/hyprland-xdg-terminals.list"
 rm -f "$test_home/.config/hyprland-xdg-terminals.list"
 pass "default terminal fast path answers standard configs and falls back cleanly"
 
+# Surplus positional arguments must fail on stderr before touching state or notifying.
+: >"$notification_log"
+: >"$terminal_log"
+before_editor=$(omarchy-default-editor)
+for spec in \
+  "plain extra" \
+  "--install plain extra"; do
+  read -r -a extra_args <<<"$spec"
+  status=0
+  omarchy-default-editor "${extra_args[@]}" >"$test_tmp/extra-out" 2>"$test_tmp/extra-err" || status=$?
+  (( status == 1 )) && [[ ! -s $test_tmp/extra-out && $(<"$test_tmp/extra-err") == "Usage: omarchy-default-editor "* ]] ||
+    fail "omarchy-default-editor rejects extra arguments ($spec)" "status=$status out=$(<"$test_tmp/extra-out") err=$(<"$test_tmp/extra-err")"
+done
+[[ ! -s $notification_log && ! -s $terminal_log ]] ||
+  fail "extra arguments neither notify nor open a terminal"
+[[ $(omarchy-default-editor) == "$before_editor" ]] ||
+  fail "extra arguments preserve current default editor"
+pass "default editor rejects surplus arguments on stderr"
+
 # Snapdragon video-decode setup configures ANGLE GLES-EGL plus AcceleratedVideoDecoder
 # and PreferV4L2VideoAcceleration, preserves user --use-angle choices, is idempotent,
 # and is a no-op on non-Qualcomm hosts.

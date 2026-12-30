@@ -24,6 +24,13 @@ if (($# == 0)); then
   exit 0
 fi
 
+usage() {
+  echo "Usage: omarchy-default-editor <plain|code|cursor|zed|sublime_text|helix|vim|emacs|nvim>" >&2
+  exit 1
+}
+
+(($# == 1)) || usage
+
 case "$1" in
 plain) selection="plain"; editor="plain"; name="Plain"; glyph= ;;
 code) selection="code"; editor="code"; name="VSCode"; glyph= ;;
@@ -35,8 +42,7 @@ vim) selection="vim"; editor="vim"; name="Vim"; glyph= ;;
 emacs) selection="emacs"; editor="emacs"; name="Emacs"; glyph= ;;
 nvim) selection="nvim"; editor="nvim"; name="Neovim"; glyph= ;;
 *)
-  echo "Usage: omarchy-default-editor <plain|code|cursor|zed|sublime_text|helix|vim|emacs|nvim>"
-  exit 1
+  usage
   ;;
 esac
 
