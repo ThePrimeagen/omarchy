@@ -84,11 +84,10 @@ pass "clone updates identity without replacing the manifest"
 
 grep -qx 'omarchy-plugin-enable tester.clock' "$CALLS" ||
   fail "clone does not enable the editable copy"
-clone_title=$(jq -r '."plugin.editingClone"' "$ROOT/default/i18n/en/cli.json")
-clone_body=$(jq -r '."plugin.replacedByClone"' "$ROOT/default/i18n/en/cli.json")
-grep -qx "omarchy-notification-send -u low -g 󰐱 $clone_title $clone_body" "$CALLS" ||
-  fail "clone does not notify that the editable clone is active"
-pass "clone enables bar widgets and confirms the editable clone"
+if grep -q '^omarchy-notification-send ' "$CALLS"; then
+  fail "clone without --edit sends a notification"
+fi
+pass "clone enables bar widgets without sending an editing notification"
 
 clone_plugin omarchy.keyboard-layout >/dev/null
 grep -qx 'omarchy-plugin-enable tester.keyboard-layout' "$CALLS" ||
@@ -164,9 +163,13 @@ grep -qx 'omarchy-plugin-enable tester.background' "$CALLS" ||
 pass "clone switches ordinary plugins"
 
 EDITOR=fake-editor clone_plugin omarchy.weather --edit >/dev/null
+clone_title=$(jq -r '."plugin.editingClone"' "$ROOT/default/i18n/en/cli.json")
+clone_body=$(jq -r '."plugin.replacedByClone"' "$ROOT/default/i18n/en/cli.json")
+grep -qx "omarchy-notification-send -u low -g 󰐱 $clone_title $clone_body" "$CALLS" ||
+  fail "clone --edit does not notify that the editable clone is active"
 grep -qx "fake-editor $TMPDIR/home/.config/omarchy/plugins/tester.weather" "$CALLS" ||
   fail "clone --edit does not open the clone in EDITOR"
-pass "clone --edit opens the clone in EDITOR"
+pass "clone --edit notifies and opens the clone in EDITOR"
 rm -rf "$TMPDIR/home/.config/omarchy/plugins/tester.weather"
 
 mkdir -p "$TMPDIR/home/.config/omarchy/plugins/acme.example"
